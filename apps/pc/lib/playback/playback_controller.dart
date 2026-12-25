@@ -6,6 +6,7 @@ import 'package:pc_core/pc_core.dart';
 import 'package:pm_domain/pm_domain.dart';
 import 'package:personal_music_pc/library_prefs.dart';
 import 'package:personal_music_pc/playback/audio_backend.dart';
+import 'package:personal_music_pc/playback/output_device.dart';
 
 String _errorText(Object error) {
   if (error is LibraryException) return error.message;
@@ -27,6 +28,9 @@ class PlaybackController extends ChangeNotifier {
     this.random,
     this.onNotice,
     this.pollInterval = const Duration(milliseconds: 200),
+    this.outputMonitor,
+    this.outputPrefs,
+    this.outputPollInterval = const Duration(milliseconds: 250),
   });
 
   final LibraryStore store;
@@ -34,6 +38,9 @@ class PlaybackController extends ChangeNotifier {
   final AudioBackend backend;
   final Random? random;
   final Duration pollInterval;
+  final OutputMonitor? outputMonitor;
+  final LibraryPrefsStore? outputPrefs;
+  final Duration outputPollInterval;
   void Function(String message)? onNotice;
 
   /// Current track for All Songs highlight/follow. `trackId == null` means
@@ -47,6 +54,7 @@ class PlaybackController extends ChangeNotifier {
   Future<void>? _persistInFlight;
   bool _persistAgain = false;
   Timer? _pollTimer;
+  Timer? _outputPollTimer;
   bool _initialized = false;
   bool _disposed = false;
   bool _playing = false;
@@ -55,12 +63,22 @@ class PlaybackController extends ChangeNotifier {
   bool _polling = false;
   bool _persistErrorReported = false;
   int _engineEpoch = 0;
+  String? _activeOutputSelector;
   String? _activePath;
   int _positionMs = 0;
   int _engineDurationMs = 0;
   double _volume = 1.0;
   String? _lastError;
   DateTime _lastPersistTick = DateTime.fromMillisecondsSinceEpoch(0);
+
+  OutputSelection _outputSelection = OutputSelection.followSelection;
+  OutputSnapshot _outputSnapshot = OutputSnapshot.empty;
+  bool _outputPollInFlight = false;
+  bool _outputSwitching = false;
+  String? _outputSwitchingName;
+  String? _outputError;
+  int _outputMutationEpoch = 0;
+  int _outputNoDefaultPolls = 0;
 
   bool get initialized => _initialized;
   PlaybackMode get mode => _queue.mode;
@@ -77,6 +95,58 @@ class PlaybackController extends ChangeNotifier {
   bool get canClear => _queue.canClear;
   bool get canPrevious => _queue.canPrevious(isPlayable: _isPlayable);
   bool get canNext => _queue.canNext(isPlayable: _isPlayable);
+
+  /// True when PC output-device control/monitoring is wired (production and
+  /// S1-04 tests). S1-01..03 legacy tests leave both unset and keep the old
+  /// 'system default, no monitoring' behavior.
+  bool get outputFeature => outputMonitor != null && outputPrefs != null;
+
+  OutputSelection get outputSelection => _outputSelection;
+  OutputMode get outputMode => _outputSelection.mode;
+  List<OutputEndpoint> get outputEndpoints =>
+      List<OutputEndpoint>.unmodifiable(_outputSnapshot.endpoints);
+  OutputSnapshot get outputSnapshot => _outputSnapshot;
+  OutputEndpoint? get outputDefaultEndpoint => _outputSnapshot.defaultEndpoint;
+  String? get outputDefaultId => _outputSnapshot.defaultId;
+  bool get outputSwitching => _outputSwitching;
+  String? get outputSwitchingName => _outputSwitchingName;
+  String? get outputError => _outputError;
+  String get outputSnapshotError => _outputSnapshot.error.trim();
+
+  /// Whether the current selection can open a stream right now.
+  bool get outputAvailable {
+    if (!outputFeature) return true;
+    if (_outputSelection.isExplicit) {
+      return _outputSnapshot.endpointById(_outputSelection.deviceId) != null;
+    }
+    return _outputSnapshot.defaultEndpoint != null;
+  }
+
+  bool get outputUnavailable => !outputAvailable;
+
+  String? get outputUnavailableName =>
+      outputUnavailable && _outputSelection.isExplicit
+      ? _outputSelection.name
+      : null;
+
+  /// Exact value shown in Settings (and later shared with EQ).
+  String get outputValueLabel {
+    if (!outputFeature) return '未接入输出设备';
+    if (_outputSelection.isExplicit) {
+      final name = _outputSelection.name ?? '';
+      return outputAvailable ? name : '当前选择（不可用）：$name';
+    }
+    final endpoint = _outputSnapshot.defaultEndpoint;
+    return endpoint == null
+        ? '跟随系统默认（未检测到输出设备）'
+        : '跟随系统默认（当前：${endpoint.name}）';
+  }
+
+  /// Message used to block Play and for output-loss notices.
+  String get outputBlockedMessage {
+    if (!outputFeature || outputAvailable) return '';
+    return _outputSelection.isExplicit ? '所选输出设备已断开，播放已暂停。' : '未检测到输出设备';
+  }
 
   LibraryTrack? get currentTrack {
     final id = _queue.currentTrackId;
@@ -216,11 +286,25 @@ class PlaybackController extends ChangeNotifier {
       _activePath = null;
       _engineDurationMs = 0;
     }
+    if (outputFeature && !_disposed) {
+      try {
+        _outputSelection = await outputPrefs!.loadOutputSelection();
+      } catch (_) {
+        _outputSelection = OutputSelection.followSelection;
+      }
+      try {
+        final snapshot = await outputMonitor!.snapshot();
+        if (!_disposed) _outputSnapshot = snapshot;
+      } catch (_) {
+        _outputSnapshot = OutputSnapshot.empty;
+      }
+    }
     _initialized = true;
     if (initError != null) _lastError = initError;
     _refreshCurrentInfo();
     _notify();
     _startPolling();
+    if (outputFeature) _startOutputPolling();
     if (canPersist) await _persist();
   }
 
@@ -343,6 +427,7 @@ class PlaybackController extends ChangeNotifier {
     }
     _engineOwned = false;
     _activePath = null;
+    _activeOutputSelector = null;
     _engineDurationMs = 0;
   }
 
@@ -391,6 +476,16 @@ class PlaybackController extends ChangeNotifier {
       _playing = false;
       return false;
     }
+    if (!outputAvailable) {
+      final message = outputBlockedMessage;
+      _playing = false;
+      _lastError = message;
+      _notice(message);
+      _refreshCurrentInfo();
+      _notify();
+      await _persist();
+      return false;
+    }
     final String path;
     try {
       path = pathResolver(track);
@@ -424,6 +519,7 @@ class PlaybackController extends ChangeNotifier {
             _engineDurationMs = snapshot.durationMs.round();
           }
           _lastError = null;
+          _outputError = null;
           _notify();
           await _persist();
           return true;
@@ -437,6 +533,7 @@ class PlaybackController extends ChangeNotifier {
       }
       if (snapshot.state == 'playing') {
         _playing = true;
+        _outputError = null;
         _notify();
         return true;
       }
@@ -445,22 +542,25 @@ class PlaybackController extends ChangeNotifier {
       await _stopEngineCleanly();
     }
     _playing = false;
+    final selector = _selectorForSelection(_outputSelection, _outputSnapshot);
     try {
       await backend.setGain(_volume);
     } catch (_) {
       // best-effort volume; do not block playback
     }
     try {
-      await backend.play(path);
+      await backend.play(path, device: selector);
       _engineEpoch++;
       _engineOwned = true;
       _activePath = path;
+      _activeOutputSelector = selector;
       _playing = true;
       _engineDurationMs = 0;
     } catch (error) {
       _playing = false;
       _engineOwned = false;
       _activePath = null;
+      _activeOutputSelector = null;
       _engineDurationMs = 0;
       final message = _errorText(error);
       _lastError = '播放失败：$message';
@@ -486,6 +586,7 @@ class PlaybackController extends ChangeNotifier {
     }
     _positionMs = position;
     _lastError = null;
+    _outputError = null;
     _refreshCurrentInfo();
     _notify();
     await _persist();
@@ -815,10 +916,466 @@ class PlaybackController extends ChangeNotifier {
   });
 
   // ---------------------------------------------------------------------
-  // Snapshot polling / natural track-end handling
+  // PC output device state (PC1)
   // ---------------------------------------------------------------------
+
+  void _startOutputPolling() {
+    _outputPollTimer?.cancel();
+    _outputPollTimer = Timer.periodic(outputPollInterval, (_) {
+      unawaited(_pollOutputSnapshot());
+    });
+  }
+
+  /// Forces one snapshot poll in tests (production polls on a timer).
+  @visibleForTesting
+  Future<void> refreshOutputSnapshotForTest() => _pollOutputSnapshot();
+
+  Future<void> _pollOutputSnapshot() async {
+    if (!outputFeature || _outputPollInFlight || _disposed || !_initialized) {
+      return;
+    }
+    _outputPollInFlight = true;
+    final epoch = _outputMutationEpoch;
+    try {
+      final snapshot = await outputMonitor!.snapshot();
+      if (_disposed) return;
+      await _enqueue(() async {
+        if (_disposed || epoch != _outputMutationEpoch) return;
+        await _applyOutputSnapshot(snapshot);
+      });
+    } catch (_) {
+      // Transient enumeration failure: keep the last snapshot; the next poll
+      // retries without disturbing playback.
+    } finally {
+      _outputPollInFlight = false;
+    }
+  }
+
+  String? _selectorForSelection(
+    OutputSelection selection,
+    OutputSnapshot snapshot,
+  ) {
+    if (!outputFeature) return null;
+    if (selection.isExplicit) {
+      return snapshot.endpointById(selection.deviceId)?.id;
+    }
+    return snapshot.defaultEndpoint?.id;
+  }
+
+  String _displayNameForSelection(
+    OutputSelection selection,
+    OutputSnapshot snapshot,
+  ) {
+    if (selection.isExplicit) {
+      return selection.name ?? selection.deviceId ?? '所选设备';
+    }
+    return snapshot.defaultEndpoint?.name ?? '系统默认';
+  }
+
+  int _capturePositionForSwitch() {
+    var position = _positionMs;
+    if (_engineOwned) {
+      final snapshot = backend.snapshot();
+      if (snapshot.trackPath.isNotEmpty &&
+          snapshot.trackPath == _activePath &&
+          snapshot.positionMs >= 0) {
+        position = snapshot.positionMs.round();
+      }
+    }
+    return _clampPosition(position);
+  }
+
+  void _beginOutputSwitch(String name) {
+    _outputSwitching = true;
+    _outputSwitchingName = name;
+    _notify();
+  }
+
+  void _endOutputSwitch() {
+    _outputSwitching = false;
+    _outputSwitchingName = null;
+  }
+
+  Future<void> _withOutputMutation(Future<void> Function() body) async {
+    _outputMutationEpoch++;
+    try {
+      await body();
+    } finally {
+      _outputMutationEpoch++;
+    }
+  }
+
+  Future<OutputSnapshot?> _readFreshOutputSnapshot() async {
+    try {
+      return await outputMonitor!.snapshot();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Transient output failure while a track was playing: stop the engine,
+  /// keep the current track/selection/progress, stay paused and make sure
+  /// nothing falls back to another device.
+  Future<void> _pauseForOutputLoss(String message) async {
+    final position = _capturePositionForSwitch();
+    await _stopEngineCleanly();
+    _playing = false;
+    _positionMs = _clampPosition(position);
+    _lastError = message;
+    _refreshCurrentInfo();
+    _notice(message);
+    _notify();
+    await _persist();
+  }
+
+  /// Drop a paused engine session whose device is no longer the target so the
+  /// next Play opens a fresh stream on the current selection at the same
+  /// position. Never changes the paused state or starts playback.
+  Future<void> _stopPausedSessionForOutputChange() async {
+    if (!_engineOwned) return;
+    final position = _capturePositionForSwitch();
+    await _stopEngineCleanly();
+    _playing = false;
+    _positionMs = _clampPosition(position);
+    _refreshCurrentInfo();
+    await _persist();
+  }
+
+  /// Stops the old session and opens a fresh one on [selector] at [positionMs],
+  /// restoring playing state on success. Returns false and leaves the engine
+  /// stopped (position retained) on failure; callers decide rollback/error UI.
+  Future<bool> _restartEngineOnDevice(String? selector, int positionMs) async {
+    if (_disposed) return false;
+    final track = currentTrack;
+    if (track == null || _queue.currentIndex < 0 || !_isPlayable(track.id)) {
+      await _stopEngineCleanly();
+      _playing = false;
+      return false;
+    }
+    if (_disposed) return false;
+    final String path;
+    try {
+      path = pathResolver(track);
+    } catch (error) {
+      await _stopEngineCleanly();
+      _playing = false;
+      _lastError = '播放失败：${_errorText(error)}';
+      return false;
+    }
+    await _stopEngineCleanly();
+    _playing = false;
+    _engineDurationMs = 0;
+    _positionMs = _clampPosition(positionMs);
+    try {
+      if (_disposed) return false;
+      await backend.setGain(_volume);
+      if (_disposed) return false;
+      await backend.play(path, device: selector);
+      _engineEpoch++;
+      _engineOwned = true;
+      _activePath = path;
+      _activeOutputSelector = selector;
+      _engineDurationMs = 0;
+      _playing = true;
+      if (_disposed) {
+        await _stopEngineCleanly();
+        _playing = false;
+        return false;
+      }
+      final after = backend.snapshot();
+      if (after.durationMs > 0) _engineDurationMs = after.durationMs.round();
+      final dur = durationMs;
+      var position = _positionMs;
+      if (dur > 0 && position > dur) position = dur;
+      if (position > 0) await backend.seekMs(position);
+      if (_disposed) {
+        await _stopEngineCleanly();
+        _playing = false;
+        return false;
+      }
+      _positionMs = position;
+      _lastError = null;
+      _refreshCurrentInfo();
+      _notify();
+      return true;
+    } catch (error) {
+      await _stopEngineCleanly();
+      _playing = false;
+      if (_disposed) return false;
+      _lastError = '播放失败：${_errorText(error)}';
+      _refreshCurrentInfo();
+      _notify();
+      return false;
+    }
+  }
+
+  /// Runs one target/rollback attempt while the output switch flag is held,
+  /// and always releases it (busy state + progress polling) even on errors.
+  Future<({bool switched, bool restored})> _attemptOutputSwitch({
+    required String targetName,
+    required String? targetSelector,
+    required String? previousSelector,
+  }) async {
+    _beginOutputSwitch(targetName);
+    try {
+      final position = _capturePositionForSwitch();
+      final switched = targetSelector == null
+          ? false
+          : await _restartEngineOnDevice(targetSelector, position);
+      if (switched) return (switched: true, restored: false);
+      var restored = false;
+      if (previousSelector != null) {
+        restored = await _restartEngineOnDevice(previousSelector, position);
+      }
+      return (switched: false, restored: restored);
+    } finally {
+      _endOutputSwitch();
+    }
+  }
+
+  /// Poll-driven output snapshot application. Runs inside the serial command
+  /// chain so it cannot interleave with user selection or playback commands.
+  Future<void> _applyOutputSnapshot(OutputSnapshot snapshot) async {
+    if (!outputFeature || _disposed) return;
+    final previousSnapshot = _outputSnapshot;
+    final wasPlaying = _playing;
+    _outputSnapshot = snapshot;
+    var notify = previousSnapshot != snapshot;
+    if (_outputSelection.isExplicit) {
+      _outputNoDefaultPolls = 0;
+      final selectedId = _outputSelection.deviceId;
+      final wasAvailable = previousSnapshot.endpointById(selectedId) != null;
+      final isAvailable = snapshot.endpointById(selectedId) != null;
+      if (wasAvailable && !isAvailable) {
+        if (wasPlaying) {
+          await _pauseForOutputLoss('所选输出设备已断开，播放已暂停。');
+          notify = true;
+        } else if (_engineOwned) {
+          await _stopPausedSessionForOutputChange();
+          notify = true;
+        }
+      } else if (!wasAvailable && isAvailable) {
+        // Same endpoint id came back: binding is restored, but playback stays
+        // paused and must not start automatically.
+        _outputError = null;
+        notify = true;
+      }
+    } else {
+      final newDefault = snapshot.defaultEndpoint?.id;
+      if (wasPlaying) {
+        if (newDefault == null) {
+          // A one-shot enumeration race can omit the default; require two
+          // consecutive no-default snapshots before pausing follow playback.
+          if (_outputNoDefaultPolls == 0) {
+            _outputNoDefaultPolls = 1;
+          } else {
+            _outputNoDefaultPolls++;
+            await _pauseForOutputLoss('未检测到输出设备');
+            notify = true;
+          }
+        } else {
+          _outputNoDefaultPolls = 0;
+          // Follow invariant: the stream must be on the current default even
+          // if the previous snapshot already named this default (e.g. after a
+          // failed manual switch rolled back to the old device).
+          if (_activeOutputSelector != newDefault) {
+            final targetName = snapshot.defaultEndpoint?.name ?? newDefault;
+            final attempt = await _attemptOutputSwitch(
+              targetName: targetName,
+              targetSelector: newDefault,
+              previousSelector: null,
+            );
+            if (!attempt.switched) {
+              _outputError = '无法切换到 $targetName，播放已暂停。';
+              _lastError = _outputError;
+              _refreshCurrentInfo();
+              _notice(_outputError!);
+            } else {
+              _outputError = null;
+            }
+            await _persist();
+            notify = true;
+          }
+        }
+      } else {
+        _outputNoDefaultPolls = 0;
+        if (_engineOwned && _activeOutputSelector != newDefault) {
+          await _stopPausedSessionForOutputChange();
+          notify = true;
+        }
+      }
+    }
+    if (notify) _notify();
+  }
+
+  /// Select `follow system default` (PC1). If a stream is playing, move it to
+  /// the current default preserving progress; failure rolls back to the old
+  /// selection/device and reports an inline error. Selecting follow while no
+  /// default exists pauses playback but never auto-starts it.
+  Future<void> selectOutputFollow() => _enqueue(() async {
+    if (!outputFeature || _outputSwitching) return;
+    _outputNoDefaultPolls = 0;
+    await _withOutputMutation(() async {
+      final snapshot = await _readFreshOutputSnapshot();
+      if (snapshot == null) {
+        _outputError = '无法读取输出设备状态，请重试。';
+        _notify();
+        return;
+      }
+      final previousSelection = _outputSelection;
+      final previousSnapshot = _outputSnapshot;
+      final previousSelector = _selectorForSelection(
+        previousSelection,
+        previousSnapshot,
+      );
+      final previousDisplay = _displayNameForSelection(
+        previousSelection,
+        previousSnapshot,
+      );
+      final target = snapshot.defaultEndpoint;
+      final wasPlaying = _playing;
+      _outputError = null;
+      if (wasPlaying && target != null && _activeOutputSelector != target.id) {
+        final attempt = await _attemptOutputSwitch(
+          targetName: target.name,
+          targetSelector: target.id,
+          previousSelector: previousSelector,
+        );
+        if (!attempt.switched) {
+          _outputError = '无法切换到 ${target.name}，已保持 $previousDisplay。';
+          _outputSnapshot = snapshot;
+          if (!attempt.restored) {
+            _playing = false;
+            _lastError = _outputError;
+            _refreshCurrentInfo();
+          }
+          await _persist();
+          _notify();
+          return;
+        }
+        _outputSelection = OutputSelection.followSelection;
+        _outputSnapshot = snapshot;
+        await outputPrefs!.saveOutputSelection(_outputSelection);
+        await _persist();
+        _notify();
+        return;
+      }
+      if (wasPlaying && target == null) {
+        _outputSelection = OutputSelection.followSelection;
+        _outputSnapshot = snapshot;
+        await _pauseForOutputLoss('未检测到输出设备');
+        await outputPrefs!.saveOutputSelection(_outputSelection);
+        await _notifyAndPersist();
+        return;
+      }
+      if (!wasPlaying && _engineOwned && _activeOutputSelector != target?.id) {
+        await _stopPausedSessionForOutputChange();
+      }
+      _outputSelection = OutputSelection.followSelection;
+      _outputSnapshot = snapshot;
+      await outputPrefs!.saveOutputSelection(_outputSelection);
+      await _persist();
+      _notify();
+    });
+  });
+
+  /// Select one active endpoint explicitly (PC1). No fallback to the default:
+  /// if the target is not active or opening it fails, the old selection and
+  /// stream are preserved and an inline error is reported.
+  Future<void> selectOutputDevice(String endpointId) => _enqueue(() async {
+    if (!outputFeature || _outputSwitching) return;
+    _outputNoDefaultPolls = 0;
+    await _withOutputMutation(() async {
+      final snapshot = await _readFreshOutputSnapshot();
+      final previousSelection = _outputSelection;
+      final previousSnapshot = _outputSnapshot;
+      final previousDisplay = _displayNameForSelection(
+        previousSelection,
+        previousSnapshot,
+      );
+      if (snapshot == null) {
+        _outputError = '无法读取输出设备状态，请重试。';
+        _notify();
+        return;
+      }
+      final target = snapshot.endpointById(endpointId);
+      final displayTarget =
+          target?.name ?? _endpointNameIn(previousSnapshot, endpointId);
+      if (target == null) {
+        _outputError =
+            '无法切换到 ${displayTarget ?? endpointId}，已保持 $previousDisplay。';
+        _notify();
+        return;
+      }
+      final previousSelector = _selectorForSelection(
+        previousSelection,
+        previousSnapshot,
+      );
+      final wasPlaying = _playing;
+      _outputError = null;
+      if (wasPlaying && _activeOutputSelector != target.id) {
+        final attempt = await _attemptOutputSwitch(
+          targetName: target.name,
+          targetSelector: target.id,
+          previousSelector: previousSelector,
+        );
+        if (!attempt.switched) {
+          _outputError = '无法切换到 ${target.name}，已保持 $previousDisplay。';
+          _outputSnapshot = snapshot;
+          if (!attempt.restored) {
+            _playing = false;
+            _lastError = _outputError;
+            _refreshCurrentInfo();
+          }
+          await _persist();
+          _notify();
+          return;
+        }
+        _outputSelection = _explicitSelectionFrom(target);
+        _outputSnapshot = snapshot;
+        await outputPrefs!.saveOutputSelection(_outputSelection);
+        await _persist();
+        _notify();
+        return;
+      }
+      if (!wasPlaying && _engineOwned && _activeOutputSelector != target.id) {
+        await _stopPausedSessionForOutputChange();
+      }
+      _outputSelection = _explicitSelectionFrom(target);
+      _outputSnapshot = snapshot;
+      await outputPrefs!.saveOutputSelection(_outputSelection);
+      await _persist();
+      _notify();
+    });
+  });
+
+  OutputSelection _explicitSelectionFrom(OutputEndpoint endpoint) {
+    final name = endpoint.name.trim().isEmpty ? endpoint.id : endpoint.name;
+    return OutputSelection.explicit(
+      deviceId: endpoint.id,
+      name: name,
+      container: endpoint.container,
+    );
+  }
+
+  String? _endpointNameIn(OutputSnapshot snapshot, String id) {
+    for (final endpoint in snapshot.endpoints) {
+      if (endpoint.id == id) return endpoint.name;
+    }
+    return null;
+  }
+
+  Future<void> _notifyAndPersist() async {
+    _notify();
+    await _persist();
+  }
+
   void _poll() {
     if (_disposed || !_initialized || _polling) return;
+    // Output switches (and their rollbacks) own the engine/session transition;
+    // do not let a poll observe the transient stream at position 0 or replace
+    // the preserved position while play+seek is in progress.
+    if (_outputSwitching) return;
     if (!_engineOwned) return;
     _polling = true;
     try {
@@ -829,6 +1386,7 @@ class PlaybackController extends ChangeNotifier {
         final wasPlaying = _playing;
         _engineOwned = false;
         _activePath = null;
+        _activeOutputSelector = null;
         _engineDurationMs = 0;
         if (wasPlaying) {
           _playing = false;
@@ -873,6 +1431,7 @@ class PlaybackController extends ChangeNotifier {
             _playing = false;
             _engineOwned = false;
             _activePath = null;
+            _activeOutputSelector = null;
             _engineDurationMs = 0;
             _lastError = snapshot.error.isEmpty
                 ? '播放出错'
@@ -1005,6 +1564,8 @@ class PlaybackController extends ChangeNotifier {
     _disposed = true;
     _pollTimer?.cancel();
     _pollTimer = null;
+    _outputPollTimer?.cancel();
+    _outputPollTimer = null;
     if (_engineOwned) {
       try {
         unawaited(backend.stop().catchError((_) {}));

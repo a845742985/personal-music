@@ -198,6 +198,9 @@ class FakeAudioBackend implements AudioBackend {
 
   final Map<String, int> durationByPath;
   final List<String> calls = <String>[];
+
+  /// Device selector passed to each play call (null = follow/default).
+  final List<String?> playDevices = <String?>[];
   String state = 'idle';
   String trackPath = '';
   String trackName = '';
@@ -211,13 +214,34 @@ class FakeAudioBackend implements AudioBackend {
   /// the natural end). The delay is consumed by that one call.
   Duration? nextGainDelay;
 
+  /// If set, the next play call waits this long before recording/applying.
+  /// Consumed by that one call.
+  Duration? nextPlayDelay;
+
+  /// If true, the next play call records its call and throws without starting.
+  /// Consumed by that one call.
+  bool failNextPlay = false;
+
   @override
-  Future<void> play(String absolutePath) async {
+  Future<void> play(String absolutePath, {String? device}) async {
+    final delay = nextPlayDelay;
+    nextPlayDelay = null;
+    final shouldFail = failNextPlay;
+    failNextPlay = false;
+    if (delay != null && delay > Duration.zero) {
+      await Future<void>.delayed(delay);
+    }
     calls.add('play:${p.basename(absolutePath)}');
+    playDevices.add(device);
     trackPath = absolutePath;
     trackName = p.basename(absolutePath);
     positionMs = 0;
     durationMs = durationByPath[absolutePath] ?? 60000;
+    if (shouldFail) {
+      state = 'error';
+      error = '模拟播放失败';
+      throw StateError('模拟播放失败');
+    }
     state = 'playing';
     error = '';
   }

@@ -15,6 +15,8 @@ class PlaybackAudioSnapshot {
     required this.durationMs,
     required this.error,
     required this.gain,
+    this.deviceName = '',
+    this.outputFormat = '',
   });
 
   /// 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error'.
@@ -25,11 +27,15 @@ class PlaybackAudioSnapshot {
   final int durationMs;
   final String error;
   final double gain;
+  final String deviceName;
+  final String outputFormat;
 }
 
 /// Thin platform seam around the Rust audio engine.
 abstract interface class AudioBackend {
-  Future<void> play(String absolutePath);
+  /// Plays one file on [device] (a Rust selector accepted by `audio_play`);
+  /// null follows the current default output at stream-open time.
+  Future<void> play(String absolutePath, {String? device});
   Future<void> togglePause();
   Future<void> seekMs(int ms);
   Future<void> stop();
@@ -43,11 +49,8 @@ class FrbAudioBackend implements AudioBackend {
   const FrbAudioBackend();
 
   @override
-  Future<void> play(String absolutePath) => rust_audio.audioPlay(
-    paths: <String>[absolutePath],
-    device: null,
-    looping: false,
-  );
+  Future<void> play(String absolutePath, {String? device}) => rust_audio
+      .audioPlay(paths: <String>[absolutePath], device: device, looping: false);
 
   @override
   Future<void> togglePause() => rust_audio.audioTogglePause();
@@ -72,6 +75,8 @@ class FrbAudioBackend implements AudioBackend {
       durationMs: snapshot.durationMs.round(),
       error: snapshot.error,
       gain: snapshot.gain,
+      deviceName: snapshot.deviceName,
+      outputFormat: snapshot.outputFormat,
     );
   }
 }

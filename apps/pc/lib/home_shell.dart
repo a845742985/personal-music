@@ -13,11 +13,13 @@ import 'package:personal_music_pc/library_prefs.dart';
 import 'package:personal_music_pc/pc_metadata_reader.dart';
 import 'package:personal_music_pc/playback/audio_backend.dart';
 import 'package:personal_music_pc/playback/now_playing_page.dart';
+import 'package:personal_music_pc/playback/output_device.dart';
 import 'package:personal_music_pc/playback/playback_controller.dart';
 import 'package:personal_music_pc/playback/player_bar.dart';
 import 'package:personal_music_pc/playback/queue_panel.dart';
+import 'package:personal_music_pc/settings_page.dart';
 
-enum _HomeView { libraryAlbums, allSongs }
+enum _HomeView { libraryAlbums, allSongs, settings }
 
 String _errorMessage(Object error) {
   if (error is LibraryException) return error.message;
@@ -36,6 +38,7 @@ class HomeShell extends StatefulWidget {
     this.playTrackOverride,
     this.audioBackend,
     this.playbackRandom,
+    this.outputMonitor,
     this.pageSize = 50,
   });
 
@@ -47,6 +50,7 @@ class HomeShell extends StatefulWidget {
   final Future<void> Function(LibraryTrack track)? playTrackOverride;
   final AudioBackend? audioBackend;
   final Random? playbackRandom;
+  final OutputMonitor? outputMonitor;
   final int pageSize;
 
   @override
@@ -138,6 +142,8 @@ class _HomeShellState extends State<HomeShell> {
           return libraryTrackFilePath(root, track);
         },
         random: widget.playbackRandom,
+        outputMonitor: widget.outputMonitor,
+        outputPrefs: widget.outputMonitor == null ? null : prefs,
         onNotice: _showNotice,
       );
       await controller.initialize();
@@ -308,6 +314,12 @@ class _HomeShellState extends State<HomeShell> {
             selected: _view == _HomeView.allSongs,
             onTap: () => unawaited(_navigate(_HomeView.allSongs)),
           ),
+          _navItem(
+            key: const Key('nav-settings'),
+            label: '设置',
+            selected: _view == _HomeView.settings,
+            onTap: () => unawaited(_navigate(_HomeView.settings)),
+          ),
           const Spacer(),
           const Divider(height: 1),
           _navItem(
@@ -319,7 +331,7 @@ class _HomeShellState extends State<HomeShell> {
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
             child: Text(
-              'S1-03：队列 / 四模式 / 播放',
+              'S1-04：输出设备（PC1）',
               style: TextStyle(fontSize: 11, color: Color(0xFF71807A)),
             ),
           ),
@@ -395,6 +407,9 @@ class _HomeShellState extends State<HomeShell> {
     final playback = _playback;
     if (store == null || prefs == null || playback == null) {
       return const SizedBox.shrink();
+    }
+    if (_view == _HomeView.settings) {
+      return SettingsPage(controller: playback);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

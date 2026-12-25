@@ -6,6 +6,7 @@ use std::sync::{Mutex, OnceLock};
 
 use anyhow::{Result, anyhow};
 use pm_audio::engine::{AudioEngine, EngineSnapshot};
+use pm_audio::endpoints::output_snapshot;
 use pm_audio::output::list_output_devices;
 
 #[derive(Clone, Debug)]
@@ -18,6 +19,32 @@ pub struct AudioDeviceInfo {
     pub default_channels: Option<u16>,
     pub default_format: Option<String>,
     pub supported_sample_rates: Vec<u32>,
+}
+
+/// One active Windows render endpoint from the COM output snapshot.
+#[derive(Clone, Debug)]
+pub struct AudioOutputEndpoint {
+    /// cpal-compatible id (`wasapi:<raw endpoint id>`); valid selector for
+    /// `audio_play`.
+    pub id: String,
+    pub name: String,
+    /// `PKEY_DeviceInterface_FriendlyName` (empty when unavailable).
+    pub adapter: String,
+    /// `PKEY_Device_ContainerId` GUID string (empty when unavailable).
+    pub container: String,
+    pub is_default: bool,
+}
+
+/// Real-time COM output snapshot plus notification-listener state.
+#[derive(Clone, Debug)]
+pub struct AudioOutputSnapshot {
+    pub endpoints: Vec<AudioOutputEndpoint>,
+    pub default_id: Option<String>,
+    /// Incremented by the COM notification listener on default/device changes.
+    pub revision: u64,
+    pub listener_active: bool,
+    /// Enumeration/listener error text; empty in normal operation.
+    pub error: String,
 }
 
 #[derive(Clone, Debug)]
@@ -133,6 +160,31 @@ pub fn audio_list_devices() -> Result<Vec<AudioDeviceInfo>> {
             supported_sample_rates: device.supported_sample_rates,
         })
         .collect())
+}
+
+/// Enumerate active Windows render endpoints via COM, with the current default
+/// output and a notification revision counter. Runs off the UI thread (FRB
+/// async); enumeration/listener failures are reported in `error` rather than
+/// thrown. Endpoint ids are cpal `wasapi:<raw>` ids accepted by `audio_play`.
+pub fn audio_output_snapshot() -> AudioOutputSnapshot {
+    let snapshot = output_snapshot();
+    AudioOutputSnapshot {
+        endpoints: snapshot
+            .endpoints
+            .into_iter()
+            .map(|endpoint| AudioOutputEndpoint {
+                id: endpoint.id,
+                name: endpoint.name,
+                adapter: endpoint.adapter,
+                container: endpoint.container,
+                is_default: endpoint.is_default,
+            })
+            .collect(),
+        default_id: snapshot.default_id,
+        revision: snapshot.revision,
+        listener_active: snapshot.listener_active,
+        error: snapshot.error,
+    }
 }
 
 /// Decode `paths` and start playing them in order. `device` is an id/name/1-based

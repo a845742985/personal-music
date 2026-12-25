@@ -11,6 +11,7 @@
 pub mod app;
 pub mod cli;
 pub mod decode;
+pub mod endpoints;
 pub mod engine;
 pub mod logging;
 pub mod metadata;

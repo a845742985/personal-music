@@ -8,12 +8,19 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `from_engine`, `idle`, `with_engine`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// List WASAPI output devices. Selector accepted by `audio_play` is the returned
 /// `id` (preferred) or the exact/unique-substring `name`.
 Future<List<AudioDeviceInfo>> audioListDevices() =>
     RustLib.instance.api.crateApiAudioAudioListDevices();
+
+/// Enumerate active Windows render endpoints via COM, with the current default
+/// output and a notification revision counter. Runs off the UI thread (FRB
+/// async); enumeration/listener failures are reported in `error` rather than
+/// thrown. Endpoint ids are cpal `wasapi:<raw>` ids accepted by `audio_play`.
+Future<AudioOutputSnapshot> audioOutputSnapshot() =>
+    RustLib.instance.api.crateApiAudioAudioOutputSnapshot();
 
 /// Decode `paths` and start playing them in order. `device` is an id/name/1-based
 /// index; `None` follows the current default output device. Blocks until the
@@ -94,6 +101,88 @@ class AudioDeviceInfo {
           defaultChannels == other.defaultChannels &&
           defaultFormat == other.defaultFormat &&
           supportedSampleRates == other.supportedSampleRates;
+}
+
+/// One active Windows render endpoint from the COM output snapshot.
+class AudioOutputEndpoint {
+  /// cpal-compatible id (`wasapi:<raw endpoint id>`); valid selector for
+  /// `audio_play`.
+  final String id;
+  final String name;
+
+  /// `PKEY_DeviceInterface_FriendlyName` (empty when unavailable).
+  final String adapter;
+
+  /// `PKEY_Device_ContainerId` GUID string (empty when unavailable).
+  final String container;
+  final bool isDefault;
+
+  const AudioOutputEndpoint({
+    required this.id,
+    required this.name,
+    required this.adapter,
+    required this.container,
+    required this.isDefault,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      adapter.hashCode ^
+      container.hashCode ^
+      isDefault.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AudioOutputEndpoint &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          adapter == other.adapter &&
+          container == other.container &&
+          isDefault == other.isDefault;
+}
+
+/// Real-time COM output snapshot plus notification-listener state.
+class AudioOutputSnapshot {
+  final List<AudioOutputEndpoint> endpoints;
+  final String? defaultId;
+
+  /// Incremented by the COM notification listener on default/device changes.
+  final BigInt revision;
+  final bool listenerActive;
+
+  /// Enumeration/listener error text; empty in normal operation.
+  final String error;
+
+  const AudioOutputSnapshot({
+    required this.endpoints,
+    this.defaultId,
+    required this.revision,
+    required this.listenerActive,
+    required this.error,
+  });
+
+  @override
+  int get hashCode =>
+      endpoints.hashCode ^
+      defaultId.hashCode ^
+      revision.hashCode ^
+      listenerActive.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AudioOutputSnapshot &&
+          runtimeType == other.runtimeType &&
+          endpoints == other.endpoints &&
+          defaultId == other.defaultId &&
+          revision == other.revision &&
+          listenerActive == other.listenerActive &&
+          error == other.error;
 }
 
 class AudioSnapshot {

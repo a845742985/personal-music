@@ -10,8 +10,9 @@ use cpal::Stream;
 use cpal::traits::StreamTrait;
 use serde_json::{Value, json};
 
-use crate::cli::{Cli, HELP, PlayOptions};
+use crate::cli::{Cli, HELP, OutputWatchOptions, PlayOptions};
 use crate::decode::{DecodedTrack, decode_file};
+use crate::endpoints::output_snapshot;
 use crate::logging::{display_name, event, round};
 use crate::output::{DeviceSummary, list_output_devices, open_output_stream, select_output_device};
 use crate::playback::{
@@ -29,6 +30,8 @@ pub fn run(cli: Cli) -> i32 {
             0
         }
         Cli::Devices => run_devices(),
+        Cli::Outputs => run_outputs(),
+        Cli::OutputWatch(options) => run_output_watch(&options),
         Cli::Probe { files } => run_probe(&files),
         Cli::Play(options) => run_play(options),
     }
@@ -71,6 +74,72 @@ fn run_devices() -> i32 {
             1
         }
     }
+}
+
+/// `outputs`: one real-time COM output snapshot as a single JSON line.
+///
+/// Exits 0 when both enumeration and the notification listener are healthy
+/// (`error` empty), 1 when the snapshot carries an error.
+fn run_outputs() -> i32 {
+    let snapshot = output_snapshot();
+    match serde_json::to_string(&snapshot.to_json()) {
+        Ok(line) => println!("{line}"),
+        Err(err) => {
+            eprintln!("error: failed to serialize output snapshot: {err}");
+            return 1;
+        }
+    }
+    if snapshot.error.is_empty() { 0 } else { 1 }
+}
+
+/// `output-watch`: poll snapshots for `--seconds`, emitting a JSON line whenever
+/// the snapshot (revision, endpoints, default or listener state) changes.
+fn run_output_watch(options: &OutputWatchOptions) -> i32 {
+    const POLL_MS: u64 = 100;
+    let started = Instant::now();
+    let mut snapshot = output_snapshot();
+    let mut changes = 0usize;
+    event(
+        "outputs_watch_start",
+        json!({
+            "seconds": round(options.seconds, 3),
+            "poll_ms": POLL_MS,
+            "revision": snapshot.revision,
+            "listener_active": snapshot.listener_active,
+            "endpoint_count": snapshot.endpoints.len(),
+            "default_id": snapshot.default_id,
+            "error": snapshot.error,
+        }),
+    );
+    event("outputs", snapshot.to_json());
+    loop {
+        let elapsed = started.elapsed().as_secs_f64();
+        if elapsed >= options.seconds {
+            break;
+        }
+        let remaining_ms = ((options.seconds - elapsed) * 1000.0).ceil() as u64;
+        thread::sleep(Duration::from_millis(POLL_MS.min(remaining_ms.max(1))));
+        let next = output_snapshot();
+        if next != snapshot {
+            changes += 1;
+            event("outputs", next.to_json());
+            snapshot = next;
+        }
+    }
+    event(
+        "outputs_watch_summary",
+        json!({
+            "seconds": round(options.seconds, 3),
+            "elapsed_ms": round(started.elapsed().as_secs_f64() * 1000.0, 1),
+            "changes": changes,
+            "revision": snapshot.revision,
+            "listener_active": snapshot.listener_active,
+            "endpoint_count": snapshot.endpoints.len(),
+            "default_id": snapshot.default_id,
+            "error": snapshot.error,
+        }),
+    );
+    0
 }
 
 /// `probe`: decode files and report source format, frame count and duration.

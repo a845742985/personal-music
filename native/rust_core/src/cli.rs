@@ -11,6 +11,14 @@ pm-audio — S0-04 最小音频探针（Symphonia 解码 + cpal WASAPI 共享输
   pm-audio devices
       枚举 WASAPI 输出设备（序号、名称、是否默认、默认格式、支持的格式/采样率）。
 
+  pm-audio outputs
+      实时枚举活动 WASAPI 渲染端点（COM），输出一行 JSON 快照（含 default_id、revision、
+      listener_active、error；id 为 cpal 兼容的 wasapi:<原始端点 id>）。
+
+  pm-audio output-watch [--seconds <秒>]
+      在 N 秒内轮询输出快照（默认 10 秒）；revision/端点/默认变化时输出最新 JSON 快照，
+      用于本机验证默认设备切换与端点热插拔（--seconds 支持 --seconds=N）。
+
   pm-audio probe <文件...>
       用 Symphonia 解码 MP3/FLAC/WAV 到 f32 PCM，输出源采样率、声道、帧数、时长（不解码到设备）。
 
@@ -42,9 +50,20 @@ play 交互命令（每行一条；--scripted 时不读 stdin）:
 pub enum Cli {
     Help,
     Devices,
+    Outputs,
+    OutputWatch(OutputWatchOptions),
     Probe { files: Vec<PathBuf> },
     Play(PlayOptions),
 }
+
+/// Options for `output-watch`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OutputWatchOptions {
+    pub seconds: f64,
+}
+
+/// Default duration of `output-watch` when `--seconds` is omitted.
+pub const OUTPUT_WATCH_DEFAULT_SECONDS: f64 = 10.0;
 
 /// Options for the `play` subcommand.
 #[derive(Debug, Clone, PartialEq)]
@@ -74,6 +93,16 @@ pub fn parse_args(args: &[String]) -> Result<Cli, String> {
             }
             Ok(Cli::Devices)
         }
+        "outputs" => {
+            if args.len() > 1 {
+                return Err(format!(
+                    "\"outputs\" takes no arguments (got {:?})",
+                    &args[1..]
+                ));
+            }
+            Ok(Cli::Outputs)
+        }
+        "output-watch" => parse_output_watch(&args[1..]),
         "probe" => {
             let files: Vec<PathBuf> = args[1..]
                 .iter()
@@ -87,7 +116,7 @@ pub fn parse_args(args: &[String]) -> Result<Cli, String> {
         }
         "play" => parse_play(&args[1..]),
         other => Err(format!(
-            "unknown subcommand \"{other}\" (expected devices | probe | play | help)"
+            "unknown subcommand \"{other}\" (expected devices | outputs | output-watch | probe | play | help)"
         )),
     }
 }
@@ -105,6 +134,43 @@ fn option_value<'a>(
     args.get(*index)
         .map(String::as_str)
         .ok_or_else(|| format!("{flag} requires a value"))
+}
+
+fn parse_output_watch(args: &[String]) -> Result<Cli, String> {
+    let mut seconds = OUTPUT_WATCH_DEFAULT_SECONDS;
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = args[index].as_str();
+        let (flag, inline): (&str, Option<&str>) = match arg.split_once('=') {
+            Some((flag, value)) if flag.starts_with("--") => (flag, Some(value)),
+            _ => (arg, None),
+        };
+        match flag {
+            "-h" | "--help" if inline.is_none() => return Ok(Cli::Help),
+            "--seconds" => {
+                let raw = option_value(flag, inline, args, &mut index)?;
+                let value: f64 = raw
+                    .parse()
+                    .map_err(|_| format!("--seconds: not a number (got \"{raw}\")"))?;
+                if !value.is_finite() || value <= 0.0 {
+                    return Err(format!(
+                        "--seconds must be a finite number > 0 (got \"{raw}\")"
+                    ));
+                }
+                seconds = value;
+            }
+            other if other.starts_with("--") => {
+                return Err(format!(
+                    "unknown option \"{arg}\"; run \"pm-audio help\" for usage"
+                ));
+            }
+            _ => {
+                return Err(format!("unexpected argument \"{arg}\" for output-watch"));
+            }
+        }
+        index += 1;
+    }
+    Ok(Cli::OutputWatch(OutputWatchOptions { seconds }))
 }
 
 fn parse_play(args: &[String]) -> Result<Cli, String> {
@@ -224,6 +290,49 @@ mod tests {
     fn devices_command() {
         assert_eq!(parse_args(&args(&["devices"])), Ok(Cli::Devices));
         assert!(parse_args(&args(&["devices", "extra"])).is_err());
+    }
+
+    #[test]
+    fn outputs_command() {
+        assert_eq!(parse_args(&args(&["outputs"])), Ok(Cli::Outputs));
+        assert!(parse_args(&args(&["outputs", "extra"])).is_err());
+    }
+
+    #[test]
+    fn output_watch_command() {
+        assert_eq!(
+            parse_args(&args(&["output-watch"])),
+            Ok(Cli::OutputWatch(OutputWatchOptions {
+                seconds: OUTPUT_WATCH_DEFAULT_SECONDS
+            }))
+        );
+        assert_eq!(
+            parse_args(&args(&["output-watch", "--seconds", "2.5"])),
+            Ok(Cli::OutputWatch(OutputWatchOptions { seconds: 2.5 }))
+        );
+        assert_eq!(
+            parse_args(&args(&["output-watch", "--seconds=0.25"])),
+            Ok(Cli::OutputWatch(OutputWatchOptions { seconds: 0.25 }))
+        );
+        assert_eq!(
+            parse_args(&args(&["output-watch", "--help"])),
+            Ok(Cli::Help)
+        );
+        for bad in [
+            vec!["output-watch", "--seconds"],
+            vec!["output-watch", "--seconds", "0"],
+            vec!["output-watch", "--seconds", "-1"],
+            vec!["output-watch", "--seconds", "NaN"],
+            vec!["output-watch", "--seconds", "inf"],
+            vec!["output-watch", "--seconds", "abc"],
+            vec!["output-watch", "--bogus"],
+            vec!["output-watch", "extra"],
+        ] {
+            assert!(
+                parse_args(&args(&bad)).is_err(),
+                "expected error for {bad:?}"
+            );
+        }
     }
 
     #[test]

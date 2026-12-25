@@ -4,7 +4,7 @@
 > 本轮编译使用 **Rust 1.101.0 GNU 目标（x86_64-pc-windows-gnu）+ sysroot 自带的 rust-lld**，只是因为当时本机没有 MSVC/MinGW 工具链而做的探针级自救；**它不是计划锁定的 Windows MSVC 工具链**，不得据此声称工具链验收通过或 S0 通过。
 >
 > **2026-12-25 后续 PC-first 更新**：VS Build Tools 2022/MSVC 已安装，Rust 默认切换到 `stable-x86_64-pc-windows-msvc`，旧 GNU 工具链已卸载；同一源码在 MSVC 下 `cargo test` **40 passed**（后续真实听到/FRB/UI 由 `apps/pc` 接线）。下文的 GNU 构建步骤与证据是首轮 CLI 探针历史记录。**2026-12-25 后续**，线程化 `AudioEngine`（`src/engine.rs`）在 MSVC 下完成 30 分钟长稳（1,800.1 s、1,197 次起播、897 次重建、0 流错误）及真实系统音频序列测试，见 [PC 音频探针验证](../../docs/evidence/2026-12-25-pc-audio-probe.md)。
-> 未包含 Flutter UI/FRB（FRB 在 `apps/pc/rust`）、EQ/DSP（仅有基础增益）、元数据写入、设备热插拔监听、SQLite、HTTP 等非本 crate 范围内容。**S1-01 增补**：已只读接入 `lofty = "=0.26.0"`（详见下文“S1-01 元数据与封面”一节），不改变上面的 S0-04 定位声明与工具链结论。
+> 未包含 Flutter UI/FRB（FRB 在 `apps/pc/rust`）、EQ/DSP（仅有基础增益）、元数据写入、设备热插拔监听、SQLite、HTTP 等非本 crate 范围内容。**S1-01 增补**：已只读接入 `lofty = "=0.26.0"`（详见下文“S1-01 元数据与封面”一节），不改变上面的 S0-04 定位声明与工具链结论。**S1-04 增补**：`src/endpoints.rs` 通过 COM 枚举活动 WASAPI 渲染端点并监听默认/设备变化，CLI 新增 `outputs`/`output-watch`，`cargo test` 当前 **61 passed**；见下文“S1-04 输出端点与监听”。
 
 实现内容：Symphonia 解码 MP3/FLAC/WAV 到 f32 PCM → 基础线性增益 + 硬削波保护 → cpal 0.18.2 WASAPI 共享输出；按曲目**源采样率**开流，采样率/声道/输出格式变化时重建流；44.1/48/96 kHz 混采切实测；交互 stdin 控制与 `--scripted` 自动演示。
 
@@ -210,6 +210,14 @@ pm-audio help
 - 未验证 WAV RIFF INFO 标签、非 ID3v2 的 WAV 标签、AAC/MP4/OGG 等 lofty 其它容器；`duration_ms` 用 `u32` 上限饱和（>49.7 天会截断，未实测）。
 - 未对标签文本做 trim/编码修复（原样返回 lofty 解码结果）；未做封面大小限制或 MIME 嗅探兜底。
 - S1-01 执行结果未另存日志到 `evidence/`（`evidence/` 仍为首轮 S0-04 GNU CLI 探针的历史日志）；可用本节命令复跑。
+
+## S1-04 输出端点与监听（2026-12-25 后续）
+
+- `src/endpoints.rs`：COM `IMMDeviceEnumerator::EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)` + `GetDefaultAudioEndpoint(eRender, eConsole)`；id 归一化为 `wasapi:<raw endpoint id>`（与 cpal `DeviceId` 一致）；name/adapter/container 分别来自 `DEVPKEY_Device_FriendlyName`（缺失回退 `DeviceDesc`）/`DEVPKEY_DeviceInterface_FriendlyName`/`DEVPKEY_Device_ContainerId`；独立 MTA 线程注册 `IMMNotificationClient`，默认（仅 eRender+eConsole）/add/remove/state 回调只递增原子 revision，无锁/无分配/不阻塞；枚举/监听失败写入 `error` 不 panic；COM 资源 RAII 释放。枚举先于默认查询，降低默认/枚举竞态。
+- CLI：`pm-audio outputs`（单行 JSON：`endpoints`/`default_id`/`revision`/`listener_active`/`error`，error 非空退出 1）；`pm-audio output-watch [--seconds N]`（默认 10 s，100 ms 轮询，变化时输出最新 JSON + start/summary）；原 `devices` 不变。
+- 本机实测（2026-12-25）：`outputs` exit 0，6 个活动端点、默认 `扬声器 (USBAudio2.0)`、`listener_active=true`、error 空；6/6 ID 与 cpal `devices` 顺序一致；`output-watch --seconds 1` changes=0。真实 Windows 默认切换验证见 [apps/pc README](../../apps/pc/README.md) 与 [S1-04 证据](../../docs/evidence/2026-12-25-pc-output-device-s1-04.md)（opt-in helper 临时改默认并恢复；回调 revision 0→1→2；无物理拔插）。
+- 验证：`cargo fmt --check` 0、`cargo test --offline` **61 passed**（+11 endpoints/CLI）、`cargo clippy --offline --all-targets -- -D warnings` 0、`apps/pc/rust cargo check --offline` 0；FRB 生成与 Dart 集成由 apps/pc 完成。
+- 限制：未物理拔插 USB/HDMI/蓝牙；真实通知投递仅通过默认切换的 revision 观测，add/remove/state 回调的真实端点路径未触发（回调计数由 Windows 单测覆盖）；Dart 侧仍 250ms 轮询，不推送事件；每 250ms 快照会实时枚举 COM（开销未基准）；`error`/`listener_active` 目前在设置页仅显示 error 文本，listenerActive=false 未上屏。
 
 ## 未验证、限制与偏离（如实列出）
 

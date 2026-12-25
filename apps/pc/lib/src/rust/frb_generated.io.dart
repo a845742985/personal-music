@@ -35,6 +35,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AudioFileMetadata dco_decode_audio_file_metadata(dynamic raw);
 
   @protected
+  AudioOutputEndpoint dco_decode_audio_output_endpoint(dynamic raw);
+
+  @protected
+  AudioOutputSnapshot dco_decode_audio_output_snapshot(dynamic raw);
+
+  @protected
   AudioSnapshot dco_decode_audio_snapshot(dynamic raw);
 
   @protected
@@ -57,6 +63,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<AudioDeviceInfo> dco_decode_list_audio_device_info(dynamic raw);
+
+  @protected
+  List<AudioOutputEndpoint> dco_decode_list_audio_output_endpoint(dynamic raw);
 
   @protected
   Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
@@ -83,6 +92,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_u_32(dynamic raw);
 
   @protected
+  BigInt dco_decode_u_64(dynamic raw);
+
+  @protected
   int dco_decode_u_8(dynamic raw);
 
   @protected
@@ -99,6 +111,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AudioFileMetadata sse_decode_audio_file_metadata(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AudioOutputEndpoint sse_decode_audio_output_endpoint(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AudioOutputSnapshot sse_decode_audio_output_snapshot(
     SseDeserializer deserializer,
   );
 
@@ -129,6 +151,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<AudioOutputEndpoint> sse_decode_list_audio_output_endpoint(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
 
   @protected
@@ -151,6 +178,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
+
+  @protected
+  BigInt sse_decode_u_64(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_8(SseDeserializer deserializer);
@@ -183,6 +213,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_audio_output_endpoint(
+    AudioOutputEndpoint self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_audio_output_snapshot(
+    AudioOutputSnapshot self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_audio_snapshot(AudioSnapshot self, SseSerializer serializer);
 
   @protected
@@ -206,6 +248,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_audio_device_info(
     List<AudioDeviceInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_audio_output_endpoint(
+    List<AudioOutputEndpoint> self,
     SseSerializer serializer,
   );
 
@@ -241,6 +289,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_64(BigInt self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_8(int self, SseSerializer serializer);
