@@ -11,14 +11,14 @@
 
 - `flutter analyze --no-pub`：`plugins/android_media`、`apps/app`、`apps/pc` 均 exit 0、No issues found（主会话独立复跑）。
 - `flutter test --no-pub`：plugin 3 个 Dart 测试（快照解析）通过；app 1 个 widget test 通过（无插件环境不崩溃、不声称已连接 PC）。
-- `gradlew :android_media:testDebugUnitTest --console=plain`（在 `apps/app/android`）：BUILD SUCCESSFUL；**12 tests / 0 failures / 0 errors**：`LocalInputTest` 8 + `ControllerAccessTest` 4。XML 位于 `apps/app/build/android_media/test-results/testDebugUnitTest/`；最终日志 `D:\toolchains\cache\logs\android-media-unit-tests-final.log`（12,334 B，SHA-256 `DD4D5890955663224621644735F5FEE892A41171556442F1DDBA4C4B716D592B`）。
-- 最终构建：`flutter build apk --debug --target-platform android-arm64` → **exit 0**，Gradle `assembleDebug` 3.3 s（warm incremental）。外部日志 `D:\toolchains\cache\logs\android-debug-build-final-arm64.log`（256 B，SHA-256 `58E3E96C0FDC0196590B861D50DCCB17A34B2B9565DCACD0561140A8A6479C6B`）。
-- 构建历史：前 4 次因 AGP 非 ASCII 路径检查、Kotlin `MediaController.Listener` 类型误用及慢依赖下载失败/中止；最终改为 `--target-platform android-arm64`、D 盘缓存/镜像重试后成功。早期产物 89.9 MB，经 QA 修复后最终 APK 为 114.5 MB。
+- `gradlew :android_media:testDebugUnitTest --console=plain`（在 `apps/app/android`；clean 后复测）：BUILD SUCCESSFUL；**12 tests / 0 failures / 0 errors**：`LocalInputTest` 8 + `ControllerAccessTest` 4。XML 位于 `apps/app/build/android_media/test-results/testDebugUnitTest/`；最终日志 `D:\toolchains\cache\logs\android-media-unit-tests-final-clean.log`（12,268 B，SHA-256 `980A36BF19B38A6DA1665A34C045D853B530F173E0B020513E8B53C22B2626A8`）。
+- 最终构建：`flutter clean` → `flutter pub get` → `flutter build apk --debug --target-platform android-arm64` → **exit 0**，Gradle `assembleDebug` 21.0 s。外部日志 `D:\toolchains\cache\logs\android-debug-build-final-clean.log`（256 B，SHA-256 `6E1E00BD6199B53EB8DE8388DF4D1FAA6557C93707CD2B294112E385E588397D`）。
+- 构建历史：前 4 次因 AGP 非 ASCII 路径检查、Kotlin `MediaController.Listener` 类型误用及慢依赖下载失败/中止；最终改为 `--target-platform android-arm64`、D 盘缓存/镜像重试后成功。多次代码改动后的增量构建产物达 114,482,512 B；`flutter clean` 后降为 89.9 MB，干净 clone 独立构建同为 89.9 MB。判定 **114.5 MB 是脏增量产物，采用 clean 构建**（详见下节）。
 
 ## 最终 APK 事实（aapt2 / apksigner / zipalign / llvm-readelf）
 
 - 文件：`apps/app/build/app/outputs/flutter-apk/app-debug.apk`（gitignored，未入库）。
-- 大小 **114,482,512 B**；SHA-256 **`F9233523707D08C927AAD0E37A646C7B156FEF1CCDD58A0D498D0E05F9307675`**；产出时间 2026-12-25 11:04:54 +08:00。
+- 大小 **89,887,492 B**；SHA-256 **`1DA52F942BCF6664791E44CA5D356CAA8063943CA50659943686A88C341DA6B1`**；产出时间 2026-12-25 11:13:43 +08:00。
 - 包名 `com.personalmusic.personal_music`，versionCode 1，versionName 0.1.0；`minSdkVersion=26`、`targetSdkVersion=36`、`compileSdkVersion=36`。
 - `native-code: 'arm64-v8a'`；仅 `lib/arm64-v8a/libflutter.so` 与 `lib/arm64-v8a/libVkLayer_khronos_validation.so` 两个 `.so`。
 - 权限：项目声明 INTERNET、POST_NOTIFICATIONS、FOREGROUND_SERVICE、FOREGROUND_SERVICE_MEDIA_PLAYBACK、READ_MEDIA_AUDIO、READ_EXTERNAL_STORAGE(maxSdk 32) 均在；依赖库合并 ACCESS_NETWORK_STATE、WAKE_LOCK 与 AndroidX 动态接收器权限；无相机/定位/MANAGE_EXTERNAL_STORAGE。
@@ -32,6 +32,13 @@
 - 通知权限状态：`MainActivity` 区分 `notRequested`/`denied`/`granted`/`notRequired`（请求过与否写入 SharedPreferences）；页面显示“尚未请求”。
 - 生命周期：Activity/引擎销毁时挂起的权限请求以错误结束；`AndroidMediaPlugin.releaseController` 清空 pending callbacks 时逐一以 null 结束，避免 Dart Future 永久悬挂（真机路径未验证）。
 - 构建内存/CI：`gradle.properties` 从 `-Xmx8G` 调到 `-Xmx4G -XX:MaxMetaspaceSize=1G`；CI 增补 app widget test、Kotlin 12 tests、licenses、NDK 28.2 显式安装及 APK 清单/对齐/签名校验。**CI 仍未在远端执行**。
+
+## 干净 clone 复核（commit `de80aaf`）
+
+- 在 `D:\toolchains\cache\clean-checkout-final-de80aaf` 克隆提交 `de80aaf`（不含 ignored 的 gradlew/local.properties/build 等），使用 `scripts/env.ps1` 和新缓存目录。
+- `dart` 两包：pm_contract 14 + pc_core 89 = 103 tests 通过、analyze 0 issue；Rust：fmt/clippy/40 tests 通过；Flutter：plugin 3 + app 1 tests、三处 analyze 通过，Kotlin 12 tests 通过。
+- `gradlew` 在 clone 中初始不存在，`flutter build apk --debug --target-platform android-arm64` 由 Flutter 工具再生 wrapper 并成功（27.3 s）；这验证了仓库不追踪 wrapper 也能构建，也说明 CI 的 Kotlin 测试步骤必须位于构建之后（当前 CI 已如此）。
+- clone 产物：89,887,616 B，SHA-256 `9BA5F9DDB71C910938ADD25DF5D83882D9E077F821AB6B62779F679879F69B49`。与 workspace clean 构建字节不同（debug APK 受路径/时间等影响），大小与清单/测试一致；**不宣称 debug APK 哈希可复现**。
 
 ## 环境绕行/资产版本
 

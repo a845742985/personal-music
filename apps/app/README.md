@@ -70,19 +70,21 @@ intent-filter 为 `androidx.media3.session.MediaSessionService`。通知、前�
 | `flutter analyze --no-pub apps/pc` | exit 0，No issues found | — |
 | `flutter test --no-pub`（apps/app） | exit 0，1 个 widget test 通过（无插件环境不崩溃、不声称已连接 PC） | — |
 | `flutter test --no-pub`（plugins/android_media） | exit 0，3 个快照解析单测通过 | — |
-| `gradlew :android_media:testDebugUnitTest`（在 `apps/app/android`） | BUILD SUCCESSFUL；**12 tests / 0 failures / 0 errors**（`LocalInputTest` 8 + `ControllerAccessTest` 4） | `apps/app/build/android_media/test-results/testDebugUnitTest/`；日志 `D:\toolchains\cache\logs\android-media-unit-tests-final.log`（SHA-256 `DD4D5890955663224621644735F5FEE892A41171556442F1DDBA4C4B716D592B`） |
+| `gradlew :android_media:testDebugUnitTest`（在 `apps/app/android`；clean 后复测） | BUILD SUCCESSFUL；**12 tests / 0 failures / 0 errors**（`LocalInputTest` 8 + `ControllerAccessTest` 4） | `apps/app/build/android_media/test-results/testDebugUnitTest/`；日志 `D:\toolchains\cache\logs\android-media-unit-tests-final-clean.log`（SHA-256 `980A36BF19B38A6DA1665A34C045D853B530F173E0B020513E8B53C22B2626A8`） |
 | `flutter build apk --debug`（第 1 次） | **exit 1**：AGP 拒绝非 ASCII 项目路径 `E:\AI内容\…` | `D:\toolchains\cache\logs\android-debug-build-1.log` |
 | 同上（第 2 次，加 `android.overridePathCheck=true`） | **exit 1**：`android_media` Kotlin 编译错误（误把 `MediaController.Listener` 传给 `Player.Listener` 的 `addListener`）；期间 Flutter 自动下载 NDK 28.2.13676358 | `D:\toolchains\cache\logs\android-debug-build-2.log` |
 | 同上（第 3 次，修复 listener 后） | 运行约 10 分钟被终止：Gradle 卡在依赖下载（Maven Central/Cloudflare 线路），无新缓存写入 | 未得到日志文件（当时 Tee 未落盘）；daemon 日志 `D:\toolchains\cache\gradle\daemon\9.5.0\` |
 | 同上（第 4 次，加 D 盘镜像 init 脚本） | 已下载 `arm64_v8a_debug` 182MB、`x86_64_debug` 116MB 等；为避免继续下载多余 ABI，运行约 8 分钟后终止 | `D:\toolchains\cache\logs\android-debug-build-4.log` |
 | **`flutter build apk --debug --target-platform android-arm64`（第 5 次）** | **exit 0**，Gradle 48.4s，产出 `build/app/outputs/flutter-apk/app-debug.apk` | `D:\toolchains\cache\logs\android-debug-build-5-arm64.log` |
 | 同上（第 6 次，首次构建的增量复核） | **exit 0**，Gradle 5.3s，当时 APK 大小与 SHA-256 不变 | `D:\toolchains\cache\logs\android-debug-build-6-arm64-final.log` |
-| **最终重建（QA 修复 controller 策略、通知状态、channel 清理后）** | **exit 0**，Gradle 3.3s，APK 114,482,512 B，SHA-256 `F9233523707D08C927AAD0E37A646C7B156FEF1CCDD58A0D498D0E05F9307675` | `D:\toolchains\cache\logs\android-debug-build-final-arm64.log`（SHA-256 `58E3E96C0FDC0196590B861D50DCCB17A34B2B9565DCACD0561140A8A6479C6B`） |
+| 多次改动后的增量构建（非规范产物） | exit 0，但 APK 达 114,482,512 B；`flutter clean` 后为 89.9 MB，判定为脏增量产物，不采用 | 不入证据 |
+| **最终 clean 重建（QA 修复 + clean + pub get）** | **exit 0**，Gradle 21.0s，APK **89,887,492 B**，SHA-256 `1DA52F942BCF6664791E44CA5D356CAA8063943CA50659943686A88C341DA6B1`；Kotlin 12 tests 同轮复测通过 | `D:\toolchains\cache\logs\android-debug-build-final-clean.log`（SHA-256 `6E1E00BD6199B53EB8DE8388DF4D1FAA6557C93707CD2B294112E385E588397D`） |
 | `adb devices` | 仅 `List of devices attached`，**无连接设备** | — |
 
 最终 APK：`apps/app/build/app/outputs/flutter-apk/app-debug.apk`（不入库）
-- 大小：114,482,512 bytes（约 109.2 MiB），产出时间 2026-12-25 11:04:54 +08:00
-- SHA-256：`F9233523707D08C927AAD0E37A646C7B156FEF1CCDD58A0D498D0E05F9307675`
+- 大小：89,887,492 bytes（约 85.7 MiB），产出时间 2026-12-25 11:13:43 +08:00（`flutter clean` 后重建）
+- SHA-256：`1DA52F942BCF6664791E44CA5D356CAA8063943CA50659943686A88C341DA6B1`
+- 干净 clone（commit `de80aaf`）独立重建：89,887,616 B，SHA-256 `9BA5F9DDB71C910938ADD25DF5D83882D9E077F821AB6B62779F679879F69B49`；debug APK 受构建路径/时间等影响不保证二进制逐字节可复现（大小/清单/测试一致），**不宣称 APK 可复现构建**。
 - 仅含 `arm64-v8a` 原生库（`libflutter.so`、`libVkLayer_khronos_validation.so`）；Flutter 默认三 ABI 的完整 debug 构建**未完成**。
 - 当前 APK 的 `zipalign -c -P 16 4` 通过，两个 `.so` 的 LOAD 段对齐为 `0x10000`（16KB）；这不是 S3 含 FFmpeg 扩展后的 16KB 验收。
 - 签名与清单复核：v2 scheme 通过（debug 证书）、min 26 / target 36 / compile 36、服务导出与类型、权限集合符合；见开发记录链接。

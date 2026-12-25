@@ -40,10 +40,11 @@ Flutter 仅通过一个 MethodChannel 发命令/读快照，不持有播放器�
 - `flutter test --no-pub`（本目录）：3 个 `PlaybackSnapshot.fromMap` 单测通过。
 - `gradlew :android_media:testDebugUnitTest`（在 `apps/app/android` 执行）：BUILD SUCCESSFUL，
   `LocalInputTest` 8 tests + `ControllerAccessTest` 4 tests = **12 tests / 0 failures / 0 errors**；结果 XML 位于
-  `apps/app/build/android_media/test-results/testDebugUnitTest/`；日志 `D:\toolchains\cache\logs\android-media-unit-tests-final.log`。
+  `apps/app/build/android_media/test-results/testDebugUnitTest/`；日志 `D:\toolchains\cache\logs\android-media-unit-tests-final-clean.log`（SHA-256 `980A36BF19B38A6DA1665A34C045D853B530F173E0B020513E8B53C22B2626A8`）。
 - 作为 `apps/app` 的依赖参与 `flutter build apk --debug --target-platform android-arm64`（修复后最终构建）：exit 0，
-  Kotlin 编译与打包通过；产物 `apps/app/build/app/outputs/flutter-apk/app-debug.apk`（114,482,512 bytes，
-  SHA-256 `F9233523707D08C927AAD0E37A646C7B156FEF1CCDD58A0D498D0E05F9307675`，仅 arm64-v8a）。
+  Kotlin 编译与打包通过；clean 重建产物 `apps/app/build/app/outputs/flutter-apk/app-debug.apk`（89,887,492 bytes，
+  SHA-256 `1DA52F942BCF6664791E44CA5D356CAA8063943CA50659943686A88C341DA6B1`，仅 arm64-v8a）。
+  干净 clone（`de80aaf`）独立构建也成功（89,887,616 bytes，SHA-256 `9BA5F9DDB71C910938ADD25DF5D83882D9E077F821AB6B62779F679879F69B49`）；debug APK 不保证逐字节可复现。
 - `PlaybackService` 连接策略（P1 修复）：仅本 App 或 `isTrusted` 控制器允许，第三方拒绝；逻辑纯函数单测覆盖，真机系统控制/第三方拒绝未验证。
 - 构建期间唯一 Kotlin 编译错误是 `AndroidMediaPlugin` 曾把 `MediaController.Listener` 当 `Player.Listener`
   传给 `addListener`；已改为 `MediaController.Builder(...).setListener(...)` 并复验通过。

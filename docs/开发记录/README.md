@@ -54,8 +54,8 @@
 - Android 骨架：Flutter Android/PC 壳 + `android_media`（MediaSessionService+ExoPlayer 为唯一真源、MethodChannel 探针）；经 6 次构建尝试（AGP 非 ASCII 路径、Kotlin Listener 类型、慢依赖下载），最终 `flutter build apk --debug --target-platform android-arm64` 成功；无真机。
 - 独立 QA：发现 3 个 P1 与 14 个 P2；确认 S0 未通过且未发现假成功。
 - QA 修复与复测：① Dart 删除媒体文件时异步流异常把完整路径/栈写到 stderr → 先打开 `RandomAccessFile` 再发响应，失败 JSON 404，新增测试；103 tests、真实 CLI stderr 0 字节。② Android `PlaybackService` 无限制接受 controller → `onConnect` allowlist（本 App/trusted）+ 4 个 JVM 单测，重建 APK；③ `scripts/env.ps1` PS 5.1 编码问题 → ASCII 重写并 dot-source 复测 cargo 40 tests。另修通知状态 `notRequested`、挂起 Future 清理、CI 漏测/NDK/licenses/APK 校验、Gradle heap、16KB/文档一致性。
-- 最终 APK：114,482,512 B，SHA-256 `F9233523707D08C927AAD0E37A646C7B156FEF1CCDD58A0D498D0E05F9307675`，仅 arm64，min 26/target 36/compile 36，v2 debug 签名通过，zipalign 16KB 通过，两个 `.so` LOAD align `0x10000`；**未安装真机**。
-- 收束：`ccc0999` 提交了实现/证据；最终修复/文档提交与干净副本复核见 §7/版本记录。
+- 最终 APK（clean 构建）：`flutter clean` + `pub get` + `flutter build apk --debug --target-platform android-arm64` → **89,887,492 B**，SHA-256 `1DA52F942BCF6664791E44CA5D356CAA8063943CA50659943686A88C341DA6B1`（Gradle 21.0 s；日志 `android-debug-build-final-clean.log`）；仅 arm64，min 26/target 36/compile 36，v2 debug 签名通过，zipalign 16KB 通过，两个 `.so` LOAD align `0x10000`；**未安装真机**。此前多次改动后的增量 APK 为 114,482,512 B，`flutter clean` 后恢复 89.9 MB，判定为脏增量产物、不采用。
+- 提交与干净副本：`ccc0999`（实现/证据）→ `de80aaf`（QA P1 修复、controller allowlist、env.ps1、CI/文档）。克隆 `de80aaf` 到 `D:\toolchains\cache\clean-checkout-final-de80aaf` 后：Dart 103、Rust 40（fmt/clippy）、Flutter 三处 analyze、plugin 3/app 1、Kotlin 12 均通过；Android arm64 clean build exit 0（27.3 s），clone 产物 89,887,616 B / SHA-256 `9BA5F9DDB71C910938ADD25DF5D83882D9E077F821AB6B62779F679879F69B49`；clone 无 gradlew，由 Flutter 构建时再生（所以 CI 的 Kotlin 测试在 build 之后）；debug APK 受路径/时间影响不保证 hash 可复现。最终证据收尾提交见 `git log -1`。
 
 ### 角色投入（近似墙钟，仅记录；不是标准人日）
 
@@ -87,7 +87,7 @@
 ## 6. 证据与未验证项
 
 - 证据总索引：[S0 证据索引](../evidence/S0.md)。细节：[环境快照](../evidence/2026-12-25-environment.md)、[Dart 复核](../evidence/2026-12-25-dart-lead-verification.md)、[Android 复核](../evidence/2026-12-25-android-verification.md)、[30 分钟音频长稳](../evidence/2026-12-25-audio-soak.md)、[Rust 证据](../../native/rust_core/evidence/README.md)。
-- **已实测**：本地基线/标签；工具链版本与环境脚本；Dart 103 tests + 回环 HTTP 冒烟；Rust 40 tests、fmt/clippy、真实 WASAPI 渲染、30 分钟长稳；Android Flutter analyze/tests、Kotlin 12 tests、arm64 APK 构建/清单/签名/16KB 对齐；独立 QA 复核。
+- **已实测**：本地基线/标签；工具链版本与环境脚本；Dart 103 tests + 回环 HTTP 冒烟；Rust 40 tests、fmt/clippy、真实 WASAPI 渲染、30 分钟长稳；Android Flutter analyze/tests、Kotlin 12 tests、arm64 APK clean 构建/清单/签名/16KB 对齐；干净副本 `de80aaf` 全量本地校验通过；独立 QA 复核。
 - **未验证（S0 未通过的原因）**：Windows Flutter+FRB 构建与 UI（无 MSVC/CMake）；Android 真机安装/启动/真实出声/通知/锁屏/媒体键/后台/熄屏 5 分钟/Activity 重建/权限弹窗/Android 14+ FGS/controller allowlist 运行行为；Android LAN 客户端与真机流式；Windows 防火墙提示/放行；回环录音/人耳确认；CI 远端执行；远端基线推送；release 构建/签名；默认三 ABI 构建。
 - **遗留 P2（S0 探针可接受，V1 前处理）**：Dart 超限 body 丢弃无总上限/超时、close 非 force、全局 PIN 锁定可被用于 60s DoS、非 bytes/多段 Range 统一 416；Rust 解码 `IoError`/跳过包时 `probe/play` 可能 exit 0；Android `onConnect` 系统实际行为与本地文件权限；完整 30 分钟仅在格式化前二进制上跑过（格式化后已短测重建通过）。
 
@@ -107,3 +107,4 @@
 | 2026-12-25 | v0.2 | Dart/Rust 探针完成并复测；Android 构建中；角色日志 |
 | 2026-12-25 | v0.3 | Android APK 成功、30 分钟长稳完成、独立 QA 启动 |
 | 2026-12-25 | v0.4 | 独立 QA（3 P1/14 P2）；修复 P1 并重建 APK；103 Dart/40 Rust/12 Kotlin tests；文档一致化；S0 未通过结论封存 |
+| 2026-12-25 | v0.5 | 发现并排除脏增量 114.5MB APK；clean 重建 89.9MB、重新核验；最终干净 clone `de80aaf` 全量通过；补齐证据日志/哈希；S0 仍未通过 |
