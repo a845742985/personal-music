@@ -26,6 +26,14 @@ const Set<String> _supportedPlayModes = <String>{
   'shuffle',
 };
 
+/// Maximum playlist name length after trimming, in Dart [String.length]
+/// units (the same measure the PC UI uses).
+const int maxPlaylistNameLength = 60;
+
+/// Maximum playlist description length after trimming, in Dart
+/// [String.length] units.
+const int maxPlaylistDescriptionLength = 300;
+
 const String _searchLikePredicate = r"search_text LIKE ? ESCAPE '\'";
 
 /// Library storage, manual scanning, and cover cache orchestration.
@@ -493,6 +501,280 @@ class LibraryStore {
                 updatedAt: _now(),
               ),
             );
+      });
+    });
+  }
+
+  /// Lists playlists in creation order: `createdAt` ascending, with insertion
+  /// order (SQLite rowid) as the tie-break for equal timestamps.
+  ///
+  /// [PlaylistSummary.trackCount] counts all member rows, including tracks
+  /// whose files are missing.
+  Future<List<PlaylistSummary>> listPlaylists() {
+    return _serialized(_listPlaylists);
+  }
+
+  /// Loads [playlistId] with its members ordered by position, or returns null
+  /// when the playlist does not exist.
+  ///
+  /// Missing files are joined normally (`LibraryTrack.isMissing`); an item
+  /// whose library row is absent has `track == null`. Reads share the mutation
+  /// queue, so a read observes every write started before it.
+  Future<PlaylistDetail?> getPlaylist(String playlistId) {
+    return _serialized(() => _readPlaylistDetail(playlistId));
+  }
+
+  /// Creates a playlist with an optional ordered snapshot of [trackIds].
+  ///
+  /// The request ID is trimmed and must not be empty. Creation is idempotent
+  /// per request ID: when a playlist with the same stored request ID already
+  /// exists, its current detail is returned unchanged, without validating or
+  /// applying this call's name, description, or track IDs. Removing the
+  /// playlist also removes the mapping, so a later call with the same request
+  /// ID creates a new playlist.
+  ///
+  /// Otherwise the name is trimmed (1..[maxPlaylistNameLength] characters), the
+  /// description is trimmed (0..[maxPlaylistDescriptionLength] characters),
+  /// and [trackIds] are deduplicated keeping the first occurrence and must all
+  /// exist in the library. Positions become `0..N-1`. Invalid input throws
+  /// [LibraryErrorCode.invalidPlaylist] and writes nothing.
+  Future<PlaylistDetail> createPlaylist({
+    required String requestId,
+    required String name,
+    String description = '',
+    List<String> trackIds = const <String>[],
+  }) {
+    return _serialized(() async {
+      final normalizedRequestId = requestId.trim();
+      if (normalizedRequestId.isEmpty) {
+        throw const LibraryException(
+          'Playlist request ID must not be empty.',
+          code: LibraryErrorCode.invalidPlaylist,
+        );
+      }
+      return _db.transaction(() async {
+        final existing =
+            await (_db.select(_db.playlists)
+                  ..where((t) => t.createRequestId.equals(normalizedRequestId)))
+                .getSingleOrNull();
+        if (existing != null) {
+          return (await _readPlaylistDetail(existing.id))!;
+        }
+        final trimmedName = _validatePlaylistName(name);
+        final trimmedDescription = _validatePlaylistDescription(description);
+        final orderedTrackIds = _normalizePlaylistTrackIds(trackIds);
+        await _requireKnownPlaylistTrackIds(orderedTrackIds);
+        final id = generateUuidV4();
+        final now = _now();
+        await _db
+            .into(_db.playlists)
+            .insert(
+              PlaylistRow(
+                id: id,
+                name: trimmedName,
+                description: trimmedDescription,
+                version: 1,
+                createRequestId: normalizedRequestId,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await _replacePlaylistItems(id, orderedTrackIds);
+        return (await _readPlaylistDetail(id))!;
+      });
+    });
+  }
+
+  /// Updates a playlist's name and description.
+  ///
+  /// The name and description are validated and trimmed first (invalid input
+  /// wins over a missing playlist or stale version and throws
+  /// [LibraryErrorCode.invalidPlaylist]). An unknown playlist throws
+  /// [LibraryErrorCode.playlistNotFound]; a version other than
+  /// [expectedVersion] throws [LibraryErrorCode.playlistConflict]. On success
+  /// the version increases by one, `updatedAt` is refreshed, and the members
+  /// are left untouched.
+  Future<PlaylistDetail> updatePlaylistInfo({
+    required String playlistId,
+    required int expectedVersion,
+    required String name,
+    required String description,
+  }) {
+    return _serialized(() {
+      return _db.transaction(() async {
+        final trimmedName = _validatePlaylistName(name);
+        final trimmedDescription = _validatePlaylistDescription(description);
+        final row = await _requirePlaylistRow(playlistId);
+        _checkPlaylistVersion(row, expectedVersion);
+        await (_db.update(
+          _db.playlists,
+        )..where((t) => t.id.equals(playlistId))).write(
+          PlaylistsCompanion(
+            name: Value(trimmedName),
+            description: Value(trimmedDescription),
+            version: Value(row.version + 1),
+            updatedAt: Value(_now()),
+          ),
+        );
+        return (await _readPlaylistDetail(playlistId))!;
+      });
+    });
+  }
+
+  /// Appends [trackIds] in input order, skipping IDs already in the playlist.
+  ///
+  /// Every ID must be a non-empty string naming a known track; invalid or
+  /// unknown IDs throw [LibraryErrorCode.invalidPlaylist] before the playlist
+  /// and version checks. Duplicate input IDs are deduplicated to their first
+  /// occurrence. An unknown playlist throws [LibraryErrorCode.playlistNotFound]
+  /// and a version other than [expectedVersion] throws
+  /// [LibraryErrorCode.playlistConflict]. Only when at least one ID is appended
+  /// does the version increase by one and the members get rewritten to dense
+  /// positions `0..N-1`; otherwise the current detail is returned unchanged.
+  Future<PlaylistDetail> addPlaylistTracks({
+    required String playlistId,
+    required int expectedVersion,
+    required List<String> trackIds,
+  }) {
+    return _serialized(() {
+      return _db.transaction(() async {
+        final requestedIds = _normalizePlaylistTrackIds(trackIds);
+        await _requireKnownPlaylistTrackIds(requestedIds);
+        final row = await _requirePlaylistRow(playlistId);
+        _checkPlaylistVersion(row, expectedVersion);
+        final orderedIds = <String>[
+          for (final item in await _readPlaylistItems(playlistId)) item.trackId,
+        ];
+        final present = orderedIds.toSet();
+        final appended = <String>[
+          for (final trackId in requestedIds)
+            if (!present.contains(trackId)) trackId,
+        ];
+        if (appended.isEmpty) {
+          return (await _readPlaylistDetail(playlistId))!;
+        }
+        orderedIds.addAll(appended);
+        await _replacePlaylistItems(playlistId, orderedIds);
+        await _bumpPlaylistVersion(playlistId, row.version + 1);
+        return (await _readPlaylistDetail(playlistId))!;
+      });
+    });
+  }
+
+  /// Removes the listed [trackIds] and compacts positions to `0..N-1`.
+  ///
+  /// Every ID must be a non-empty string; IDs do not need to exist in the
+  /// library or in the playlist. Invalid IDs throw
+  /// [LibraryErrorCode.invalidPlaylist] before the playlist and version checks.
+  /// An unknown playlist throws [LibraryErrorCode.playlistNotFound] and a
+  /// version other than [expectedVersion] throws
+  /// [LibraryErrorCode.playlistConflict]. Only present IDs (at most one row per
+  /// ID) are removed, and only when at least one was present does the version
+  /// increase by one; otherwise the current detail is returned unchanged.
+  /// Tracks, files, playlists other than this one, and the playback queue are
+  /// never modified.
+  Future<PlaylistDetail> removePlaylistTracks({
+    required String playlistId,
+    required int expectedVersion,
+    required List<String> trackIds,
+  }) {
+    return _serialized(() {
+      return _db.transaction(() async {
+        final removalIds = _normalizePlaylistTrackIds(trackIds).toSet();
+        final row = await _requirePlaylistRow(playlistId);
+        _checkPlaylistVersion(row, expectedVersion);
+        final orderedIds = <String>[
+          for (final item in await _readPlaylistItems(playlistId)) item.trackId,
+        ];
+        final kept = <String>[
+          for (final trackId in orderedIds)
+            if (!removalIds.contains(trackId)) trackId,
+        ];
+        if (kept.length == orderedIds.length) {
+          return (await _readPlaylistDetail(playlistId))!;
+        }
+        await _replacePlaylistItems(playlistId, kept);
+        await _bumpPlaylistVersion(playlistId, row.version + 1);
+        return (await _readPlaylistDetail(playlistId))!;
+      });
+    });
+  }
+
+  /// Re-inserts [trackId] at [position] (used by UI undo after a removal).
+  ///
+  /// [trackId] must be a non-empty string and [position] must not be negative;
+  /// otherwise [LibraryErrorCode.invalidPlaylist] is thrown before the playlist
+  /// and version checks. An unknown playlist throws
+  /// [LibraryErrorCode.playlistNotFound] and a version other than
+  /// [expectedVersion] throws [LibraryErrorCode.playlistConflict]. A track
+  /// already in the playlist throws [LibraryErrorCode.invalidPlaylist].
+  /// [position] is clamped to `0..current member count`. The restored ID does
+  /// not have to exist in the library (it reads back with `track == null` when
+  /// its row is absent); its membership row is always inserted, positions are
+  /// renumbered `0..N-1`, and the version increases by one.
+  Future<PlaylistDetail> restorePlaylistTrack({
+    required String playlistId,
+    required int expectedVersion,
+    required String trackId,
+    required int position,
+  }) {
+    return _serialized(() {
+      return _db.transaction(() async {
+        if (trackId.isEmpty) {
+          throw const LibraryException(
+            'Playlist track IDs must not be empty.',
+            code: LibraryErrorCode.invalidPlaylist,
+          );
+        }
+        if (position < 0) {
+          throw const LibraryException(
+            'Playlist position must not be negative.',
+            code: LibraryErrorCode.invalidPlaylist,
+          );
+        }
+        final row = await _requirePlaylistRow(playlistId);
+        _checkPlaylistVersion(row, expectedVersion);
+        final orderedIds = <String>[
+          for (final item in await _readPlaylistItems(playlistId)) item.trackId,
+        ];
+        if (orderedIds.contains(trackId)) {
+          throw const LibraryException(
+            'Track is already in the playlist.',
+            code: LibraryErrorCode.invalidPlaylist,
+          );
+        }
+        final insertAt = position > orderedIds.length
+            ? orderedIds.length
+            : position;
+        orderedIds.insert(insertAt, trackId);
+        await _replacePlaylistItems(playlistId, orderedIds);
+        await _bumpPlaylistVersion(playlistId, row.version + 1);
+        return (await _readPlaylistDetail(playlistId))!;
+      });
+    });
+  }
+
+  /// Deletes a playlist and its member rows.
+  ///
+  /// An unknown playlist throws [LibraryErrorCode.playlistNotFound] and a
+  /// version other than [expectedVersion] throws
+  /// [LibraryErrorCode.playlistConflict]. Library tracks, files, the manual
+  /// order, the order revision, and the playback state are not modified.
+  /// Deleting also removes the playlist's request-ID mapping.
+  Future<void> deletePlaylist({
+    required String playlistId,
+    required int expectedVersion,
+  }) {
+    return _serialized(() {
+      return _db.transaction(() async {
+        final row = await _requirePlaylistRow(playlistId);
+        _checkPlaylistVersion(row, expectedVersion);
+        await (_db.delete(
+          _db.playlistItems,
+        )..where((t) => t.playlistId.equals(playlistId))).go();
+        await (_db.delete(
+          _db.playlists,
+        )..where((t) => t.id.equals(playlistId))).go();
       });
     });
   }
@@ -1330,6 +1612,193 @@ class LibraryStore {
       positionMs: positionMs,
       playMode: playMode,
       volume: volume,
+    );
+  }
+
+  Future<List<PlaylistSummary>> _listPlaylists() async {
+    final rows = await _db
+        .customSelect(
+          'SELECT p.id AS id, p.name AS name, p.description AS description, '
+          'p.version AS version, p.created_at AS created_at, '
+          'p.updated_at AS updated_at, '
+          '(SELECT COUNT(*) FROM playlist_items AS i '
+          'WHERE i.playlist_id = p.id) AS track_count '
+          'FROM playlists AS p '
+          'ORDER BY p.created_at ASC, p.rowid ASC',
+        )
+        .get();
+    return rows
+        .map((row) {
+          final data = row.data;
+          return PlaylistSummary(
+            id: data['id'] as String,
+            name: data['name'] as String,
+            description: data['description'] as String,
+            version: data['version'] as int,
+            createdAt: _utcFromSeconds(data['created_at']),
+            updatedAt: _utcFromSeconds(data['updated_at']),
+            trackCount: data['track_count'] as int,
+          );
+        })
+        .toList(growable: false);
+  }
+
+  Future<PlaylistDetail?> _readPlaylistDetail(String playlistId) async {
+    final row = await (_db.select(
+      _db.playlists,
+    )..where((t) => t.id.equals(playlistId))).getSingleOrNull();
+    if (row == null) return null;
+    final items = await _readPlaylistItems(playlistId);
+    return PlaylistDetail(
+      playlist: PlaylistSummary(
+        id: row.id,
+        name: row.name,
+        description: row.description,
+        version: row.version,
+        createdAt: row.createdAt.toUtc(),
+        updatedAt: row.updatedAt.toUtc(),
+        trackCount: items.length,
+      ),
+      items: items,
+    );
+  }
+
+  Future<List<PlaylistItem>> _readPlaylistItems(String playlistId) async {
+    final rows = await _db
+        .customSelect(
+          'SELECT i.track_id AS item_track_id, '
+          'i.position AS item_position, t.* '
+          'FROM playlist_items AS i '
+          'LEFT JOIN tracks AS t ON t.id = i.track_id '
+          'WHERE i.playlist_id = ? '
+          'ORDER BY i.position ASC',
+          variables: <Variable<Object>>[Variable.withString(playlistId)],
+        )
+        .get();
+    final items = <PlaylistItem>[];
+    for (final row in rows) {
+      final data = row.data;
+      items.add(
+        PlaylistItem(
+          trackId: data['item_track_id'] as String,
+          position: data['item_position'] as int,
+          track: data['id'] == null ? null : _mapTrack(_mapRawTrackRow(row)),
+        ),
+      );
+    }
+    return items;
+  }
+
+  /// Rewrites a playlist's members as dense positions `0..N-1`.
+  Future<void> _replacePlaylistItems(
+    String playlistId,
+    List<String> orderedTrackIds,
+  ) async {
+    await (_db.delete(
+      _db.playlistItems,
+    )..where((t) => t.playlistId.equals(playlistId))).go();
+    if (orderedTrackIds.isEmpty) return;
+    await _db.batch((batch) {
+      batch.insertAll(_db.playlistItems, <PlaylistItemRow>[
+        for (var index = 0; index < orderedTrackIds.length; index++)
+          PlaylistItemRow(
+            playlistId: playlistId,
+            trackId: orderedTrackIds[index],
+            position: index,
+          ),
+      ]);
+    });
+  }
+
+  Future<PlaylistRow> _requirePlaylistRow(String playlistId) async {
+    final row = await (_db.select(
+      _db.playlists,
+    )..where((t) => t.id.equals(playlistId))).getSingleOrNull();
+    if (row == null) {
+      throw const LibraryException(
+        'Playlist not found.',
+        code: LibraryErrorCode.playlistNotFound,
+      );
+    }
+    return row;
+  }
+
+  static void _checkPlaylistVersion(PlaylistRow row, int expectedVersion) {
+    if (row.version != expectedVersion) {
+      throw const LibraryException(
+        'Playlist version is stale.',
+        code: LibraryErrorCode.playlistConflict,
+      );
+    }
+  }
+
+  Future<void> _bumpPlaylistVersion(String playlistId, int nextVersion) async {
+    await (_db.update(
+      _db.playlists,
+    )..where((t) => t.id.equals(playlistId))).write(
+      PlaylistsCompanion(version: Value(nextVersion), updatedAt: Value(_now())),
+    );
+  }
+
+  static String _validatePlaylistName(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.length > maxPlaylistNameLength) {
+      throw const LibraryException(
+        'Playlist name must be 1 to 60 characters after trimming.',
+        code: LibraryErrorCode.invalidPlaylist,
+      );
+    }
+    return trimmed;
+  }
+
+  static String _validatePlaylistDescription(String description) {
+    final trimmed = description.trim();
+    if (trimmed.length > maxPlaylistDescriptionLength) {
+      throw const LibraryException(
+        'Playlist description must be at most 300 characters after trimming.',
+        code: LibraryErrorCode.invalidPlaylist,
+      );
+    }
+    return trimmed;
+  }
+
+  /// Validates non-empty IDs and deduplicates them, keeping first occurrences.
+  static List<String> _normalizePlaylistTrackIds(List<String> trackIds) {
+    final seen = <String>{};
+    final normalized = <String>[];
+    for (final trackId in trackIds) {
+      if (trackId.isEmpty) {
+        throw const LibraryException(
+          'Playlist track IDs must not be empty.',
+          code: LibraryErrorCode.invalidPlaylist,
+        );
+      }
+      if (seen.add(trackId)) normalized.add(trackId);
+    }
+    return normalized;
+  }
+
+  Future<void> _requireKnownPlaylistTrackIds(List<String> trackIds) async {
+    if (trackIds.isEmpty) return;
+    final rows = await (_db.select(
+      _db.tracks,
+    )..where((t) => t.id.isIn(trackIds))).get();
+    final known = <String>{for (final row in rows) row.id};
+    for (final trackId in trackIds) {
+      if (!known.contains(trackId)) {
+        throw const LibraryException(
+          'Playlist references an unknown track ID.',
+          code: LibraryErrorCode.invalidPlaylist,
+        );
+      }
+    }
+  }
+
+  /// Converts a raw `date_time` column (stored as UTC unix seconds).
+  static DateTime _utcFromSeconds(Object? value) {
+    return DateTime.fromMillisecondsSinceEpoch(
+      (value! as int) * 1000,
+      isUtc: true,
     );
   }
 

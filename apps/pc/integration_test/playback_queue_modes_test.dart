@@ -376,8 +376,8 @@ void main() {
           tester
               .widget<TextButton>(find.byKey(const Key('queue-save-playlist')))
               .onPressed,
-          isNull,
-          reason: 'save-as-playlist is disabled until S1-05',
+          isNotNull,
+          reason: 'save-as-playlist is enabled for a non-empty queue (S1-05)',
         );
         expect(
           tester

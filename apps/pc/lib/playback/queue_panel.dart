@@ -6,19 +6,23 @@ import 'package:pc_core/pc_core.dart';
 import 'package:personal_music_pc/playback/playback_controller.dart';
 import 'package:personal_music_pc/playback/playback_widgets.dart';
 
-/// Queue panel (S1-03): rename/remove/reorder/play/clear while keeping the
-/// current track. Save-as-playlist is intentionally disabled until S1-05.
+/// Queue panel (S1-03/S1-05): rename/remove/reorder/play/clear while keeping
+/// the current track; save the queue snapshot as a playlist (PC7).
 class QueuePanel extends StatefulWidget {
   const QueuePanel({
     super.key,
     required this.controller,
     required this.store,
     required this.onClose,
+    this.onSaveAsPlaylist,
   });
 
   final PlaybackController controller;
   final LibraryStore store;
   final VoidCallback onClose;
+
+  /// Opens the save-as-playlist form; the queue itself never changes.
+  final Future<void> Function()? onSaveAsPlaylist;
 
   @override
   State<QueuePanel> createState() => _QueuePanelState();
@@ -26,6 +30,7 @@ class QueuePanel extends StatefulWidget {
 
 class _QueuePanelState extends State<QueuePanel> {
   final FocusNode _focusNode = FocusNode(debugLabel: 'queue-panel');
+  final FocusNode _saveFocus = FocusNode(debugLabel: 'queue-save-playlist');
 
   PlaybackController get controller => widget.controller;
   LibraryStore get store => widget.store;
@@ -44,7 +49,15 @@ class _QueuePanelState extends State<QueuePanel> {
   @override
   void dispose() {
     _focusNode.dispose();
+    _saveFocus.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleSaveAsPlaylist() async {
+    final callback = widget.onSaveAsPlaylist;
+    if (callback == null) return;
+    await callback();
+    if (mounted && _saveFocus.canRequestFocus) _saveFocus.requestFocus();
   }
 
   @override
@@ -113,10 +126,14 @@ class _QueuePanelState extends State<QueuePanel> {
                           ),
                         ),
                         Tooltip(
-                          message: '歌单功能将在后续版本开放',
+                          message: count == 0 ? '队列为空，无法存为歌单' : '将当前播放队列存为歌单',
                           child: TextButton(
                             key: const Key('queue-save-playlist'),
-                            onPressed: null,
+                            focusNode: _saveFocus,
+                            onPressed:
+                                count == 0 || widget.onSaveAsPlaylist == null
+                                ? null
+                                : () => unawaited(_handleSaveAsPlaylist()),
                             child: const Text('存为歌单'),
                           ),
                         ),

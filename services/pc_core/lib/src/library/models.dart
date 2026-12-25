@@ -312,3 +312,208 @@ bool _stringListsEqual(List<String> a, List<String> b) {
   }
   return true;
 }
+
+/// Summary row for a playlist. [trackCount] counts every member row, including
+/// tracks whose files are missing or whose library row is absent.
+class PlaylistSummary {
+  const PlaylistSummary({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.version,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.trackCount,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+
+  /// Optimistic-concurrency version. Starts at 1 and increases by one for
+  /// every successful mutation that changes playlist data.
+  final int version;
+
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final int trackCount;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is PlaylistSummary &&
+        other.id == id &&
+        other.name == name &&
+        other.description == description &&
+        other.version == version &&
+        other.createdAt == createdAt &&
+        other.updatedAt == updatedAt &&
+        other.trackCount == trackCount;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    description,
+    version,
+    createdAt,
+    updatedAt,
+    trackCount,
+  );
+
+  @override
+  String toString() {
+    return 'PlaylistSummary(id: $id, name: $name, description: $description, '
+        'version: $version, createdAt: $createdAt, updatedAt: $updatedAt, '
+        'trackCount: $trackCount)';
+  }
+}
+
+/// One membership row of a playlist. [position] is zero-based and dense
+/// (`0..trackCount - 1`). [track] is null when the library has no row for
+/// [trackId]; missing files still have a row with `isMissing = true` and are
+/// joined normally.
+class PlaylistItem {
+  const PlaylistItem({
+    required this.trackId,
+    required this.position,
+    this.track,
+  });
+
+  final String trackId;
+  final int position;
+  final LibraryTrack? track;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! PlaylistItem ||
+        other.trackId != trackId ||
+        other.position != position) {
+      return false;
+    }
+    final otherTrack = other.track;
+    final thisTrack = track;
+    if (identical(thisTrack, otherTrack)) return true;
+    if (thisTrack == null || otherTrack == null) return false;
+    return _libraryTracksEqual(thisTrack, otherTrack);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    trackId,
+    position,
+    track == null ? null : _libraryTrackHash(track!),
+  );
+
+  @override
+  String toString() {
+    return 'PlaylistItem(trackId: $trackId, position: $position, '
+        'track: ${track?.id})';
+  }
+}
+
+/// A playlist with its members in position order.
+///
+/// The constructor is `const` for consistency with the other record types, so
+/// the list passed to it is kept by reference; callers must not mutate that
+/// list after construction. [items] always returns a fresh unmodifiable view.
+class PlaylistDetail {
+  const PlaylistDetail({
+    required this.playlist,
+    required List<PlaylistItem> items,
+  }) : _items = items;
+
+  final PlaylistSummary playlist;
+  final List<PlaylistItem> _items;
+
+  /// Members ordered by position.
+  ///
+  /// The returned list is unmodifiable and is not backed by the detail's
+  /// internal list, so callers cannot mutate the detail through it.
+  List<PlaylistItem> get items => List<PlaylistItem>.unmodifiable(_items);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! PlaylistDetail || other.playlist != playlist) return false;
+    return _playlistItemsEqual(other._items, _items);
+  }
+
+  @override
+  int get hashCode => Object.hash(playlist, Object.hashAll(_items));
+
+  @override
+  String toString() => 'PlaylistDetail(playlist: $playlist, items: $_items)';
+}
+
+bool _libraryTracksEqual(LibraryTrack a, LibraryTrack b) {
+  if (identical(a, b)) return true;
+  return a.id == b.id &&
+      a.rootId == b.rootId &&
+      a.relativePath == b.relativePath &&
+      a.fileName == b.fileName &&
+      a.fileSize == b.fileSize &&
+      a.fileMtimeNs == b.fileMtimeNs &&
+      a.title == b.title &&
+      a.artist == b.artist &&
+      a.album == b.album &&
+      a.albumArtist == b.albumArtist &&
+      a.genre == b.genre &&
+      a.year == b.year &&
+      a.trackNumber == b.trackNumber &&
+      a.discNumber == b.discNumber &&
+      a.durationMs == b.durationMs &&
+      a.sampleRate == b.sampleRate &&
+      a.channels == b.channels &&
+      a.bitDepth == b.bitDepth &&
+      a.coverRelPath == b.coverRelPath &&
+      a.coverMime == b.coverMime &&
+      a.coverSha256 == b.coverSha256 &&
+      a.isMissing == b.isMissing &&
+      a.missingAt == b.missingAt &&
+      a.addedAt == b.addedAt &&
+      a.updatedAt == b.updatedAt &&
+      a.lastSeenAt == b.lastSeenAt;
+}
+
+int _libraryTrackHash(LibraryTrack track) {
+  return Object.hashAll(<Object?>[
+    track.id,
+    track.rootId,
+    track.relativePath,
+    track.fileName,
+    track.fileSize,
+    track.fileMtimeNs,
+    track.title,
+    track.artist,
+    track.album,
+    track.albumArtist,
+    track.genre,
+    track.year,
+    track.trackNumber,
+    track.discNumber,
+    track.durationMs,
+    track.sampleRate,
+    track.channels,
+    track.bitDepth,
+    track.coverRelPath,
+    track.coverMime,
+    track.coverSha256,
+    track.isMissing,
+    track.missingAt,
+    track.addedAt,
+    track.updatedAt,
+    track.lastSeenAt,
+  ]);
+}
+
+bool _playlistItemsEqual(List<PlaylistItem> a, List<PlaylistItem> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var index = 0; index < a.length; index++) {
+    if (a[index] != b[index]) return false;
+  }
+  return true;
+}

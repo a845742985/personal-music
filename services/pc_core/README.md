@@ -1,8 +1,8 @@
 # pc_core
 
-personal-music 的 PC 端服务（Dart + shelf + drift）。当前包含：**S0-06 服务端探针**（手动 PIN 配对、Bearer token、带 Range 的字节流）、**S1-01 曲库存储/手动扫描/稳定 track ID**、**S1-02 曲库查询/排序/键集分页/定位/手动排序/专辑/路径查找**（drift/SQLite，schema v2），以及 **S1-03 离线播放状态持久化**（schema v3，单行 `playback_state`）；**不含 UI、Android 客户端或音频解码**；队列/四模式/重启恢复的播放器实现在 `packages/pm_domain` 与 `apps/pc`（本包只提供 schema v3 持久化 API）。
+personal-music 的 PC 端服务（Dart + shelf + drift）。当前包含：**S0-06 服务端探针**（手动 PIN 配对、Bearer token、带 Range 的字节流）、**S1-01 曲库存储/手动扫描/稳定 track ID**、**S1-02 曲库查询/排序/键集分页/定位/手动排序/专辑/路径查找**、**S1-03 离线播放状态持久化**（单行 `playback_state`），以及 **S1-05 歌单持久层**（`playlists` / `playlist_items`，版本冲突与创建请求去重；当前 drift/SQLite schema v4）；**不含 UI、Android 客户端或音频解码**；队列/四模式/重启恢复的播放器实现在 `packages/pm_domain` 与 `apps/pc`（本包只提供 schema v4 的曲库/播放状态/歌单持久化 API，不含歌单 HTTP 路由、If-Match/412 映射或 UI）。
 
-> 状态：S0-06 服务端探针与 S1-01 的 Dart 曲库模块已实现并通过本机测试。lead 已在本目录之外接入 `apps/pc`（FRB 元数据、SQLite/LibraryPage、120 文件派生测试库）并判定 **S1-01 功能通过（带素材/身份限制）**，详见 [PC 曲库 S1-01 验证](../../docs/evidence/2026-12-25-pc-library-s1-01.md)。**不代表 S0-06、真实个人曲库 100+ 首使用或 S0/S1 全部验收通过**；Android 真机播放、局域网/防火墙仍未验证，真实用户曲库与其余 S1 功能未完成。S1-02 的 Dart 侧 schema v2 与查询/排序/键集分页/定位/手动排序/专辑/路径查找已实现并通过本机测试（36 项新测试，当前共 153 tests，见下方 S1-02 章节）。lead 已在 `apps/pc` 接入 HomeShell/AllSongsPage/LibraryHomeView、排序偏好与真实单曲播放，并完成 5 项新 Windows 集成测试（整套 11 项通过）与 120 文件真实录音派生库查询验证，判定 **S1-02 功能通过（带范围限制）**，详见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。不代表真实用户曲库日常使用（S1-07）或 S1 全部通过；本轮 UI/FRB 集成后的验证状态以该证据为准。S1-03 的 schema v3/`playback_state` 已在 `apps/pc` 的 `PlaybackController` 中接入（队列/当前/进度/模式/音量持久化、暂停态重启恢复），lead 判定 **S1-03 功能通过（带范围限制）**，详见 [PC 播放队列 S1-03 验证](../../docs/evidence/2026-12-25-pc-playback-s1-03.md)。本包只负责持久化 API；队列/四模式/UI 的测试与范围限制以该证据为准。
+> 状态：S0-06 服务端探针与 S1-01 的 Dart 曲库模块已实现并通过本机测试。lead 已在本目录之外接入 `apps/pc`（FRB 元数据、SQLite/LibraryPage、120 文件派生测试库）并判定 **S1-01 功能通过（带素材/身份限制）**，详见 [PC 曲库 S1-01 验证](../../docs/evidence/2026-12-25-pc-library-s1-01.md)。**不代表 S0-06、真实个人曲库 100+ 首使用或 S0/S1 全部验收通过**；Android 真机播放、局域网/防火墙仍未验证，真实用户曲库与其余 S1 功能未完成。S1-02 的 Dart 侧 schema v2 与查询/排序/键集分页/定位/手动排序/专辑/路径查找已实现并通过本机测试（36 项新测试，当前共 153 tests，见下方 S1-02 章节）。lead 已在 `apps/pc` 接入 HomeShell/AllSongsPage/LibraryHomeView、排序偏好与真实单曲播放，并完成 5 项新 Windows 集成测试（整套 11 项通过）与 120 文件真实录音派生库查询验证，判定 **S1-02 功能通过（带范围限制）**，详见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。不代表真实用户曲库日常使用（S1-07）或 S1 全部通过；本轮 UI/FRB 集成后的验证状态以该证据为准。S1-03 的 schema v3/`playback_state` 已在 `apps/pc` 的 `PlaybackController` 中接入（队列/当前/进度/模式/音量持久化、暂停态重启恢复），lead 判定 **S1-03 功能通过（带范围限制）**，详见 [PC 播放队列 S1-03 验证](../../docs/evidence/2026-12-25-pc-playback-s1-03.md)。本包只负责持久化 API；队列/四模式/UI 的测试与范围限制以该证据为准。S1-05 的 Dart 侧歌单持久层已实现并通过本机测试（新增 28 项：26 个歌单行为测试 + 1 个 schema + 1 个迁移；当前共 196 tests，见下方 S1-05 章节）。本包不包含歌单 HTTP 路由/412 映射与 UI 接入；歌单功能的端到端验收与范围限制以 lead 后续的集成与证据为准，不能由本包测试推断 S1-05 已验收。lead 随后已在 `apps/pc` 接入 UI 并判定 **S1-05 功能通过（带范围限制）**，详见 [PC 歌单 S1-05 验证](../../docs/evidence/2026-12-25-pc-playlists-s1-05.md)。
 
 ## 运行
 
@@ -198,11 +198,11 @@ services/pc_core/
   lib/src/media.dart            启动时媒体快照、扩展名/Content-Type、非泄露错误
   lib/src/range.dart            单一 bytes Range 解析
   lib/src/server.dart           shelf_router 路由、JSON envelope、Range 流、脱敏日志
-  lib/src/library/               drift AppDatabase、LibraryStore、模型、封面缓存、ID、排序键
+  lib/src/library/               drift AppDatabase、LibraryStore、模型（含歌单）、封面缓存、ID、排序键
   lib/src/library/sort_keys.dart   S1-02：NFC/全半角/大小写/拼音/自然数字/搜索键归一化
   lib/src/library/app_database.g.dart   drift 生成物（勿手改）
   test/                         package:test 单元与真实 HTTP 测试
-  test/library/                 S1-01/S1-02 行为测试（扫描/身份/封面/DB/查询排序分页/定位专辑/手动排序/迁移/路径）
+  test/library/                 S1-01/S1-02/S1-03/S1-05 行为测试（扫描/身份/封面/DB/查询排序分页/定位专辑/手动排序/迁移/路径/播放状态/歌单）
   test/support/harness.dart     临时夹具与 HTTP 测试辅助
   test/support/sqlite_test_setup.dart  Windows SQLite DLL override 测试辅助
 ```
@@ -417,3 +417,94 @@ dart test test/library/sort_keys_test.dart test/library/query_sort_test.dart tes
 
 - 新增 `test/library/playback_state_test.dart`（14 项）：新库默认值；空/非空队列往返（重复与未知 ID、四模式、位置边界、volume 0/1）；非法队列/索引/位置/音量/模式全部拒绝且不改已存值；校验与损坏加载错误不回显原始值；保存不改曲库/扫描/手动顺序/revision；连续保存按调用顺序；close/reopen 持久化；坏 JSON/损坏字段/缺失行（经原始 SQL 污染）加载失败；有效保存修复损坏/缺失行；`PlaybackStateRecord` 相等与不可变队列。
 - 更新 `schema_test.dart` 到 v3、`migration_test.dart` 既有 v1 测试到 v3 并新增 v2→v3 迁移测试（共 3 项）。`dart format`、`dart analyze` 与 `dart test -r expanded` 全绿（168 tests）。
+
+## S1-05 歌单持久层（schema v4）
+
+> 状态：Dart 侧歌单持久层（drift/SQLite schema v4、模型、错误码、`LibraryStore` 歌单 API）已实现并通过本机测试（新增 28 项：`playlist_test.dart` 26 + schema 1 + 迁移 1；当前共 **196 tests** 全绿）。本包**不包含**歌单 HTTP 路由、`If-Match`/412 映射、队列“存为歌单”弹层或任何 UI；这些由 lead 在服务/应用层接入，S1-05 的完整验收不在本包范围内。
+
+### Schema v4 与迁移
+
+- `AppDatabase.schemaVersion = 4`。新表：
+  - `playlists`：`id`（TEXT PK）、`name`（非空）、`description`（非空，默认 `''`）、`version`（非空 int，默认 1）、`create_request_id`（TEXT nullable，`UNIQUE`）、`created_at`、`updated_at`。多行 `create_request_id = NULL` 合法（SQLite UNIQUE 允许多个 NULL，测试覆盖）；非 NULL 重复被拒绝。
+  - `playlist_items`：`playlist_id`、`track_id`、`position`（均非空）；`PRIMARY KEY (playlist_id, position)`；`UNIQUE (playlist_id, track_id)`；`FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE`（`customConstraints` 原始 SQL，drift_dev 2.31 对 `.references` 的已知问题同 S1-01）；**没有**到 `tracks` 的外键，因此缺失文件（`tracks.is_missing = 1` 仍有行）与库中不存在的 track ID 都可保留。
+- 新库 `onCreate` 由 `createAll` 建表（`Playlists` / `PlaylistItems` 已加入 `@DriftDatabase`），不种入任何歌单行。`onUpgrade` 顺序为 `from < 2` → v1→v2、`from < 3` → v2→v3、`from < 4` → `createTable(playlists)` + `createTable(playlistItems)`；已发布的 v1/v2/v3 DDL 与迁移语义未改。因此 v1→v4、v2→v4、v3→v4 都会保留原有 roots / tracks / scan_runs / manual_rank / library_state / playback_state，并得到空的新表。
+- 时间戳与现有表一致：UTC、秒精度，写入经 `_now()`。`version` 从 1 开始，每次成功改变歌单数据的操作恰 +1（创建为 1）；无操作不 +1。
+- 代码生成仍需 `--force-jit`（本机中文路径 AOT 失败），生成物 `lib/src/library/app_database.g.dart` 已更新，勿手改。
+
+### 公共 API 增量（从 package:pc_core/pc_core.dart 导出）
+
+```dart
+const int maxPlaylistNameLength = 60;          // trim 后按 Dart String.length
+const int maxPlaylistDescriptionLength = 300;
+
+class PlaylistSummary {
+  const PlaylistSummary({required String id, required String name, required String description, required int version, required DateTime createdAt, required DateTime updatedAt, required int trackCount});
+  // 不可变字段；值相等/hashCode/toString（全部字段参与）
+}
+class PlaylistItem {
+  const PlaylistItem({required String trackId, required int position, LibraryTrack? track});
+  // position 从 0 起、稠密；不可变；值相等按 trackId/position 与 track 的全部字段
+}
+class PlaylistDetail {
+  const PlaylistDetail({required PlaylistSummary playlist, required List<PlaylistItem> items});
+  // items 每次读取返回 List.unmodifiable 视图；不可变；值相等按 playlist + items 逐项
+}
+
+class LibraryStore {
+  Future<List<PlaylistSummary>> listPlaylists();
+  Future<PlaylistDetail?> getPlaylist(String playlistId);                         // 未知 -> null
+  Future<PlaylistDetail> createPlaylist({required String requestId, required String name, String description = '', List<String> trackIds = const <String>[]});
+  Future<PlaylistDetail> updatePlaylistInfo({required String playlistId, required int expectedVersion, required String name, required String description});
+  Future<PlaylistDetail> addPlaylistTracks({required String playlistId, required int expectedVersion, required List<String> trackIds});
+  Future<PlaylistDetail> removePlaylistTracks({required String playlistId, required int expectedVersion, required List<String> trackIds});
+  Future<PlaylistDetail> restorePlaylistTrack({required String playlistId, required int expectedVersion, required String trackId, required int position});
+  Future<void> deletePlaylist({required String playlistId, required int expectedVersion});
+}
+```
+
+- `LibraryErrorCode` 在既有值之后追加 `invalidPlaylist`、`playlistNotFound`、`playlistConflict`；`LibraryException(message, {code})` 不变。歌单错误消息为固定英文、UI 安全，不回显原始 ID/输入/SQLite 文本，例如：`Playlist name must be 1 to 60 characters after trimming.`、`Playlist description must be at most 300 characters after trimming.`、`Playlist request ID must not be empty.`、`Playlist track IDs must not be empty.`、`Playlist references an unknown track ID.`、`Playlist position must not be negative.`、`Track is already in the playlist.`、`Playlist not found.`、`Playlist version is stale.`。
+- **实现与冻结契约一致**：方法名/参数名/默认值/返回类型、模型字段与构造参数、错误码名均按冻结契约；未改名或改既有 API。额外只增加了两个长度常量（供 UI 共用 60/300 校验）与文档注释；`PlaylistItem` / `PlaylistDetail` 的值相等为新增能力（契约未禁止）。
+
+### 语义（实现行为）
+
+- **校验**：名称与描述先 `trim()` 再按 Dart `String.length`（UTF-16 code units，与 UI 相同）校验：名称 1..60、描述 0..300；非法抛 `invalidPlaylist`。存储的名称/描述均为 trim 后文本；空描述默认 `''`，纯空白描述存为 `''`。允许同名歌单。名称中的 emoji 按 2 个 code unit 计（30 个 😀 = 60 合法，31 个 = 62 非法）。
+- **track ID 校验**：create/add 要求每个 ID 为非空字符串且存在于 `tracks`（缺失行 `is_missing = 1` 也算存在）；输入先去重（保留首次出现）再校验；未知 ID 抛 `invalidPlaylist`。`remove` 只要求非空字符串，不要求在库中/歌单中；`restore` 只要求非空字符串与 `position >= 0`，不查 `tracks`（库中无行的 ID 可恢复，读回 `track == null`）。ID 不做 trim（与 `PlaybackStateRecord` 校验一致），空白字符串按“未知/不存在”处理。
+- **createPlaylist**：先 trim `requestId`，为空 -> `invalidPlaylist`。随后在事务内按 `create_request_id` 查找：**命中即返回该歌单当前详情且不做任何写入**——不校验/不应用本次的 name/description/trackIds（因此重放即使带非法新载荷也返回已有歌单；见限制）；未命中才校验名称/描述/trackIds、用 `generateUuidV4()` 生成 ID、写入 `version = 1`、`created_at = updated_at = now`，按输入首次出现顺序插入成员（位置 0..N-1）。空 `trackIds` 合法（服务层允许空歌单；UI 禁用空队列保存是 UI 规则）。数据库 `UNIQUE(create_request_id)` 是并发/意外的最后防线；同一 store 内串行队列保证按序。
+- **listPlaylists**：`ORDER BY created_at ASC, rowid ASC`（rowid 仅在 `created_at` 相同时决胜；新建/删除会让 rowid 递增，不使用 AUTOINCREMENT）；`trackCount` 为 `playlist_items` 行数（含缺失文件与库中无行的成员）。`getPlaylist` 未知 -> `null`；成员按 `position ASC`，`LEFT JOIN tracks` 取 `LibraryTrack`（缺失文件为 `is_missing = true` 的正常对象；库中无行 -> `track == null`）；`trackCount == items.length`。两者都经 `_serialized`，所以读取能看到此前发起的写入。
+- **updatePlaylistInfo**：校验（名称/描述）先于存在性、版本检查；未知歌单 -> `playlistNotFound`；`expectedVersion != version` -> `playlistConflict`；成功后在单事务内更新 `name` / `description`、`version + 1`、`updated_at`，`created_at`、成员与其他歌单不变；返回新详情。即使新旧文本相同也会 +1（调用方应自行避免无意义保存）。
+- **addPlaylistTracks**：输入 ID 校验/去重/已知性 -> 歌单存在 -> 版本；跳过已在歌单中的 ID，其余按输入顺序追加；仅当至少追加 1 个时把成员重写为 `0..N-1` 并 `version + 1` / 刷新 `updated_at`，否则返回当前详情（无写入、不 +1）。**空列表合法**：仍做歌单存在/版本检查，然后 no-op；no-op 遇 stale version 仍 `playlistConflict`。
+- **removePlaylistTracks**：输入校验（非空字符串、去重；不查库）-> 歌单存在 -> 版本；仅移除存在的成员，其余保持原相对顺序；至少移除 1 个才重写为 `0..N-1` 并 `version + 1`；没有可移除的（含空列表、全是不存在/未知 ID）为 no-op（仍检查存在/版本，stale 仍冲突）。不触碰 tracks/文件/队列/其他歌单。
+- **restorePlaylistTrack**：校验 `trackId` 非空、`position >= 0` -> 歌单存在 -> 版本 -> 若 track 已在歌单则 `invalidPlaylist`（`Track is already in the playlist.`，即使 version 正确也不写）；`position` 夹取到 `0..len`；插入后重写为 `0..N-1`、`version + 1`、刷新 `updated_at`。撤销后若歌单版本已变化，调用方拿旧版本会得到 `playlistConflict`（UI 需重载最新详情）；没有自动合并。
+- **deletePlaylist**：歌单存在 -> 版本 -> 单事务内先删该歌单的 `playlist_items` 再删 `playlists` 行；返回 void。只删歌单与其成员；tracks/文件/手动顺序/`library_state.order_revision`/播放状态均不变。
+- **校验顺序**：payload 校验先于歌单存在/版本检查（如 update 的非法 name 在未知歌单/过期版本时仍报 `invalidPlaylist`；add 的未知 track 先于存在/版本；restore 的空 ID/负 position 先于存在/版本；remove 的空 ID 先于存在/版本）；未知歌单先于版本冲突（先 `playlistNotFound` 后 `playlistConflict`）。所有失败路径在任何写入前抛出；写操作在 `_serialized` 串行队列内并整体包在 `_db.transaction` 中（失败回滚，无部分写入）。
+- **实现方式**：成员修改（add/remove/restore）在事务内用 `_replacePlaylistItems` 删除该歌单全部成员行再按新顺序 `batch.insertAll`（`playlist_items` 行 rowid 不保证稳定，未对外暴露）；`listPlaylists` 因需 `rowid` 决胜与 `COUNT` 用无参数原始查询；成员详情用参数化 `LEFT JOIN` 原始查询读取后映射到 `LibraryTrack`；其余用 drift 类型化查询。
+- **隔离**：歌单操作不改 `tracks`（含 `manual_rank`、metadata、`is_missing`）、`scan_runs`、`library_state.order_revision`、`playback_state`；扫描/加根/手动排序/播放状态保存也不改歌单或歌单版本（`playlist.version` 只由歌单操作递增）。删除歌单不删文件、不删曲目、不改队列。
+
+### 测试
+
+```powershell
+$env:PUB_CACHE = 'D:\toolchains\cache\pub'
+Set-Location services\pc_core
+dart run build_runner build --delete-conflicting-outputs --force-jit
+dart format lib test
+dart analyze
+dart test -r expanded
+# 只跑 S1-05：
+dart test test/library/playlist_test.dart -r expanded
+```
+
+2026-12-25（Windows x64 + Dart 3.14.4，SQLite 官方 DLL 3.55.0，PUB_CACHE=D:\toolchains\cache\pub）：
+- `dart format --output=none --set-exit-if-changed lib test`：0 changed；`dart analyze`：**No issues found!**；`dart test -r expanded`：**196 个测试全部通过**（既有 168 + 新增 28：`test/library/playlist_test.dart` 26、`schema_test.dart` +1（现 4）、`migration_test.dart` +1（现 4））；codegen 退出码 0，生成物已更新。
+- `schema_test.dart` 更新到 v4：新表列集合、空表初始状态、`playlists` 无 FK、`playlist_items` 仅 `playlist_id -> playlists(id) ON DELETE CASCADE`（无到 tracks 的 FK）、`PRAGMA index_list/index_info` 验证 `UNIQUE(create_request_id)`、`PK(playlist_id, position)`、`UNIQUE(playlist_id, track_id)`；并验证多 NULL `create_request_id` 合法、重复非 NULL 被拒、未给默认值时 description/version 默认 `''`/1、无主歌单/重复 track/重复 position 被拒、无 tracks 外键允许任意 track ID、删除歌单级联删除其成员而不影响其他歌单。
+- `migration_test.dart`：既有 v1→v4（原 v1 夹具）、v2→v4（原 v2 夹具，保留手动顺序/排序键/revision 并种默认播放状态）断言更新；新增 v3→v4 夹具（手工 v3 DDL + 非默认播放状态）验证升级后曲库/root/scan_runs/tracks（含 missing 元数据）/手动顺序/revision 7/播放状态全部保留、播放状态非默认值原样、新表为空、v4 列/约束/CASCADE/UNIQUE 存在、可创建/追加歌单（含 missing 曲目）且上述旧数据 raw 行完全不变。
+- `playlist_test.dart`（26 项）：空库/未知 ID；创建 trim/边界（60/61、300/301、CJK、emoji、空白）；requestId 空/重放/不同 payload/非法重放载荷/并发同 requestId/修改后重放/重复名称/删除后重放建新歌单；队列式重复 ID 去重与首次出现顺序；未知/空 ID；`listPlaylists` 创建顺序（raw SQL 强制相同/不同 created_at 验证 rowid 决胜）与 trackCount；详情顺序/join 字段/不可修改；缺失文件保留与计数、库中无行 join 为 null 且仍计数/可移除；更新成功/校验顺序/冲突/无写入/其他歌单不变；add 顺序/跳过已在/重复/空列表/no-op/未知/冲突/无部分写入；remove 移除/压缩/首项移除/不存在 ID/空列表/no-op/stale 冲突/未知库 ID 不校验；restore 开头/中间/末尾/夹取/已存在/负位置/空 ID/未知歌单/冲突/无库行 ID；delete 冲突/notFound/只删该歌单/其他歌单保留/tracks 不变；连续不等待调用按调用顺序执行与读取可见性；与 tracks/manual order/order_revision/scan_runs/albums/playback 隔离；close/reopen 持久化（含 raw SQL 校验成员行被删、requestId 映射持久）；模型值相等/不可变视图；空歌单生命周期（空→加歌→清空→再加→恢复，版本逐次 +1）；错误消息固定英文且不回显原始 ID/输入/SQLite 文本。
+- 测试仍只使用临时目录合成字节、假 metadata reader 与 SQLite 官方 DLL；无真实音频/用户曲库/UI/HTTP。
+
+### 限制与交接
+
+- **不在本包范围**：歌单 HTTP 路由（列表/详情/创建/更新/删除/成员）、`If-Match`/ETag/412 映射、错误码到 HTTP 状态的映射、队列“存为歌单”弹层与所有 UI（由 lead 在 `apps/pc`/服务层接入）；本包也未实现跨进程锁/WAL。Dart 侧 196 tests 只证明 schema 迁移与 Store 语义，不代表 S1-05 或 S1 验收通过。
+- **创建幂等边界**：仅按 `create_request_id` 自然去重，没有通用幂等回放表；重放返回的是该歌单**当前**详情而非最初创建响应快照。命中已有 request ID 时在名称/描述/trackIds 校验之前直接返回（因此重放可带任意新载荷，包括非法载荷；只有空 requestId 先被拒绝）。删除歌单会移除映射，之后复用同一 requestId 会创建新歌单（不返回已删除歌单、不视为冲突）。`requestId` 无长度上限。
+- **no-op 与版本**：add 的空列表/全部已在、remove 的空列表/全部不存在都是合法 no-op，但仍要求歌单存在且 `expectedVersion` 匹配（stale 抛 `playlistConflict`）；成功 no-op 不刷新 `updated_at`、不 +1。updatePlaylistInfo 即使文本未变也 +1。时间戳秒精度，同一秒内的多次操作 `updated_at` 可能相同；并发控制只依赖 `version`。
+- **track ID 与缺失**：create/add 的“已知”以 `tracks` 当前行为准，不要求文件可播放；`restore` 不检查 `tracks`，因此可恢复一个库中已无行的 ID（`track == null`，`trackCount` 仍计入）。空白字符串 track ID 不被 trim：create/add 因查不到而 `invalidPlaylist`，remove 视为不存在（no-op），restore 按非空字符串接受（若不与现有成员重复）。
+- **模型语义**：`PlaylistDetail` 与 `PlaybackStateRecord` 一样是 `const` 构造，传入的 `items` 列表按引用保存，调用方构造后不应再修改它；`detail.items` 每次返回新的 `List.unmodifiable` 视图。`PlaylistItem` / `PlaylistDetail` 的 `==` 对 `LibraryTrack` 做全字段比较（因此两次独立读取的相同详情相等），`hashCode` 与之一致；`PlaylistItem.toString()` 中 `track` 只显示其 id。
+- **其他**：`playlist_items` 的变更通过删除 + 重插实现（行 rowid 不保证保留）；`listPlaylists` 的 rowid 决胜依赖普通 rowid 表（未使用 `WITHOUT ROWID`）；`listPlaylists` 用相关子查询 COUNT，歌单数量很大时未做性能测试；与现有模块一样，单进程单 `LibraryStore` 为唯一写者，多个 store 并发写同一文件没有额外保护。

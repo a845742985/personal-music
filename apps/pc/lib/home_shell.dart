@@ -17,9 +17,13 @@ import 'package:personal_music_pc/playback/output_device.dart';
 import 'package:personal_music_pc/playback/playback_controller.dart';
 import 'package:personal_music_pc/playback/player_bar.dart';
 import 'package:personal_music_pc/playback/queue_panel.dart';
+import 'package:personal_music_pc/playlists/playlist_detail_page.dart';
+import 'package:personal_music_pc/playlists/playlist_dialogs.dart';
 import 'package:personal_music_pc/settings_page.dart';
 
-enum _HomeView { libraryAlbums, allSongs, settings }
+enum _HomeView { libraryAlbums, allSongs, playlist, settings }
+
+enum _SidebarPlaylistAction { edit, delete }
 
 String _errorMessage(Object error) {
   if (error is LibraryException) return error.message;
@@ -70,6 +74,10 @@ class _HomeShellState extends State<HomeShell> {
   Future<bool> Function()? _leaveGuard;
   PlaybackController? _playback;
   bool _queueOpen = false;
+  List<PlaylistSummary> _playlists = const <PlaylistSummary>[];
+  String? _selectedPlaylistId;
+  int _playlistOpenNonce = 0;
+  _HomeView _viewBeforePlaylist = _HomeView.allSongs;
 
   AudioMetadataReader get _reader =>
       widget.metadataReader ?? readAudioMetadataWithFrb;
@@ -128,6 +136,12 @@ class _HomeShellState extends State<HomeShell> {
           LibraryPrefsStore(File(p.join(base!, 'library_view.json')));
       final roots = await store.listRoots();
       final count = await store.countTracks();
+      List<PlaylistSummary> playlists = const <PlaylistSummary>[];
+      try {
+        playlists = await store.listPlaylists();
+      } catch (_) {
+        // Keep the rest of the shell usable; playlists can recover on reload.
+      }
       final rootsById = <String, LibraryRoot>{
         for (final root in roots) root.id: root,
       };
@@ -159,6 +173,7 @@ class _HomeShellState extends State<HomeShell> {
         _queueOpen = false;
         _rootsById = rootsById;
         _trackCount = count;
+        _playlists = playlists;
         _opening = false;
         _openError = null;
       });
@@ -198,14 +213,146 @@ class _HomeShellState extends State<HomeShell> {
     return guard();
   }
 
+  void _dismissPlaylistSnackbarOnLeave() {
+    if (_view == _HomeView.playlist) {
+      ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+    }
+  }
+
   Future<void> _navigate(_HomeView target, {String initialSearch = ''}) async {
     if (_view == target) return;
     final allowed = await _canLeaveCurrent();
     if (!allowed || !mounted) return;
+    _dismissPlaylistSnackbarOnLeave();
     setState(() {
       _view = target;
+      _selectedPlaylistId = null;
       _initialAllSongsSearch = initialSearch;
     });
+  }
+
+  Future<void> _reloadPlaylists() async {
+    final store = _store;
+    if (store == null) return;
+    try {
+      final playlists = await store.listPlaylists();
+      if (!mounted) return;
+      final selectedGone =
+          _view == _HomeView.playlist &&
+          _selectedPlaylistId != null &&
+          !playlists.any((playlist) => playlist.id == _selectedPlaylistId);
+      setState(() {
+        _playlists = playlists;
+        // If the open playlist vanished externally, make the page reload so
+        // it leaves any stale detail instead of hiding the deletion.
+        if (selectedGone) _playlistOpenNonce++;
+      });
+    } catch (_) {
+      // Keep the last known sidebar list; a later mutation can retry.
+    }
+  }
+
+  Future<void> _openPlaylist(String playlistId) async {
+    if (_view == _HomeView.playlist && _selectedPlaylistId == playlistId) {
+      // Re-selecting the open playlist retries loading (e.g. after a transient
+      // list failure) without rebuilding the page or losing focus.
+      setState(() => _playlistOpenNonce++);
+      return;
+    }
+    final allowed = await _canLeaveCurrent();
+    if (!allowed || !mounted) return;
+    _dismissPlaylistSnackbarOnLeave();
+    setState(() {
+      if (_view != _HomeView.playlist) _viewBeforePlaylist = _view;
+      _view = _HomeView.playlist;
+      _selectedPlaylistId = playlistId;
+    });
+  }
+
+  Future<void> _onPlaylistDeleted(String playlistId, String name) async {
+    final wasSelected =
+        _view == _HomeView.playlist && _selectedPlaylistId == playlistId;
+    await _reloadPlaylists();
+    if (!mounted) return;
+    if (wasSelected) {
+      _dismissPlaylistSnackbarOnLeave();
+      setState(() {
+        _selectedPlaylistId = null;
+        _view = _viewBeforePlaylist;
+      });
+    }
+    _showNotice('已删除歌单“$name”');
+  }
+
+  Future<void> _editPlaylistFromSidebar(PlaylistSummary playlist) async {
+    final store = _store;
+    if (store == null) return;
+    final updated = await showEditPlaylistDialog(
+      context,
+      store: store,
+      playlist: playlist,
+    );
+    if (!mounted) return;
+    await _reloadPlaylists();
+    if (updated == null) return;
+    if (mounted) _showNotice('歌单信息已保存');
+  }
+
+  Future<void> _deletePlaylistFromSidebar(PlaylistSummary playlist) async {
+    final store = _store;
+    if (store == null) return;
+    final outcome = await showDeletePlaylistDialog(
+      context,
+      store: store,
+      playlist: playlist,
+    );
+    if (!mounted) return;
+    if (outcome == null) {
+      await _reloadPlaylists();
+      return;
+    }
+    await _onPlaylistDeleted(playlist.id, outcome.name);
+  }
+
+  Future<void> _saveQueueAsPlaylist() async {
+    final store = _store;
+    final playback = _playback;
+    if (store == null || playback == null) return;
+    var existingNames = _playlists.map((playlist) => playlist.name).toList();
+    try {
+      final playlists = await store.listPlaylists();
+      existingNames = playlists.map((playlist) => playlist.name).toList();
+      if (mounted) setState(() => _playlists = playlists);
+    } catch (_) {
+      // Fall back to the last known names; the form still reports its own errors.
+    }
+    if (!mounted) return;
+    final queueIds = List<String>.of(playback.queueIds);
+    final detail = await showSaveQueuePlaylistDialog(
+      context,
+      store: store,
+      queueTrackIds: queueIds,
+      existingNames: existingNames,
+    );
+    if (detail == null || !mounted) return;
+    await _reloadPlaylists();
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('已保存为歌单“${detail.playlist.name}”'),
+        action: SnackBarAction(
+          label: '查看',
+          onPressed: () {
+            if (!mounted) return;
+            setState(() => _queueOpen = false);
+            unawaited(_openPlaylist(detail.playlist.id));
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _openAlbum(String album) async {
@@ -214,6 +361,7 @@ class _HomeShellState extends State<HomeShell> {
     if (!allowed || !mounted) return;
     setState(() {
       _view = _HomeView.allSongs;
+      _selectedPlaylistId = null;
       _initialAllSongsSearch = album;
     });
   }
@@ -288,6 +436,18 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  Widget _playlistNavItem(PlaylistSummary playlist) {
+    final selected =
+        _view == _HomeView.playlist && _selectedPlaylistId == playlist.id;
+    return _SidebarPlaylistItem(
+      playlist: playlist,
+      selected: selected,
+      onOpen: () => unawaited(_openPlaylist(playlist.id)),
+      onEdit: () => unawaited(_editPlaylistFromSidebar(playlist)),
+      onDelete: () => unawaited(_deletePlaylistFromSidebar(playlist)),
+    );
+  }
+
   Widget _buildSidebar() {
     return Container(
       width: 216,
@@ -314,6 +474,41 @@ class _HomeShellState extends State<HomeShell> {
             selected: _view == _HomeView.allSongs,
             onTap: () => unawaited(_navigate(_HomeView.allSongs)),
           ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
+            child: Text(
+              '歌单',
+              key: Key('sidebar-playlists-title'),
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF71807A),
+              ),
+            ),
+          ),
+          if (_playlists.isEmpty)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 4, 16, 8),
+              child: Text(
+                '还没有歌单',
+                key: Key('sidebar-playlists-empty'),
+                style: TextStyle(fontSize: 12, color: Color(0xFF8A9691)),
+              ),
+            )
+          else
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: SingleChildScrollView(
+                key: const Key('sidebar-playlists'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    for (final playlist in _playlists)
+                      _playlistNavItem(playlist),
+                  ],
+                ),
+              ),
+            ),
           _navItem(
             key: const Key('nav-settings'),
             label: '设置',
@@ -331,7 +526,7 @@ class _HomeShellState extends State<HomeShell> {
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
             child: Text(
-              'S1-04：输出设备（PC1）',
+              'S1-05：歌单（PC7/PC8）',
               style: TextStyle(fontSize: 11, color: Color(0xFF71807A)),
             ),
           ),
@@ -410,6 +605,28 @@ class _HomeShellState extends State<HomeShell> {
     }
     if (_view == _HomeView.settings) {
       return SettingsPage(controller: playback);
+    }
+    if (_view == _HomeView.playlist && _selectedPlaylistId != null) {
+      final playlistId = _selectedPlaylistId!;
+      PlaylistSummary? summary;
+      for (final playlist in _playlists) {
+        if (playlist.id == playlistId) {
+          summary = playlist;
+          break;
+        }
+      }
+      return PlaylistPage(
+        key: ValueKey<String>('playlist-page-$playlistId'),
+        playlistId: playlistId,
+        summary: summary,
+        reloadNonce: _playlistOpenNonce,
+        store: store,
+        controller: playback,
+        onPlaylistsChanged: () => unawaited(_reloadPlaylists()),
+        onPlaylistDeleted: (id, name) =>
+            unawaited(_onPlaylistDeleted(id, name)),
+        onBack: () => unawaited(_navigate(_viewBeforePlaylist)),
+      );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -500,9 +717,117 @@ class _HomeShellState extends State<HomeShell> {
                     controller: playback,
                     store: store,
                     onClose: () => setState(() => _queueOpen = false),
+                    onSaveAsPlaylist: _saveQueueAsPlaylist,
                   ),
                 ),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SidebarPlaylistItem extends StatefulWidget {
+  const _SidebarPlaylistItem({
+    required this.playlist,
+    required this.selected,
+    required this.onOpen,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final PlaylistSummary playlist;
+  final bool selected;
+  final VoidCallback onOpen;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  State<_SidebarPlaylistItem> createState() => _SidebarPlaylistItemState();
+}
+
+class _SidebarPlaylistItemState extends State<_SidebarPlaylistItem> {
+  bool _hovered = false;
+  bool _focusWithin = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final playlist = widget.playlist;
+    final selected = widget.selected;
+    final showMenu = _hovered || _focusWithin;
+    return Focus(
+      canRequestFocus: false,
+      onFocusChange: (hasFocus) {
+        if (mounted) setState(() => _focusWithin = hasFocus);
+      },
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Semantics(
+                selected: selected,
+                button: true,
+                child: Material(
+                  color: selected
+                      ? const Color(0xFFDCEBE4)
+                      : Colors.transparent,
+                  child: InkWell(
+                    key: Key('nav-playlist-${playlist.id}'),
+                    onTap: widget.onOpen,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 10, 4, 10),
+                      child: Text(
+                        playlist.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            // Always in the DOM and keyboard focusable; the visual appears on
+            // row hover/focus-visible per PRD PC8.
+            AnimatedOpacity(
+              key: Key('playlist-menu-visibility-${playlist.id}'),
+              opacity: showMenu ? 1 : 0,
+              duration: const Duration(milliseconds: 120),
+              child: PopupMenuButton<_SidebarPlaylistAction>(
+                key: Key('playlist-menu-${playlist.id}'),
+                tooltip: '更多歌单操作：${playlist.name}',
+                padding: EdgeInsets.zero,
+                iconSize: 18,
+                icon: const Icon(Icons.more_horiz, size: 18),
+                onSelected: (action) {
+                  switch (action) {
+                    case _SidebarPlaylistAction.edit:
+                      widget.onEdit();
+                    case _SidebarPlaylistAction.delete:
+                      widget.onDelete();
+                  }
+                },
+                itemBuilder: (_) => <PopupMenuEntry<_SidebarPlaylistAction>>[
+                  PopupMenuItem<_SidebarPlaylistAction>(
+                    key: Key('playlist-menu-edit-${playlist.id}'),
+                    value: _SidebarPlaylistAction.edit,
+                    child: const Text('编辑歌单信息'),
+                  ),
+                  PopupMenuItem<_SidebarPlaylistAction>(
+                    key: Key('playlist-menu-delete-${playlist.id}'),
+                    value: _SidebarPlaylistAction.delete,
+                    child: const Text('删除歌单…'),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),

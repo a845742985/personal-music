@@ -41,11 +41,11 @@
 - [x] **S1-02 所有歌曲/排序/搜索/分页/定位/改序/基本专辑——功能通过（带范围限制）**：pc_core schema v2（36 新测试，总 153）；7 排序+方向、拼音/自然数字键、LIKE 搜索、HMAC 键集分页、locateTrack、手动顺序 revision/合并/冲突、listAlbums、findTrackByFilePath；Flutter HomeShell（侧栏+共享专辑/歌曲页，唯一选中）、AllSongsPage（搜索/分页/加载更早/吸顶条+高亮+定位+跟随暂停/改序草稿保存取消离场 Esc/冲突 412/继续编辑/重载）、基本专辑网格、排序偏好 JSON、点行真实单曲播放与当前曲解析；Flutter 集成 11 项全绿（新增 5 项，最终运行 2m13s）；120 真实录音派生库查询 4 页无重复/自然顺序/搜索 60/定位 anchor 14。**限制**：当前为临时单曲播放（队列属 S1-03）；UI 行为测试用 30 首假元数据 + 3 真实夹具；120 真实文件仅查询层；专辑入口=按专辑名搜索；搜索无拼音/FTS；游标跨 store 失效；改序全量加载；未做失败注入；侧栏暂只有音乐库/所有歌曲；真实用户曲库与 3k 性能未验。证据：[PC 所有歌曲 S1-02 验证](../evidence/2026-12-25-pc-all-songs-s1-02.md)。
 - [x] **S1-03 队列/四模式/持久化/基础播放页——功能通过（带范围限制）**：pm_domain 纯 Dart 状态机（四模式/随机历史/手动首尾/编辑/不可用跳过，111 tests）；pc_core schema v3 `playback_state` 保存队列/当前/进度/模式/音量（v1→v3/v2→v3，15 新测试，总 168）；Rust 引擎运行时增益 `audioSetGain`/快照 gain（4 新测试，总 50）；Flutter `PlaybackController`（200ms 轮询自然播完/不可用跳过、全库手动顺序队列、重启恢复暂停态）、`PlayerBar`（单一模式按钮四选一/空单曲说明/Esc 回焦、上下曲/播放暂停/进度/音量/静音/队列）、`QueuePanel`（上移下移/拖拽/移除/清空保留当前；存为歌单 S1-05 前禁用）、基础 `NowPlayingPage`；Flutter 集成 22 通过（3m27s）+1 opt-in 30 分钟 soak；QA 复核后修复自动结束/手动命令竞态并加回归；真实静音 WAV 引擎测试（自然切歌/暂停恢复/上下曲/音量/重启暂停态恢复并按保存进度续播）。**限制**：存为歌单为禁用占位（S1-05）；无独立加入队列/插入入口；随机历史不持久化；200ms 轮询切歌有间隙、无预取/gapless；测试库为合成静音 WAV+假元数据（非用户曲库）；静音增益未听觉验证；未做失败注入/3k 性能/拖拽自动化；侧栏仍未加最近/收藏/歌单/设置。证据：[PC 播放队列 S1-03 验证](../evidence/2026-12-25-pc-playback-s1-03.md)。
 - [x] **S1-04 输出设备（PC1）——功能通过（带范围限制）**：Rust COM 活动渲染端点/监听（`wasapi:<raw>` 与 cpal 一致、name/adapter/container/isDefault、MTA `IMMNotificationClient` 只递增 revision、error 不 panic；61 Rust tests）、CLI `outputs`/`output-watch`、FRB `audioOutputSnapshot`；Dart `OutputSelection`（follow 无 ID / explicit ID+名称+容器）与 `library_view.json` 输出偏好合并；`PlaybackController` follow 默认变化/无默认、显式切换 busy/失败回滚、掉线暂停不 fallback、同 ID 回插仅恢复绑定、同名不同 ID 不绑定、启动不可用不建流、改选清除不可用但不自动播放；设置页（输出设备弹窗/默认后缀/不可用首项/role=alert/焦点/Esc/快照错误）；Flutter 集成 **33 passed + 2 skipped**（含 10 假输出测试、1 真实 COM/显式切换、opt-in 真实默认切换 1）、单元 5。**限制**：真实物理 USB/HDMI 掉线/回插、真实同名多端点、真实失败回滚、启动真实不可用、EQ 共享输出（S2-02）未验证；掉线逻辑为假 monitor；250ms 轮询（非推送）；默认切换 helper 为 opt-in 且用未公开 IPolicyConfig；设置页是唯一消费方（探针未联动）；语义无 aria-busy/radio role。证据：[PC 输出设备 S1-04 验证](../evidence/2026-12-25-pc-output-device-s1-04.md)。
-- [ ] S1-05 歌单与并发/412/请求去重。
+- [x] **S1-05 歌单与并发/412/请求去重——功能通过（带范围限制）**：pc_core schema v4 `playlists`/`playlist_items`（请求幂等、版本、事务、CASCADE、v1/v2/v3→v4，196 tests）；8 个 Store API（列表/详情/创建/改名描述/加歌/移除/原位恢复/删除）；队列“存为歌单”启用（默认名避重、去重顺序、重复提示、名称 1–60/描述 0–300、失败重试、保存中防重复、Toast 查看、不打断播放）；侧栏歌单组 + `PlaylistPage`（播放全部/行播放、添加歌曲搜索多选/已添加置灰/勾选顺序、编辑信息 412 面板/重新载入/重试/未保存确认、单曲原位 Undo/冲突、批量移除、删除二次确认/412 最新摘要/外部删除、空歌单/缺失文件/加载失败重试/持久化）；Flutter 单元 9、Windows 集成 **50 passed + 2 skipped**（新增 17）；`qa-s105` 初始 0 P0/P1、P2×5/P3×5，P2 与可落地 P3 已修（Undo 跨页、加歌 412 取消 stale、删除 412 显式最新版、notFound 终止重试、加载失败重试、计数口径、侧栏 hover 菜单、旧错误清除）。**限制**：真实 HTTP/LAN 412 与多端共享未验证（同 Store 外部写入模拟）；SQLite 触发器失败注入仅创建/编辑；Undo 无悬停/聚焦暂停且离开歌单关闭；未知队列 track ID 存歌单给通用失败；长度按 UTF-16；S1-06 心形/＋号未做。证据：[PC 歌单 S1-05 验证](../evidence/2026-12-25-pc-playlists-s1-05.md)。
 - [ ] S1-06 播放页、心形（本地收藏）与＋号加歌单。
 - [ ] S1-07 真实曲库日常使用验收、补测试、更新估算；S1 退出门评审（真实 100+ 首曲库使用 1 天、PC1/3–8 证据、CI 绿）。
 
-当前主线：**S1-05**（歌单与并发/412/队列存歌单）；S1-01/02/03/04 的 Rust 61、pm_domain 111、pc_core 168 tests、Flutter 集成 33 passed + 2 skipped（含 S1-04 输出设备与真实默认切换 opt-in）、120 文件查询/30 分钟队列 soak 证据保留为回归基线。
+当前主线：**S1-06**（播放页、心形/本地收藏与＋号加歌单）；S1-01..05 的 Rust 61、pm_domain 111、pc_core 196 tests、Flutter 单元 9、集成 50 passed + 2 skipped（含 S1-05 歌单与 S1-04 输出设备/真实默认切换 opt-in）、120 文件查询/30 分钟队列 soak 证据保留为回归基线。
 
 ## 4. 立即要做的 P0 动作（原始清单）
 
@@ -58,6 +58,6 @@
 ## 5. 当前不做/未验证（截至本计划建立时）
 
 - ~~尚未安装 MSVC/CMake~~（已解除）；~~真实音频引擎/UI/30 分钟~~已按 P0 证据完成（带限制）。
-- PC-first P1 仍在进行：S1-01、S1-02、S1-03、S1-04 完成（带限制）；S1-05..S1-07 未完成；真实个人 100+ 曲库日常使用未验证；S1-04 真实物理掉线/回插与真实同名多端点未验证。
+- PC-first P1 仍在进行：S1-01..S1-05 完成（带限制）；S1-06、S1-07 未完成；真实个人 100+ 曲库日常使用未验证；S1-04 真实物理掉线/回插与真实同名多端点未验证。
 - Android 真机、LAN 手机端、防火墙与 CI 远端仍按之前记录未验证；APK/骨架只作为已保留的阶段性资产。
 - GitHub 远端推送仍阻塞；PC 开发可继续在本地提交，推送与远端 CI 属所有者解锁项。

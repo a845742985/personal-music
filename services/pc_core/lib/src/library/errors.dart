@@ -10,6 +10,9 @@ enum LibraryErrorCode {
   invalidOrder,
   orderConflict,
   invalidPlaybackState,
+  invalidPlaylist,
+  playlistNotFound,
+  playlistConflict,
 }
 
 /// Failure of a library operation. Messages are safe for UI display and never

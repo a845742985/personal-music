@@ -164,17 +164,76 @@ class PlaybackStates extends Table {
   Set<Column<Object>> get primaryKey => <Column<Object>>{id};
 }
 
+/// One row per playlist. [createRequestId] makes creation idempotent per
+/// client request; SQLite allows multiple NULLs in this UNIQUE column.
+@DataClassName('PlaylistRow')
+class Playlists extends Table {
+  @override
+  String get tableName => 'playlists';
+
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get description => text().withDefault(const Constant(''))();
+  IntColumn get version => integer().withDefault(const Constant(1))();
+  TextColumn get createRequestId =>
+      text().nullable().named('create_request_id')();
+  DateTimeColumn get createdAt => dateTime().named('created_at')();
+  DateTimeColumn get updatedAt => dateTime().named('updated_at')();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{id};
+
+  @override
+  List<Set<Column<Object>>>? get uniqueKeys => <Set<Column<Object>>>[
+    <Column<Object>>{createRequestId},
+  ];
+}
+
+/// Dense, zero-based membership rows of a playlist. There is deliberately no
+/// foreign key to `tracks`: missing files and stale IDs stay representable.
+@DataClassName('PlaylistItemRow')
+class PlaylistItems extends Table {
+  @override
+  String get tableName => 'playlist_items';
+
+  TextColumn get playlistId => text().named('playlist_id')();
+  TextColumn get trackId => text().named('track_id')();
+  IntColumn get position => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{playlistId, position};
+
+  @override
+  List<Set<Column<Object>>>? get uniqueKeys => <Set<Column<Object>>>[
+    <Column<Object>>{playlistId, trackId},
+  ];
+
+  @override
+  List<String> get customConstraints => <String>[
+    'FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE',
+  ];
+}
+
 /// Drift database for the PC library. Schema version 3 adds the singleton
 /// playback-state row; version 2 added manual order, stored sort/search keys,
-/// and the singleton order-revision row.
+/// and the singleton order-revision row; version 4 adds playlists and
+/// playlist members.
 @DriftDatabase(
-  tables: [LibraryRoots, Tracks, ScanRuns, LibraryState, PlaybackStates],
+  tables: [
+    LibraryRoots,
+    Tracks,
+    ScanRuns,
+    LibraryState,
+    PlaybackStates,
+    Playlists,
+    PlaylistItems,
+  ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -189,6 +248,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 3) {
         await _migrateFromV2(m);
+      }
+      if (from < 4) {
+        await _migrateFromV3(m);
       }
     },
     beforeOpen: (details) async {
@@ -219,6 +281,13 @@ class AppDatabase extends _$AppDatabase {
   Future<void> _migrateFromV2(Migrator m) async {
     await m.createTable(playbackStates);
     await _seedPlaybackState();
+  }
+
+  /// Upgrades a v3 database to v4 by adding the two playlist tables. Existing
+  /// library, manual-order, and playback rows are untouched.
+  Future<void> _migrateFromV3(Migrator m) async {
+    await m.createTable(playlists);
+    await m.createTable(playlistItems);
   }
 
   /// Upgrades a v1 database in place without dropping rows, roots, scan runs,
