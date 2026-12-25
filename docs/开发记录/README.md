@@ -55,7 +55,7 @@
 - 独立 QA：发现 3 个 P1 与 14 个 P2；确认 S0 未通过且未发现假成功。
 - QA 修复与复测：① Dart 删除媒体文件时异步流异常把完整路径/栈写到 stderr → 先打开 `RandomAccessFile` 再发响应，失败 JSON 404，新增测试；103 tests、真实 CLI stderr 0 字节。② Android `PlaybackService` 无限制接受 controller → `onConnect` allowlist（本 App/trusted）+ 4 个 JVM 单测，重建 APK；③ `scripts/env.ps1` PS 5.1 编码问题 → ASCII 重写并 dot-source 复测 cargo 40 tests。另修通知状态 `notRequested`、挂起 Future 清理、CI 漏测/NDK/licenses/APK 校验、Gradle heap、16KB/文档一致性。独立 QA 聚焦复评确认 3 个 P1 关闭、无新 P0/P1，发现 HEAD 残留文件句柄 P2；已使 HEAD 立即关闭句柄、增加 `head_http_test.dart`（3 用例，106 tests），100 次 HEAD 后文件可删除。
 - 最终 APK（clean 构建）：`flutter clean` + `pub get` + `flutter build apk --debug --target-platform android-arm64` → **89,887,492 B**，SHA-256 `1DA52F942BCF6664791E44CA5D356CAA8063943CA50659943686A88C341DA6B1`（Gradle 21.0 s；日志 `android-debug-build-final-clean.log`）；仅 arm64，min 26/target 36/compile 36，v2 debug 签名通过，zipalign 16KB 通过，两个 `.so` LOAD align `0x10000`；**未安装真机**。此前多次改动后的增量 APK 为 114,482,512 B，`flutter clean` 后恢复 89.9 MB，判定为脏增量产物、不采用。
-- 提交与干净副本：`ccc0999`（实现/证据）→ `de80aaf`（QA P1 修复、controller allowlist、env.ps1、CI/文档）。克隆 `de80aaf` 到 `D:\toolchains\cache\clean-checkout-final-de80aaf` 后：Dart 103、Rust 40（fmt/clippy）、Flutter 三处 analyze、plugin 3/app 1、Kotlin 12 均通过；Android arm64 clean build exit 0（27.3 s），clone 产物 89,887,616 B / SHA-256 `9BA5F9DDB71C910938ADD25DF5D83882D9E077F821AB6B62779F679879F69B49`；clone 无 gradlew，由 Flutter 构建时再生（所以 CI 的 Kotlin 测试在 build 之后）；debug APK 受路径/时间影响不保证 hash 可复现。最终证据收尾提交见 `git log -1`。
+- 提交与干净副本：`ccc0999`（实现/证据）→ `de80aaf`（QA P1 修复、controller allowlist、env.ps1、CI/文档）。克隆 `de80aaf` 到 `D:\toolchains\cache\clean-checkout-final-de80aaf` 后：Dart 103、Rust 40（fmt/clippy）、Flutter 三处 analyze、plugin 3/app 1、Kotlin 12 均通过；Android arm64 clean build exit 0（27.3 s），clone 产物 89,887,616 B / SHA-256 `9BA5F9DDB71C910938ADD25DF5D83882D9E077F821AB6B62779F679879F69B49`；clone 无 gradlew，由 Flutter 构建时再生（所以 CI 的 Kotlin 测试在 build 之后）；debug APK 受路径/时间影响不保证 hash 可复现。HEAD 修复后提交 `9a23bb6`，再克隆到 `D:\toolchains\cache\clean-checkout-final-9a23bb6` 复测 Dart：pm_contract 14 + pc_core 92 = 106 tests、format/analyze 通过；Android/Rust 源码在 `de80aaf` 后未改，其干净副本结果仍适用。S0 仍未通过。
 
 ### 角色投入（近似墙钟，仅记录；不是标准人日）
 
@@ -109,3 +109,4 @@
 | 2026-12-25 | v0.4 | 独立 QA（3 P1/14 P2）；修复 P1 并重建 APK；103 Dart/40 Rust/12 Kotlin tests；文档一致化；S0 未通过结论封存 |
 | 2026-12-25 | v0.5 | 发现并排除脏增量 114.5MB APK；clean 重建 89.9MB、重新核验；最终干净 clone `de80aaf` 全量通过；补齐证据日志/哈希；S0 仍未通过 |
 | 2026-12-25 | v0.6 | 独立 QA 聚焦复评确认 3 个 P1 关闭；修复其新发现的 HEAD 句柄泄漏 P2，Dart 106 tests；干净副本复测 Dart；S0 仍未通过 |
+| 2026-12-25 | v0.7 | 提交 `9a23bb6`；最终干净 clone（Dart 106 tests）通过；准备打非通过标签并封存本轮开发记录 |
