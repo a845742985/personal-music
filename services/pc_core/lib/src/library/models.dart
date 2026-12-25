@@ -161,3 +161,89 @@ class ScanSummary {
   /// Bounded diagnostic text for per-file failures or an aborted scan.
   final String? errorText;
 }
+
+/// Fields that can order the library track list.
+enum TrackSortField {
+  custom,
+  title,
+  artist,
+  album,
+  year,
+  duration,
+  recentlyAdded,
+}
+
+/// Direction of a track sort. Custom order always ascends manual order and
+/// ignores this; numeric missing values sort last in both directions.
+enum SortDirection { asc, desc }
+
+/// Sort selection for [LibraryStore.queryTracks].
+class TrackSort {
+  const TrackSort({required this.field, required this.direction});
+
+  final TrackSortField field;
+  final SortDirection direction;
+}
+
+/// Search and ordering for a track page. A null or blank [search] means no
+/// filter.
+class TrackQuery {
+  const TrackQuery({
+    this.search,
+    this.sort = const TrackSort(
+      field: TrackSortField.custom,
+      direction: SortDirection.asc,
+    ),
+  });
+
+  final String? search;
+  final TrackSort sort;
+}
+
+/// One page of tracks in view order plus keyset cursors. [anchorIndex] is only
+/// set by [LibraryStore.locateTrack].
+class TrackPage {
+  const TrackPage({
+    required this.tracks,
+    required this.total,
+    this.nextCursor,
+    this.previousCursor,
+    this.anchorIndex,
+  });
+
+  final List<LibraryTrack> tracks;
+  final int total;
+  final String? nextCursor;
+  final String? previousCursor;
+  final int? anchorIndex;
+}
+
+/// Aggregated album view row. A null [album] groups tracks with no album tag.
+class AlbumSummary {
+  const AlbumSummary({
+    this.album,
+    this.albumArtist,
+    required this.trackCount,
+    this.coverRelPath,
+    this.coverMime,
+    this.year,
+  });
+
+  final String? album;
+  final String? albumArtist;
+  final int trackCount;
+  final String? coverRelPath;
+  final String? coverMime;
+  final int? year;
+}
+
+/// All tracks in manual order plus the revision used for optimistic updates.
+class ManualOrderSnapshot {
+  const ManualOrderSnapshot({
+    required this.tracks,
+    required this.orderRevision,
+  });
+
+  final List<LibraryTrack> tracks;
+  final int orderRevision;
+}

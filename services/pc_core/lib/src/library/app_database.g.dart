@@ -598,6 +598,66 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _manualRankMeta = const VerificationMeta(
+    'manualRank',
+  );
+  @override
+  late final GeneratedColumn<int> manualRank = GeneratedColumn<int>(
+    'manual_rank',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _sortTitleMeta = const VerificationMeta(
+    'sortTitle',
+  );
+  @override
+  late final GeneratedColumn<String> sortTitle = GeneratedColumn<String>(
+    'sort_title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _sortArtistMeta = const VerificationMeta(
+    'sortArtist',
+  );
+  @override
+  late final GeneratedColumn<String> sortArtist = GeneratedColumn<String>(
+    'sort_artist',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _sortAlbumMeta = const VerificationMeta(
+    'sortAlbum',
+  );
+  @override
+  late final GeneratedColumn<String> sortAlbum = GeneratedColumn<String>(
+    'sort_album',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _searchTextMeta = const VerificationMeta(
+    'searchText',
+  );
+  @override
+  late final GeneratedColumn<String> searchText = GeneratedColumn<String>(
+    'search_text',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -626,6 +686,11 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
     addedAt,
     updatedAt,
     lastSeenAt,
+    manualRank,
+    sortTitle,
+    sortArtist,
+    sortAlbum,
+    searchText,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -833,6 +898,36 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
     } else if (isInserting) {
       context.missing(_lastSeenAtMeta);
     }
+    if (data.containsKey('manual_rank')) {
+      context.handle(
+        _manualRankMeta,
+        manualRank.isAcceptableOrUnknown(data['manual_rank']!, _manualRankMeta),
+      );
+    }
+    if (data.containsKey('sort_title')) {
+      context.handle(
+        _sortTitleMeta,
+        sortTitle.isAcceptableOrUnknown(data['sort_title']!, _sortTitleMeta),
+      );
+    }
+    if (data.containsKey('sort_artist')) {
+      context.handle(
+        _sortArtistMeta,
+        sortArtist.isAcceptableOrUnknown(data['sort_artist']!, _sortArtistMeta),
+      );
+    }
+    if (data.containsKey('sort_album')) {
+      context.handle(
+        _sortAlbumMeta,
+        sortAlbum.isAcceptableOrUnknown(data['sort_album']!, _sortAlbumMeta),
+      );
+    }
+    if (data.containsKey('search_text')) {
+      context.handle(
+        _searchTextMeta,
+        searchText.isAcceptableOrUnknown(data['search_text']!, _searchTextMeta),
+      );
+    }
     return context;
   }
 
@@ -950,6 +1045,26 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}last_seen_at'],
       )!,
+      manualRank: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}manual_rank'],
+      )!,
+      sortTitle: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sort_title'],
+      )!,
+      sortArtist: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sort_artist'],
+      )!,
+      sortAlbum: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sort_album'],
+      )!,
+      searchText: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}search_text'],
+      )!,
     );
   }
 
@@ -986,6 +1101,18 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
   final DateTime addedAt;
   final DateTime updatedAt;
   final DateTime lastSeenAt;
+
+  /// 1-based position in the user's manual order. New tracks append with
+  /// max + 1; [LibraryStore.saveManualOrder] compacts to 1..N.
+  final int manualRank;
+
+  /// Stored normalized sort keys (see `sort_keys.dart`).
+  final String sortTitle;
+  final String sortArtist;
+  final String sortAlbum;
+
+  /// Stored normalized search haystack (title, artist, album, album artist).
+  final String searchText;
   const TrackRow({
     required this.id,
     required this.rootId,
@@ -1013,6 +1140,11 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     required this.addedAt,
     required this.updatedAt,
     required this.lastSeenAt,
+    required this.manualRank,
+    required this.sortTitle,
+    required this.sortArtist,
+    required this.sortAlbum,
+    required this.searchText,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1073,6 +1205,11 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     map['added_at'] = Variable<DateTime>(addedAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     map['last_seen_at'] = Variable<DateTime>(lastSeenAt);
+    map['manual_rank'] = Variable<int>(manualRank);
+    map['sort_title'] = Variable<String>(sortTitle);
+    map['sort_artist'] = Variable<String>(sortArtist);
+    map['sort_album'] = Variable<String>(sortAlbum);
+    map['search_text'] = Variable<String>(searchText);
     return map;
   }
 
@@ -1132,6 +1269,11 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       addedAt: Value(addedAt),
       updatedAt: Value(updatedAt),
       lastSeenAt: Value(lastSeenAt),
+      manualRank: Value(manualRank),
+      sortTitle: Value(sortTitle),
+      sortArtist: Value(sortArtist),
+      sortAlbum: Value(sortAlbum),
+      searchText: Value(searchText),
     );
   }
 
@@ -1167,6 +1309,11 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       addedAt: serializer.fromJson<DateTime>(json['addedAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       lastSeenAt: serializer.fromJson<DateTime>(json['lastSeenAt']),
+      manualRank: serializer.fromJson<int>(json['manualRank']),
+      sortTitle: serializer.fromJson<String>(json['sortTitle']),
+      sortArtist: serializer.fromJson<String>(json['sortArtist']),
+      sortAlbum: serializer.fromJson<String>(json['sortAlbum']),
+      searchText: serializer.fromJson<String>(json['searchText']),
     );
   }
   @override
@@ -1199,6 +1346,11 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       'addedAt': serializer.toJson<DateTime>(addedAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'lastSeenAt': serializer.toJson<DateTime>(lastSeenAt),
+      'manualRank': serializer.toJson<int>(manualRank),
+      'sortTitle': serializer.toJson<String>(sortTitle),
+      'sortArtist': serializer.toJson<String>(sortArtist),
+      'sortAlbum': serializer.toJson<String>(sortAlbum),
+      'searchText': serializer.toJson<String>(searchText),
     };
   }
 
@@ -1229,6 +1381,11 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     DateTime? addedAt,
     DateTime? updatedAt,
     DateTime? lastSeenAt,
+    int? manualRank,
+    String? sortTitle,
+    String? sortArtist,
+    String? sortAlbum,
+    String? searchText,
   }) => TrackRow(
     id: id ?? this.id,
     rootId: rootId ?? this.rootId,
@@ -1256,6 +1413,11 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     addedAt: addedAt ?? this.addedAt,
     updatedAt: updatedAt ?? this.updatedAt,
     lastSeenAt: lastSeenAt ?? this.lastSeenAt,
+    manualRank: manualRank ?? this.manualRank,
+    sortTitle: sortTitle ?? this.sortTitle,
+    sortArtist: sortArtist ?? this.sortArtist,
+    sortAlbum: sortAlbum ?? this.sortAlbum,
+    searchText: searchText ?? this.searchText,
   );
   TrackRow copyWithCompanion(TracksCompanion data) {
     return TrackRow(
@@ -1305,6 +1467,17 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       lastSeenAt: data.lastSeenAt.present
           ? data.lastSeenAt.value
           : this.lastSeenAt,
+      manualRank: data.manualRank.present
+          ? data.manualRank.value
+          : this.manualRank,
+      sortTitle: data.sortTitle.present ? data.sortTitle.value : this.sortTitle,
+      sortArtist: data.sortArtist.present
+          ? data.sortArtist.value
+          : this.sortArtist,
+      sortAlbum: data.sortAlbum.present ? data.sortAlbum.value : this.sortAlbum,
+      searchText: data.searchText.present
+          ? data.searchText.value
+          : this.searchText,
     );
   }
 
@@ -1336,7 +1509,12 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
           ..write('missingAt: $missingAt, ')
           ..write('addedAt: $addedAt, ')
           ..write('updatedAt: $updatedAt, ')
-          ..write('lastSeenAt: $lastSeenAt')
+          ..write('lastSeenAt: $lastSeenAt, ')
+          ..write('manualRank: $manualRank, ')
+          ..write('sortTitle: $sortTitle, ')
+          ..write('sortArtist: $sortArtist, ')
+          ..write('sortAlbum: $sortAlbum, ')
+          ..write('searchText: $searchText')
           ..write(')'))
         .toString();
   }
@@ -1369,6 +1547,11 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     addedAt,
     updatedAt,
     lastSeenAt,
+    manualRank,
+    sortTitle,
+    sortArtist,
+    sortAlbum,
+    searchText,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -1399,7 +1582,12 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
           other.missingAt == this.missingAt &&
           other.addedAt == this.addedAt &&
           other.updatedAt == this.updatedAt &&
-          other.lastSeenAt == this.lastSeenAt);
+          other.lastSeenAt == this.lastSeenAt &&
+          other.manualRank == this.manualRank &&
+          other.sortTitle == this.sortTitle &&
+          other.sortArtist == this.sortArtist &&
+          other.sortAlbum == this.sortAlbum &&
+          other.searchText == this.searchText);
 }
 
 class TracksCompanion extends UpdateCompanion<TrackRow> {
@@ -1429,6 +1617,11 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
   final Value<DateTime> addedAt;
   final Value<DateTime> updatedAt;
   final Value<DateTime> lastSeenAt;
+  final Value<int> manualRank;
+  final Value<String> sortTitle;
+  final Value<String> sortArtist;
+  final Value<String> sortAlbum;
+  final Value<String> searchText;
   final Value<int> rowid;
   const TracksCompanion({
     this.id = const Value.absent(),
@@ -1457,6 +1650,11 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     this.addedAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.lastSeenAt = const Value.absent(),
+    this.manualRank = const Value.absent(),
+    this.sortTitle = const Value.absent(),
+    this.sortArtist = const Value.absent(),
+    this.sortAlbum = const Value.absent(),
+    this.searchText = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   TracksCompanion.insert({
@@ -1486,6 +1684,11 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     required DateTime addedAt,
     required DateTime updatedAt,
     required DateTime lastSeenAt,
+    this.manualRank = const Value.absent(),
+    this.sortTitle = const Value.absent(),
+    this.sortArtist = const Value.absent(),
+    this.sortAlbum = const Value.absent(),
+    this.searchText = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        rootId = Value(rootId),
@@ -1524,6 +1727,11 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     Expression<DateTime>? addedAt,
     Expression<DateTime>? updatedAt,
     Expression<DateTime>? lastSeenAt,
+    Expression<int>? manualRank,
+    Expression<String>? sortTitle,
+    Expression<String>? sortArtist,
+    Expression<String>? sortAlbum,
+    Expression<String>? searchText,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1553,6 +1761,11 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
       if (addedAt != null) 'added_at': addedAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (lastSeenAt != null) 'last_seen_at': lastSeenAt,
+      if (manualRank != null) 'manual_rank': manualRank,
+      if (sortTitle != null) 'sort_title': sortTitle,
+      if (sortArtist != null) 'sort_artist': sortArtist,
+      if (sortAlbum != null) 'sort_album': sortAlbum,
+      if (searchText != null) 'search_text': searchText,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1584,6 +1797,11 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     Value<DateTime>? addedAt,
     Value<DateTime>? updatedAt,
     Value<DateTime>? lastSeenAt,
+    Value<int>? manualRank,
+    Value<String>? sortTitle,
+    Value<String>? sortArtist,
+    Value<String>? sortAlbum,
+    Value<String>? searchText,
     Value<int>? rowid,
   }) {
     return TracksCompanion(
@@ -1613,6 +1831,11 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
       addedAt: addedAt ?? this.addedAt,
       updatedAt: updatedAt ?? this.updatedAt,
       lastSeenAt: lastSeenAt ?? this.lastSeenAt,
+      manualRank: manualRank ?? this.manualRank,
+      sortTitle: sortTitle ?? this.sortTitle,
+      sortArtist: sortArtist ?? this.sortArtist,
+      sortAlbum: sortAlbum ?? this.sortAlbum,
+      searchText: searchText ?? this.searchText,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1698,6 +1921,21 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     if (lastSeenAt.present) {
       map['last_seen_at'] = Variable<DateTime>(lastSeenAt.value);
     }
+    if (manualRank.present) {
+      map['manual_rank'] = Variable<int>(manualRank.value);
+    }
+    if (sortTitle.present) {
+      map['sort_title'] = Variable<String>(sortTitle.value);
+    }
+    if (sortArtist.present) {
+      map['sort_artist'] = Variable<String>(sortArtist.value);
+    }
+    if (sortAlbum.present) {
+      map['sort_album'] = Variable<String>(sortAlbum.value);
+    }
+    if (searchText.present) {
+      map['search_text'] = Variable<String>(searchText.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1733,6 +1971,11 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
           ..write('addedAt: $addedAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('lastSeenAt: $lastSeenAt, ')
+          ..write('manualRank: $manualRank, ')
+          ..write('sortTitle: $sortTitle, ')
+          ..write('sortArtist: $sortArtist, ')
+          ..write('sortAlbum: $sortAlbum, ')
+          ..write('searchText: $searchText, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2344,12 +2587,294 @@ class ScanRunsCompanion extends UpdateCompanion<ScanRunRow> {
   }
 }
 
+class $LibraryStateTable extends LibraryState
+    with TableInfo<$LibraryStateTable, LibraryStateRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LibraryStateTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _orderRevisionMeta = const VerificationMeta(
+    'orderRevision',
+  );
+  @override
+  late final GeneratedColumn<int> orderRevision = GeneratedColumn<int>(
+    'order_revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, orderRevision, updatedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'library_state';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LibraryStateRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('order_revision')) {
+      context.handle(
+        _orderRevisionMeta,
+        orderRevision.isAcceptableOrUnknown(
+          data['order_revision']!,
+          _orderRevisionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LibraryStateRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LibraryStateRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      orderRevision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}order_revision'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $LibraryStateTable createAlias(String alias) {
+    return $LibraryStateTable(attachedDatabase, alias);
+  }
+}
+
+class LibraryStateRow extends DataClass implements Insertable<LibraryStateRow> {
+  final int id;
+  final int orderRevision;
+  final DateTime updatedAt;
+  const LibraryStateRow({
+    required this.id,
+    required this.orderRevision,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['order_revision'] = Variable<int>(orderRevision);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  LibraryStateCompanion toCompanion(bool nullToAbsent) {
+    return LibraryStateCompanion(
+      id: Value(id),
+      orderRevision: Value(orderRevision),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory LibraryStateRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LibraryStateRow(
+      id: serializer.fromJson<int>(json['id']),
+      orderRevision: serializer.fromJson<int>(json['orderRevision']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'orderRevision': serializer.toJson<int>(orderRevision),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  LibraryStateRow copyWith({
+    int? id,
+    int? orderRevision,
+    DateTime? updatedAt,
+  }) => LibraryStateRow(
+    id: id ?? this.id,
+    orderRevision: orderRevision ?? this.orderRevision,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  LibraryStateRow copyWithCompanion(LibraryStateCompanion data) {
+    return LibraryStateRow(
+      id: data.id.present ? data.id.value : this.id,
+      orderRevision: data.orderRevision.present
+          ? data.orderRevision.value
+          : this.orderRevision,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LibraryStateRow(')
+          ..write('id: $id, ')
+          ..write('orderRevision: $orderRevision, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, orderRevision, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LibraryStateRow &&
+          other.id == this.id &&
+          other.orderRevision == this.orderRevision &&
+          other.updatedAt == this.updatedAt);
+}
+
+class LibraryStateCompanion extends UpdateCompanion<LibraryStateRow> {
+  final Value<int> id;
+  final Value<int> orderRevision;
+  final Value<DateTime> updatedAt;
+  const LibraryStateCompanion({
+    this.id = const Value.absent(),
+    this.orderRevision = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  LibraryStateCompanion.insert({
+    this.id = const Value.absent(),
+    this.orderRevision = const Value.absent(),
+    required DateTime updatedAt,
+  }) : updatedAt = Value(updatedAt);
+  static Insertable<LibraryStateRow> custom({
+    Expression<int>? id,
+    Expression<int>? orderRevision,
+    Expression<DateTime>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (orderRevision != null) 'order_revision': orderRevision,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  LibraryStateCompanion copyWith({
+    Value<int>? id,
+    Value<int>? orderRevision,
+    Value<DateTime>? updatedAt,
+  }) {
+    return LibraryStateCompanion(
+      id: id ?? this.id,
+      orderRevision: orderRevision ?? this.orderRevision,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (orderRevision.present) {
+      map['order_revision'] = Variable<int>(orderRevision.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LibraryStateCompanion(')
+          ..write('id: $id, ')
+          ..write('orderRevision: $orderRevision, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $LibraryRootsTable libraryRoots = $LibraryRootsTable(this);
   late final $TracksTable tracks = $TracksTable(this);
   late final $ScanRunsTable scanRuns = $ScanRunsTable(this);
+  late final $LibraryStateTable libraryState = $LibraryStateTable(this);
+  late final Index idxTracksManualOrder = Index(
+    'idx_tracks_manual_order',
+    'CREATE INDEX idx_tracks_manual_order ON tracks (manual_rank, id)',
+  );
+  late final Index idxTracksSortTitle = Index(
+    'idx_tracks_sort_title',
+    'CREATE INDEX idx_tracks_sort_title ON tracks (sort_title, id)',
+  );
+  late final Index idxTracksSortArtist = Index(
+    'idx_tracks_sort_artist',
+    'CREATE INDEX idx_tracks_sort_artist ON tracks (sort_artist, id)',
+  );
+  late final Index idxTracksSortAlbum = Index(
+    'idx_tracks_sort_album',
+    'CREATE INDEX idx_tracks_sort_album ON tracks (sort_album, id)',
+  );
+  late final Index idxTracksYear = Index(
+    'idx_tracks_year',
+    'CREATE INDEX idx_tracks_year ON tracks (year, id)',
+  );
+  late final Index idxTracksDuration = Index(
+    'idx_tracks_duration',
+    'CREATE INDEX idx_tracks_duration ON tracks (duration_ms, id)',
+  );
+  late final Index idxTracksAdded = Index(
+    'idx_tracks_added',
+    'CREATE INDEX idx_tracks_added ON tracks (added_at, id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2358,6 +2883,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     libraryRoots,
     tracks,
     scanRuns,
+    libraryState,
+    idxTracksManualOrder,
+    idxTracksSortTitle,
+    idxTracksSortArtist,
+    idxTracksSortAlbum,
+    idxTracksYear,
+    idxTracksDuration,
+    idxTracksAdded,
   ];
 }
 
@@ -2572,6 +3105,11 @@ typedef $$TracksTableCreateCompanionBuilder =
       required DateTime addedAt,
       required DateTime updatedAt,
       required DateTime lastSeenAt,
+      Value<int> manualRank,
+      Value<String> sortTitle,
+      Value<String> sortArtist,
+      Value<String> sortAlbum,
+      Value<String> searchText,
       Value<int> rowid,
     });
 typedef $$TracksTableUpdateCompanionBuilder =
@@ -2602,6 +3140,11 @@ typedef $$TracksTableUpdateCompanionBuilder =
       Value<DateTime> addedAt,
       Value<DateTime> updatedAt,
       Value<DateTime> lastSeenAt,
+      Value<int> manualRank,
+      Value<String> sortTitle,
+      Value<String> sortArtist,
+      Value<String> sortAlbum,
+      Value<String> searchText,
       Value<int> rowid,
     });
 
@@ -2741,6 +3284,31 @@ class $$TracksTableFilterComposer
 
   ColumnFilters<DateTime> get lastSeenAt => $composableBuilder(
     column: $table.lastSeenAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get manualRank => $composableBuilder(
+    column: $table.manualRank,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sortTitle => $composableBuilder(
+    column: $table.sortTitle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sortArtist => $composableBuilder(
+    column: $table.sortArtist,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sortAlbum => $composableBuilder(
+    column: $table.sortAlbum,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get searchText => $composableBuilder(
+    column: $table.searchText,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -2883,6 +3451,31 @@ class $$TracksTableOrderingComposer
     column: $table.lastSeenAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get manualRank => $composableBuilder(
+    column: $table.manualRank,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sortTitle => $composableBuilder(
+    column: $table.sortTitle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sortArtist => $composableBuilder(
+    column: $table.sortArtist,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sortAlbum => $composableBuilder(
+    column: $table.sortAlbum,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get searchText => $composableBuilder(
+    column: $table.searchText,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$TracksTableAnnotationComposer
@@ -2991,6 +3584,27 @@ class $$TracksTableAnnotationComposer
     column: $table.lastSeenAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get manualRank => $composableBuilder(
+    column: $table.manualRank,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sortTitle =>
+      $composableBuilder(column: $table.sortTitle, builder: (column) => column);
+
+  GeneratedColumn<String> get sortArtist => $composableBuilder(
+    column: $table.sortArtist,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sortAlbum =>
+      $composableBuilder(column: $table.sortAlbum, builder: (column) => column);
+
+  GeneratedColumn<String> get searchText => $composableBuilder(
+    column: $table.searchText,
+    builder: (column) => column,
+  );
 }
 
 class $$TracksTableTableManager
@@ -3047,6 +3661,11 @@ class $$TracksTableTableManager
                 Value<DateTime> addedAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<DateTime> lastSeenAt = const Value.absent(),
+                Value<int> manualRank = const Value.absent(),
+                Value<String> sortTitle = const Value.absent(),
+                Value<String> sortArtist = const Value.absent(),
+                Value<String> sortAlbum = const Value.absent(),
+                Value<String> searchText = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TracksCompanion(
                 id: id,
@@ -3075,6 +3694,11 @@ class $$TracksTableTableManager
                 addedAt: addedAt,
                 updatedAt: updatedAt,
                 lastSeenAt: lastSeenAt,
+                manualRank: manualRank,
+                sortTitle: sortTitle,
+                sortArtist: sortArtist,
+                sortAlbum: sortAlbum,
+                searchText: searchText,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3105,6 +3729,11 @@ class $$TracksTableTableManager
                 required DateTime addedAt,
                 required DateTime updatedAt,
                 required DateTime lastSeenAt,
+                Value<int> manualRank = const Value.absent(),
+                Value<String> sortTitle = const Value.absent(),
+                Value<String> sortArtist = const Value.absent(),
+                Value<String> sortAlbum = const Value.absent(),
+                Value<String> searchText = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TracksCompanion.insert(
                 id: id,
@@ -3133,6 +3762,11 @@ class $$TracksTableTableManager
                 addedAt: addedAt,
                 updatedAt: updatedAt,
                 lastSeenAt: lastSeenAt,
+                manualRank: manualRank,
+                sortTitle: sortTitle,
+                sortArtist: sortArtist,
+                sortAlbum: sortAlbum,
+                searchText: searchText,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -3451,6 +4085,164 @@ typedef $$ScanRunsTableProcessedTableManager =
       ScanRunRow,
       PrefetchHooks Function()
     >;
+typedef $$LibraryStateTableCreateCompanionBuilder =
+    LibraryStateCompanion Function({
+      Value<int> id,
+      Value<int> orderRevision,
+      required DateTime updatedAt,
+    });
+typedef $$LibraryStateTableUpdateCompanionBuilder =
+    LibraryStateCompanion Function({
+      Value<int> id,
+      Value<int> orderRevision,
+      Value<DateTime> updatedAt,
+    });
+
+class $$LibraryStateTableFilterComposer
+    extends Composer<_$AppDatabase, $LibraryStateTable> {
+  $$LibraryStateTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get orderRevision => $composableBuilder(
+    column: $table.orderRevision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LibraryStateTableOrderingComposer
+    extends Composer<_$AppDatabase, $LibraryStateTable> {
+  $$LibraryStateTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get orderRevision => $composableBuilder(
+    column: $table.orderRevision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LibraryStateTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LibraryStateTable> {
+  $$LibraryStateTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get orderRevision => $composableBuilder(
+    column: $table.orderRevision,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$LibraryStateTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LibraryStateTable,
+          LibraryStateRow,
+          $$LibraryStateTableFilterComposer,
+          $$LibraryStateTableOrderingComposer,
+          $$LibraryStateTableAnnotationComposer,
+          $$LibraryStateTableCreateCompanionBuilder,
+          $$LibraryStateTableUpdateCompanionBuilder,
+          (
+            LibraryStateRow,
+            BaseReferences<_$AppDatabase, $LibraryStateTable, LibraryStateRow>,
+          ),
+          LibraryStateRow,
+          PrefetchHooks Function()
+        > {
+  $$LibraryStateTableTableManager(_$AppDatabase db, $LibraryStateTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LibraryStateTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LibraryStateTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LibraryStateTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> orderRevision = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => LibraryStateCompanion(
+                id: id,
+                orderRevision: orderRevision,
+                updatedAt: updatedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> orderRevision = const Value.absent(),
+                required DateTime updatedAt,
+              }) => LibraryStateCompanion.insert(
+                id: id,
+                orderRevision: orderRevision,
+                updatedAt: updatedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LibraryStateTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LibraryStateTable,
+      LibraryStateRow,
+      $$LibraryStateTableFilterComposer,
+      $$LibraryStateTableOrderingComposer,
+      $$LibraryStateTableAnnotationComposer,
+      $$LibraryStateTableCreateCompanionBuilder,
+      $$LibraryStateTableUpdateCompanionBuilder,
+      (
+        LibraryStateRow,
+        BaseReferences<_$AppDatabase, $LibraryStateTable, LibraryStateRow>,
+      ),
+      LibraryStateRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -3461,4 +4253,6 @@ class $AppDatabaseManager {
       $$TracksTableTableManager(_db, _db.tracks);
   $$ScanRunsTableTableManager get scanRuns =>
       $$ScanRunsTableTableManager(_db, _db.scanRuns);
+  $$LibraryStateTableTableManager get libraryState =>
+      $$LibraryStateTableTableManager(_db, _db.libraryState);
 }

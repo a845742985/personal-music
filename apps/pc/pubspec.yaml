@@ -1,7 +1,7 @@
 name: personal_music_pc
-description: "personal-music Windows PC app: S1 library scanning (SQLite/drift + FRB metadata) and S0-04 audio probe (FRB -> Rust WASAPI engine)."
+description: "personal-music Windows PC app: S1-02 library/all-songs (sort/search/order/follow/albums) with SQLite/drift, FRB metadata and S0-04 audio probe."
 publish_to: 'none'
-version: 0.2.0+2
+version: 0.3.0+3
 
 environment:
   sdk: ^3.14.4

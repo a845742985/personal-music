@@ -1,6 +1,20 @@
 import 'package:drift/drift.dart';
 
+import 'sort_keys.dart';
+
 part 'app_database.g.dart';
+
+int _unixNowSeconds() => DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+
+const List<String> _v2IndexStatements = <String>[
+  'CREATE INDEX IF NOT EXISTS idx_tracks_manual_order ON tracks (manual_rank, id)',
+  'CREATE INDEX IF NOT EXISTS idx_tracks_sort_title ON tracks (sort_title, id)',
+  'CREATE INDEX IF NOT EXISTS idx_tracks_sort_artist ON tracks (sort_artist, id)',
+  'CREATE INDEX IF NOT EXISTS idx_tracks_sort_album ON tracks (sort_album, id)',
+  'CREATE INDEX IF NOT EXISTS idx_tracks_year ON tracks (year, id)',
+  'CREATE INDEX IF NOT EXISTS idx_tracks_duration ON tracks (duration_ms, id)',
+  'CREATE INDEX IF NOT EXISTS idx_tracks_added ON tracks (added_at, id)',
+];
 
 /// Manually added library roots.
 @DataClassName('LibraryRootRow')
@@ -21,6 +35,13 @@ class LibraryRoots extends Table {
 /// One row per recognized audio file. IDs are stable UUIDs assigned on first
 /// successful scan; missing files keep their row, ID, and metadata.
 @DataClassName('TrackRow')
+@TableIndex(name: 'idx_tracks_manual_order', columns: {#manualRank, #id})
+@TableIndex(name: 'idx_tracks_sort_title', columns: {#sortTitle, #id})
+@TableIndex(name: 'idx_tracks_sort_artist', columns: {#sortArtist, #id})
+@TableIndex(name: 'idx_tracks_sort_album', columns: {#sortAlbum, #id})
+@TableIndex(name: 'idx_tracks_year', columns: {#year, #id})
+@TableIndex(name: 'idx_tracks_duration', columns: {#durationMs, #id})
+@TableIndex(name: 'idx_tracks_added', columns: {#addedAt, #id})
 class Tracks extends Table {
   @override
   String get tableName => 'tracks';
@@ -52,6 +73,23 @@ class Tracks extends Table {
   DateTimeColumn get addedAt => dateTime().named('added_at')();
   DateTimeColumn get updatedAt => dateTime().named('updated_at')();
   DateTimeColumn get lastSeenAt => dateTime().named('last_seen_at')();
+
+  /// 1-based position in the user's manual order. New tracks append with
+  /// max + 1; [LibraryStore.saveManualOrder] compacts to 1..N.
+  IntColumn get manualRank =>
+      integer().withDefault(const Constant(0)).named('manual_rank')();
+
+  /// Stored normalized sort keys (see `sort_keys.dart`).
+  TextColumn get sortTitle =>
+      text().withDefault(const Constant('')).named('sort_title')();
+  TextColumn get sortArtist =>
+      text().withDefault(const Constant('')).named('sort_artist')();
+  TextColumn get sortAlbum =>
+      text().withDefault(const Constant('')).named('sort_album')();
+
+  /// Stored normalized search haystack (title, artist, album, album artist).
+  TextColumn get searchText =>
+      text().withDefault(const Constant('')).named('search_text')();
 
   @override
   Set<Column<Object>> get primaryKey => <Column<Object>>{id};
@@ -93,21 +131,97 @@ class ScanRuns extends Table {
   ];
 }
 
-/// Drift database for the PC library. Schema version 1 is the S1-01 baseline.
-@DriftDatabase(tables: [LibraryRoots, Tracks, ScanRuns])
+/// Singleton row (`id = 1`) holding the manual-order revision.
+@DataClassName('LibraryStateRow')
+class LibraryState extends Table {
+  @override
+  String get tableName => 'library_state';
+
+  IntColumn get id => integer()();
+  IntColumn get orderRevision =>
+      integer().withDefault(const Constant(0)).named('order_revision')();
+  DateTimeColumn get updatedAt => dateTime().named('updated_at')();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{id};
+}
+
+/// Drift database for the PC library. Schema version 2 adds manual order,
+/// stored sort/search keys, and the singleton order-revision row.
+@DriftDatabase(tables: [LibraryRoots, Tracks, ScanRuns, LibraryState])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
       await m.createAll();
+      await customStatement(
+        'INSERT INTO library_state (id, order_revision, updated_at) '
+        'VALUES (1, 0, ?)',
+        <Object?>[_unixNowSeconds()],
+      );
+    },
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await _migrateFromV1(m);
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
+
+  /// Upgrades a v1 database in place without dropping rows, roots, scan runs,
+  /// IDs, missing state, or metadata.
+  Future<void> _migrateFromV1(Migrator m) async {
+    await m.addColumn(tracks, tracks.manualRank);
+    await m.addColumn(tracks, tracks.sortTitle);
+    await m.addColumn(tracks, tracks.sortArtist);
+    await m.addColumn(tracks, tracks.sortAlbum);
+    await m.addColumn(tracks, tracks.searchText);
+    await m.createTable(libraryState);
+    await customStatement(
+      'INSERT INTO library_state (id, order_revision, updated_at) '
+      'VALUES (1, 0, ?)',
+      <Object?>[_unixNowSeconds()],
+    );
+    for (final statement in _v2IndexStatements) {
+      await customStatement(statement);
+    }
+
+    // v1 display order was (root_id, relative_path). Backfill manual ranks in
+    // that order and compute stored sort/search keys from existing metadata.
+    final rows = await customSelect(
+      'SELECT id, title, artist, album, album_artist FROM tracks '
+      'ORDER BY root_id ASC, relative_path ASC, id ASC',
+    ).get();
+    for (var index = 0; index < rows.length; index++) {
+      final data = rows[index].data;
+      final title = data['title'] as String;
+      final artist = data['artist'] as String?;
+      final album = data['album'] as String?;
+      final albumArtist = data['album_artist'] as String?;
+      await customStatement(
+        'UPDATE tracks SET manual_rank = ?, sort_title = ?, sort_artist = ?, '
+        'sort_album = ?, search_text = ? WHERE id = ?',
+        <Object?>[
+          index + 1,
+          normalizeSortKey(title),
+          normalizeSortKey(artist),
+          normalizeSortKey(album),
+          buildSearchText(
+            title: title,
+            artist: artist,
+            album: album,
+            albumArtist: albumArtist,
+          ),
+          data['id'],
+        ],
+      );
+    }
+  }
 }

@@ -1,8 +1,8 @@
 # pc_core
 
-personal-music 的 PC 端服务（Dart + shelf + drift）。当前包含：**S0-06 服务端探针**（手动 PIN 配对、Bearer token、带 Range 的字节流）与 **S1-01 曲库存储/手动扫描/稳定 track ID**（drift/SQLite）；**不含 UI、Android 客户端或音频解码**。
+personal-music 的 PC 端服务（Dart + shelf + drift）。当前包含：**S0-06 服务端探针**（手动 PIN 配对、Bearer token、带 Range 的字节流）、**S1-01 曲库存储/手动扫描/稳定 track ID**，以及 **S1-02 曲库查询/排序/键集分页/定位/手动排序/专辑/路径查找**（drift/SQLite，schema v2）；**不含 UI、Android 客户端或音频解码**。
 
-> 状态：S0-06 服务端探针与 S1-01 的 Dart 曲库模块已实现并通过本机测试。lead 已在本目录之外接入 `apps/pc`（FRB 元数据、SQLite/LibraryPage、120 文件派生测试库）并判定 **S1-01 功能通过（带素材/身份限制）**，详见 [PC 曲库 S1-01 验证](../../docs/evidence/2026-12-25-pc-library-s1-01.md)。**不代表 S0-06、真实个人曲库 100+ 首使用或 S0/S1 全部验收通过**；Android 真机播放、局域网/防火墙仍未验证，真实用户曲库与其余 S1 功能未完成。
+> 状态：S0-06 服务端探针与 S1-01 的 Dart 曲库模块已实现并通过本机测试。lead 已在本目录之外接入 `apps/pc`（FRB 元数据、SQLite/LibraryPage、120 文件派生测试库）并判定 **S1-01 功能通过（带素材/身份限制）**，详见 [PC 曲库 S1-01 验证](../../docs/evidence/2026-12-25-pc-library-s1-01.md)。**不代表 S0-06、真实个人曲库 100+ 首使用或 S0/S1 全部验收通过**；Android 真机播放、局域网/防火墙仍未验证，真实用户曲库与其余 S1 功能未完成。S1-02 的 Dart 侧 schema v2 与查询/排序/键集分页/定位/手动排序/专辑/路径查找已实现并通过本机测试（36 项新测试，当前共 153 tests，见下方 S1-02 章节）。lead 已在 `apps/pc` 接入 HomeShell/AllSongsPage/LibraryHomeView、排序偏好与真实单曲播放，并完成 5 项新 Windows 集成测试（整套 11 项通过）与 120 文件真实录音派生库查询验证，判定 **S1-02 功能通过（带范围限制）**，详见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。不代表真实用户曲库日常使用（S1-07）或 S1 全部通过；本轮 UI/FRB 集成后的验证状态以该证据为准。
 
 ## 运行
 
@@ -185,7 +185,7 @@ dart test -r expanded
 
 ## 依赖
 
-运行时依赖（解析版本见 `pubspec.lock`）：`drift` 2.31.0、`sqlite3` 2.9.4、`path` 1.9.1、`shelf` 1.4.3、`shelf_router` 1.1.5、`crypto` 3.0.8、`args` 2.7.0、`pm_contract`（`path: ../../packages/pm_contract`）。开发依赖：`build_runner` 2.15.1、`drift_dev` 2.31.0、`test` 1.30.0、`lints` 6.1.0。`test` 锁在 1.30.0 是为了配合 drift_dev 2.31 / analyzer <11（原 1.34.0 依赖 analyzer 13+）；不依赖 Flutter、Rust 或真实音频。S1-01 新增的 SQLite 运行库与代码生成说明见后文“S1-01 曲库存储与扫描”。
+运行时依赖（解析版本见 `pubspec.lock`）：`drift` 2.31.0、`sqlite3` 2.9.4、`path` 1.9.1、`pinyin` 3.3.0、`unorm_dart` 0.3.4、`shelf` 1.4.3、`shelf_router` 1.1.5、`crypto` 3.0.8、`args` 2.7.0、`pm_contract`（`path: ../../packages/pm_contract`）。开发依赖：`build_runner` 2.15.1、`drift_dev` 2.31.0、`test` 1.30.0、`lints` 6.1.0。`test` 锁在 1.30.0 是为了配合 drift_dev 2.31 / analyzer <11（原 1.34.0 依赖 analyzer 13+）；不依赖 Flutter、Rust 或真实音频。SQLite 运行库、pinyin/unorm 依赖与代码生成说明见后文 S1-01/S1-02 章节。
 
 ## 代码结构
 
@@ -198,10 +198,11 @@ services/pc_core/
   lib/src/media.dart            启动时媒体快照、扩展名/Content-Type、非泄露错误
   lib/src/range.dart            单一 bytes Range 解析
   lib/src/server.dart           shelf_router 路由、JSON envelope、Range 流、脱敏日志
-  lib/src/library/               S1-01：drift AppDatabase、LibraryStore、模型、封面缓存、ID
+  lib/src/library/               drift AppDatabase、LibraryStore、模型、封面缓存、ID、排序键
+  lib/src/library/sort_keys.dart   S1-02：NFC/全半角/大小写/拼音/自然数字/搜索键归一化
   lib/src/library/app_database.g.dart   drift 生成物（勿手改）
   test/                         package:test 单元与真实 HTTP 测试
-  test/library/                 S1-01 扫描/身份/封面/DB 行为测试
+  test/library/                 S1-01/S1-02 行为测试（扫描/身份/封面/DB/查询排序分页/定位专辑/手动排序/迁移/路径）
   test/support/harness.dart     临时夹具与 HTTP 测试辅助
   test/support/sqlite_test_setup.dart  Windows SQLite DLL override 测试辅助
 ```
@@ -219,7 +220,7 @@ services/pc_core/
 
 ### 数据模型 / schema v1
 
-- 位置：`lib/src/library/app_database.dart`（drift 表与 `AppDatabase`）+ 生成物 `app_database.g.dart`；`schemaVersion = 1`，`onCreate` 建表，`beforeOpen` 执行 `PRAGMA foreign_keys = ON`。当前只有 v1 建表路径；后续变更 schema 必须新增 migration，不要改 v1 列定义。
+- 位置：`lib/src/library/app_database.dart`（drift 表与 `AppDatabase`）+ 生成物 `app_database.g.dart`；S1-01 基线为 `schemaVersion = 1`，S1-02 升级为 `schemaVersion = 2`（新增列/表/索引与 v1→v2 迁移，见下方 S1-02 章节）。`onCreate` 建表，`beforeOpen` 执行 `PRAGMA foreign_keys = ON`；后续变更 schema 必须新增 migration，不要改已发布版本列定义。
 - `library_roots`：`id`（UUID PK）、`path`（规范化绝对目录）、`created_at`、`last_scan_at` nullable。
 - `tracks`：`id`（UUID PK）、`root_id` FK→`library_roots(id)`、`relative_path`（`/` 分隔）、`file_name`、`file_size`、`file_mtime_ns`、`title`（非空，回退文件名 stem）、`artist`、`album`、`album_artist`、`genre`、`year`、`track_number`、`disc_number`、`duration_ms`、`sample_rate`、`channels`、`bit_depth`、`cover_rel_path`、`cover_mime`、`cover_sha256`、`is_missing`、`missing_at`、`added_at`、`updated_at`、`last_seen_at`；`UNIQUE(root_id, relative_path)`。
 - `scan_runs`：`id`、`root_id` FK、`started_at`、`finished_at`、`added`、`updated`、`unchanged`、`missing`、`errors`、`error_text` nullable（最多 4000 字符）。
@@ -312,6 +313,85 @@ dart test test/library -r expanded
 
 - **真实用户曲库仍未验证**：模块内只用假 reader 与合成字节；lead 的集成验证使用 4 段 Windows 系统录音派生的 120 个带合成标签/封面文件（真实 FRB+SQLite+UI，但非 120 首不同商业曲目，也非用户曲库）。真实个人 100+ 曲库的日常使用留 S1-07；本模块不单独声称 S1-01 或 S1 验收通过。
 - **FRB metadata 适配器交接（lead 实现）**：在 apps/pc 内实现 `Future<AudioMetadata> Function(String absolutePath, {required bool includeCover})`（可直接把实现方法的 tear-off 传给 `rescanRoot/rescanAll`）：用 FRB/Rust metadata 桥读取标签、技术信息与嵌入封面；扫描器目前始终传 `includeCover: true`。不要在该函数里落库或写封面缓存；失败时抛异常即可被扫描器按文件计入 `errors`，不中止整次扫描。字段：`title / artist / album / albumArtist / genre / year / trackNumber / discNumber / durationMs / sampleRate / channels / bitDepth / coverBytes (Uint8List?) / coverMime`；缺失用 null；title 为空交给扫描器回退文件名。应用层打开 DB 前须自行保证 SQLite DLL 可用（见上）。
-- **未实现**：曲库列表/搜索/排序/定位 API 与 UI（S1-02+）、播放队列/歌单/标签写回、封面缩略图/尺寸变体/GC、文件系统 watcher/自动扫描、同卷 FileID/跨卷移动身份保持、符号链接或 junction 根的 realpath 归一、Unicode NFC、多进程并发写保护/WAL、性能基准。
+- **S1-01 交付时未实现/现已补齐或仍缺**：曲库查询/搜索/排序/定位/手动排序/专辑/路径查找的 Dart API 已由下方 S1-02 补齐（UI 仍由 lead 接入）；搜索键的 Unicode NFC 仅用于排序键，不用于搜索键。仍未有播放队列/歌单/标签写回、封面缩略图/尺寸变体/GC、文件系统 watcher/自动扫描、同卷 FileID/跨卷移动身份保持、符号链接或 junction 根的 realpath 归一、多进程并发写保护/WAL、性能基准。
 - **S0 部分**：92 个既有测试在依赖降级后仍全部通过；S0 的未验证项与限制保持上文原样，本次未修复也未宣称它们通过。
 - **代码生成环境限制**：见上，本机用 `--force-jit`；升级 build_runner/drift 时复核该问题是否消失并重跑生成、schema/FK 测试与迁移测试。
+
+## S1-02 曲库查询 / 排序 / 键集分页 / 定位 / 手动排序 / 专辑（schema v2）
+
+> 状态：Dart 侧 schema v2 迁移与查询接口已实现并通过本机测试（新增 36 项，当前共 153 个测试全绿）。lead 已接入 Flutter UI/FRB 并完成集成验证（30 首假元数据 UI 行为、3 个真实夹具行播放、120 文件派生库查询层 4 页/排序/搜索/定位），**S1-02 功能通过（带范围限制）**，见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。Dart 测试仍全部使用临时目录合成文件、假 metadata reader、SQLite 官方 DLL 3.55.0；没有真实用户 100+ 曲库日常使用、3,000 条性能基线或 UI 内 120 真实曲库验证。
+
+### 依赖与键归一化
+
+- S1-02 新增并精确锁定：`pinyin 3.3.0`（Dart 3 兼容，纯 Dart 无传递依赖）与 `unorm_dart 0.3.4`。本机拉包沿用镜像 `PUB_HOSTED_URL=https://pub.flutter-io.cn`；`pubspec.lock` 的 hosted URL 已全部归一回 `https://pub.dev`（无镜像 URL 残留），D 缓存已填充，`PUB_CACHE=D:\toolchains\cache\pub` 下 `dart pub get --offline` 可复现。
+- 排序键 `sort_title / sort_artist / sort_album` 归一化顺序：NFC（unorm_dart）→ 全角转半角（U+FF01–FF5E 减 0xFEE0、U+3000→空格）→ 小写（Dart toLowerCase）→ 汉字转拼音（pinyin 3.3.0，`WITHOUT_TONE`、分隔符为空）→ 空白折叠并 trim → 连续 ASCII 数字串左侧补零到固定宽度 **12**。字段 null 或空串的键为空串。
+- 多音字策略：使用 pinyin 3.3.0 自带短语词典（实测：重庆→chongqing、成都→chengdu、音乐→yinyue、银行→yinhang、北京→beijing、上海→shanghai）；未命中短语的词按该字默认读音；无自定义词典、无音调、未知汉字保留原字符。超过 12 位的连续数字串不补零、按字符串比较（边界）。
+- 搜索键 `search_text` = title、artist、album、albumArtist 四个字段各自按“全半角折叠 + 小写 + 空白折叠/trim”归一化后，忽略空字段并以单空格连接；**保留汉字、不转拼音、不补零、不做 NFC**。文件名不进入搜索（缺 title 时扫描回退的文件 stem 属于 title，自然进入）；因此搜索仍按原字符子串匹配，“beijing”不会命中“北京”。
+- 排序用拼音键但搜索不用拼音，二者分开存储；元数据变化时两者一起重算。
+
+### Schema v2 与 v1→v2 迁移
+
+- `AppDatabase.schemaVersion = 2`。`tracks` 新增列：`manual_rank`（非空 int，默认 0，新曲目取当前 max+1 追加）、`sort_title / sort_artist / sort_album`（非空 text，默认 `''`）、`search_text`（非空 text，默认 `''`）。新表 `library_state` 为单行（`id = 1`、`order_revision` int、`updated_at` datetime）；新库 `onCreate` 在 `createAll` 后种入 `(1, 0, now)`，迁移测试与 schema 测试均验证。
+- 新增 7 个键集索引（drift TableIndex 注解；迁移用同名 `CREATE INDEX IF NOT EXISTS`）：`idx_tracks_manual_order`、`idx_tracks_sort_title`、`idx_tracks_sort_artist`、`idx_tracks_sort_album`、`idx_tracks_year`、`idx_tracks_duration`、`idx_tracks_added`，均为排序键 + id。
+- v1→v2 迁移在 `onUpgrade` 中原地执行：`ALTER TABLE ADD COLUMN`（带默认值，不改旧列）、`createTable(library_state)`、建索引、逐行 `UPDATE` 回填。`manual_rank` 按 v1 展示顺序 `(root_id, relative_path, id)` 回填 1..N；排序/搜索键由现有 metadata 计算；`order_revision=0`。保留全部 roots、tracks、scan_runs、UUID、missing 状态与 metadata；`beforeOpen` 仍执行 `PRAGMA foreign_keys = ON`。
+- 迁移测试用 package:sqlite3 手工构造 v1 DDL 与数据（2 roots、3 tracks 含 missing/封面/多项元数据、2 scan_runs），再经 `LibraryStore.open` 验证每个公开字段、根、扫描历史、手动默认顺序、回填排序/搜索、原 ID/missing 不变；并验证迁移后新扫描追加曲目且 `order_revision` 仍为 0，raw SQLite 检查 `user_version=2`、新列/新表/索引/外键和回填键值。schema_test.dart 的断言同步更新到 v2；其余 S1-01 行为测试未改逻辑并全部通过。未来 v3 必须新增迁移步骤，不要修改已发布的 v1/v2 DDL。
+- 代码生成同 S1-01，需要 `--force-jit`（本机中文路径 AOT 失败；`--delete-conflicting-outputs` 在该 build_runner 版本被忽略）；生成物 `app_database.g.dart` 已更新，勿手改。
+
+### 公共 API 增量（从 package:pc_core/pc_core.dart 导出）
+
+- 枚举/模型：`TrackSortField { custom, title, artist, album, year, duration, recentlyAdded }`；`SortDirection { asc, desc }`；`TrackSort({required field, required direction})`；`TrackQuery({search, sort = custom/asc})`；`TrackPage({tracks, total, nextCursor, previousCursor, anchorIndex})`；`AlbumSummary({album, albumArtist, trackCount, coverRelPath, coverMime, year})`；`ManualOrderSnapshot({tracks, orderRevision})`——字段/类型/构造参数与冻结契约一致。
+- `LibraryErrorCode` 保留原 6 个值并追加 `invalidCursor`、`invalidOrder`、`orderConflict`；错误统一 `LibraryException(message, {code})`。
+- `Future<TrackPage> queryTracks({required TrackQuery query, int limit = 50, String? cursor, bool backward = false})`
+- `Future<TrackPage> locateTrack({required String trackId, required TrackQuery query, int limit = 50})`
+- `Future<int> countTracks({String? search})`
+- `Future<List<AlbumSummary>> listAlbums()`
+- `Future<ManualOrderSnapshot> loadManualOrder()`
+- `Future<int> saveManualOrder({required List<String> orderedTrackIds, required int expectedOrderRevision})`
+- `Future<LibraryTrack?> findTrackByFilePath(String absolutePath)`
+- 无冻结契约偏差：未改名/改签名/改返回类型；`LibraryTrack` 不新增公开字段（排序/搜索键仅存 DB 内部）；`listTracks`、扫描、加根与 S1-01 行为不变。
+
+### 排序、搜索与键集分页语义
+
+- `custom`：`manual_rank ASC, id ASC`，忽略 `direction`。title/artist/album：存储的 sort 键 + id；`recentlyAdded`：`added_at`（UTC 秒）+ id；方向同时作用于主键和 id 次级键。空 artist/album 键为空串（升序在前、降序在后）。
+- `year` / `durationMs` 为数值排序：缺失（NULL）在升序和降序都排最后（ORDER BY 先 `IS NULL ASC` 再值按方向、id 按方向）；NULL 组内 id 仍按方向。recentlyAdded 同秒也由 id 按方向决定。
+- 搜索：`null` 或归一化后为空串 ⇒ 无过滤；否则 `search_text LIKE ? ESCAPE '\'`，对查询串的 `\`、`%`、`_` 逐个转义再包 `%…%`（防止通配符注入）。两侧先做宽/大小写/空白归一化，因此全角/大小写/多空格不敏感；保持汉字，不做拼音同义匹配。`countTracks` 与 `TrackPage.total` 使用同一过滤，计入 missing 行；`total` 与 cursor/limit 无关。
+- 分页只用 `WHERE 键集谓词 + ORDER BY + LIMIT`（无 OFFSET；不把全部行读入 Dart 排序）。`limit` 被夹到 1..200（`<1→1`、`>200→200`，默认 50）。forward 返回严格在 cursor 之后的行；`backward=true` 返回严格在 cursor 之前的行，仍按视图顺序；`cursor=null` 时无论 backward 与否都从第一页开始。`nextCursor` 仅在最后一行之后还有行时非空；`previousCursor` 仅在首行之前还有行时非空；空页两者均 null。7 种排序 × 升/降（含并列键、NULL year/duration、多组 added_at）均以 4 条/页验证 4 页正向/反向无重复、无缺口、顺序与全量一致；搜索过滤后同样验证（6 条匹配、2 条/页、3 页）。
+- 游标为不透明字符串：`base64url(JSON payload) + '.' + base64url(HMAC-SHA256(payload))`；payload 含 `v=1`、查询指纹 `sha256(JSON{search: 归一化搜索|null, field, direction})`、位置键（int/string/null）与 id。HMAC 密钥是每个 `LibraryStore` 实例随机生成的 32 字节；签名先于解析校验。篡改、格式错误、超长、搜索/排序字段/方向不匹配或来自其他 store 的 cursor 都抛 `LibraryException(code: invalidCursor)`，消息不回显 cursor。**限制：cursor 只在当前 store 实例有效，关闭并重新打开（或进程重启）后旧 cursor 会 invalidCursor；UI 需重新从第一页取。cursor 不含 limit/backward，可在同一查询下换 limit 继续使用。**
+- `locateTrack`：目标存在且匹配搜索时返回包含目标的连续页，优先取 `(limit - 1) ~/ 2` 条之前行和其余之后行；任一侧不足时由另一侧补满（总数足够时页大小=limit，目标在边缘也能取满）；`anchorIndex` 为目标在返回页中的下标；prev/next cursor 经存在性查询得出，可直接交回 queryTracks。目标未知或被搜索排除时返回空页：`tracks=[]`、`anchorIndex=null`、两 cursor null，但 `total` 仍是匹配搜索的总数（不是 0）。已测试居中、首/次/末/次末、limit=1/50、desc、搜索内/搜索排除/未知 id/无匹配、year 为 NULL 的目标。
+- `listTracks` 仍按 root_id, relative_path 旧顺序；`queryTracks/listAlbums/countTracks/loadManualOrder/findTrackByFilePath` 都不排除 missing 行。
+
+### 专辑、手动排序、路径查找
+
+- `listAlbums`：按原始 `(album, albumArtist)` 分组（album/albumArtist 为 null 或空串都归一为 null；其余空串、空白和大小写保留为不同组/标签），读取轻量投影后在 Dart 分组；`trackCount` 含 missing 行。cover 取组内按 `manual_rank ASC, id ASC` 首个非空 `cover_rel_path` 行的 `coverRelPath/coverMime`（可来自 missing 行）；`year` 取同顺序首个非 null 值。排序：album 的 `normalizeSortKey`（null album 最后）→ albumArtist 归一化键（null 最后）→ 原始 album、albumArtist → 组首行 manual_rank/id，完全确定。仅摘要，无 album detail API。
+- `loadManualOrder`：串行队列内返回所有轨（含 missing）按 `manual_rank ASC, id ASC` 及当前 `orderRevision`；只用于编辑模式的全量读取。
+- `saveManualOrder`：与扫描/加根共用串行队列入队；先校验重复/未知 ID（`invalidOrder`，早于 revision 检查），再比较 `expectedOrderRevision`（不匹配 ⇒ `orderConflict`）；两者都在写入前失败，不改顺序/revision。通过后在单事务内将入参顺序写成 `manual_rank = 1..N`（N=入参长度），把当前存在但未出现在入参中的行按它们现有 manual_rank/id 顺序追加为 N+1..；同时把 `library_state.order_revision` +1、更新其 updated_at。只改 manual_rank/library_state，不改曲目 metadata、updatedAt、addedAt 或 missing 状态；扫描/加根不改变 order_revision。空列表合法（保留原顺序并 +1）。并发/重试用例覆盖：队列中 scan 先于 save 时新曲目被追加且 revision 仍从 0 成功提交；冲突不改已保存顺序且用新 revision 重试成功；重复/未知 ID 原子无变化。
+- `findTrackByFilePath`：对输入做 normalize/absolute；Windows 下根路径大小写不敏感、分隔符归一，选择匹配的最长根键（最深根；`music` 与 `music2` 共享前缀不会误配）；截取相对路径段以 `/` 连接查 `(root_id, relative_path)`。Windows 先精确大小写命中，未命中时在根内按 lowercased relative_path 兜底（处理盘符/目录/文件名大小写不同）；其他平台大小写敏感。返回行可以是 missing；空/全空白、根目录自身、根外或未扫描文件返回 null。不做符号链接/junction 的 realpath 归一。
+- 性能说明：query/count/locate 都用 SQL 过滤/排序/键集/COUNT，没有 OFFSET 或全表读取排序；Windows 路径查找在大小写不精确命中时才读取该根的行（未建 lower 索引）；`listAlbums` 与 `loadManualOrder` 按设计读取轻量/全量行；未对大规模曲库做基准。
+
+### 测试（test/library/）
+
+```powershell
+$env:PUB_CACHE = 'D:\toolchains\cache\pub'
+Set-Location services\pc_core
+dart run build_runner build --delete-conflicting-outputs --force-jit
+dart format lib test
+dart analyze
+dart test -r expanded
+# 只跑 S1-02 新测试：
+dart test test/library/sort_keys_test.dart test/library/query_sort_test.dart test/library/query_pagination_test.dart test/library/locate_albums_test.dart test/library/manual_order_test.dart test/library/migration_test.dart test/library/path_lookup_test.dart -r expanded
+```
+
+2026-12-25（Windows x64 + Dart 3.14.4，SQLite 官方 DLL 3.55.0，PUB_CACHE=D:\toolchains\cache\pub）：
+- `dart format --output=none --set-exit-if-changed lib test`：0 changed；`dart analyze`：**No issues found!**；`dart test -r expanded`：**153 个测试全部通过**（S0 既有 92 + S1-01 既有 25 + S1-02 新增 36）；codegen 退出码 0，生成物已更新。
+- 新增测试文件（共 36 项）：`sort_keys_test.dart`（3；NFC/全半角/大小写/拼音短语多音字/搜索归一化/数字自然键）、`query_sort_test.dart`（7；custom/标题自然拼音/并列 id/artist+album 空键/year+duration 缺失最后/recent 时间+id/7 字段搜索含 LIKE 转义与拼音不参与）、`query_pagination_test.dart`（5；全 7 排序正反向键集页、搜索分页、limit 夹取、游标篡改/畸形/查询不匹配/跨 store、空结果）、`locate_albums_test.dart`（7；定位居中/边缘/limit=1/搜索/NULL 键/未知排除、专辑分组/自然排序/missing/封面与年份选择/空库）、`manual_order_test.dart`（8；加载、保存不改数据、部分列表追加、空列表、并发扫描合并、冲突重试、重复/未知原子拒绝、落盘重开后顺序与 revision 持久化）、`migration_test.dart`（2；手造 v1 全字段迁移、v2 schema 与迁移后扫描追加）、`path_lookup_test.dart`（4；规范化/分隔符、Windows 大小写、missing/未扫描、共享前缀根）。`query_test_utils.dart` 为新增测试夹具；`schema_test.dart` 更新到 v2。
+- 测试仍为合成字节/假 reader，无真实音频解码、FRB、UI 或真实个人曲库验证。
+
+### 限制与交接
+
+- **Dart 侧不单独代表 S1-02 全部验收**：lead 已在本目录之外完成 UI/FRB 集成与 120 文件查询验证，并判定 S1-02 功能通过（带范围限制）；但真实用户曲库、真实日常使用与性能仍未验证，S1-02 的 UI 行为测试使用 30 首假元数据、120 真实文件只覆盖查询层。Dart 侧 schema v2、接口与上述行为测试是本任务可交付的证据，完整验收边界见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。
+- 接口与冻结契约完全一致；若 UI 需要额外能力（专辑详情、跨 store 持久游标、分页总排序变化下的一致性、完整 Unicode 大小写/排序、超过 12 位数字自然排序等）属于后续变更，不能靠现状推断已支持。
+- 游标依赖 store 实例密钥；写操作后游标仍按旧位置键指向“该位置之后/之前”的行（keyset 的预期），但已删除行的位置键仍可作为边界使用；没有快照隔离语义。
+- `saveManualOrder` 校验顺序为 ID 合法性先于 revision；同一 expectedOrderRevision 的并发保存由串行队列变成一次成功、其余 orderConflict。`manual_rank` 对外不暴露（LibraryTrack 无该字段），顺序通过 query/loadManualOrder 观察。
+- 搜索是 `%…%` 子串的 LIKE 扫描，未建全文/三元组索引；超大曲库搜索性能未测。`recentlyAdded` 精度为秒（存储限制），同秒按 id；排序键最长可因数字补零增长（每段+12 长度量级）。`year/duration` 缺失值在列表末尾但 `loadManualOrder` 无排序方向。
+- `findTrackByFilePath` 的 Windows 大小写兜底会读根内所有行；根为符号链接/junction 或存在别名时不做 realpath，最长根键优先；输入被假定为文件绝对路径。`listAlbums` 的 year 为“首个非 null”而非最小/最大；cover 为“首个非空 cover_rel_path”，封面文件存在性由调用方按 coverFilePath/缓存规则处理（本 API 只返回相对名与 mime）。
+- 本轮未改动 apps/pc、native、scripts、docs 或它们此前交付物；未 git commit；仅在 services/pc_core 内更新代码/测试/pubspec/lock/README 与生成物。

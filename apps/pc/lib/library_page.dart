@@ -155,14 +155,14 @@ class _LibraryPageState extends State<LibraryPage> {
       _run('重新扫描全部', (store) => store.rescanAll(_reader));
 
   Future<void> _rescanRoot(LibraryRoot root) => _run(
-        '重新扫描',
-        (store) async => <ScanSummary>[await store.rescanRoot(root.id, _reader)],
-      );
+    '重新扫描',
+    (store) async => <ScanSummary>[await store.rescanRoot(root.id, _reader)],
+  );
 
   Future<void> _openProbe() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const PcAudioProbePage()),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const PcAudioProbePage()));
   }
 
   String _summaryLine() {
@@ -191,7 +191,8 @@ class _LibraryPageState extends State<LibraryPage> {
             width: 44,
             height: 44,
             fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) => _placeholderCover(track),
+            errorBuilder: (context, error, stackTrace) =>
+                _placeholderCover(track),
           ),
         );
       }
@@ -229,9 +230,12 @@ class _LibraryPageState extends State<LibraryPage> {
             for (final root in _roots)
               Builder(
                 builder: (context) {
-                  final trackCount = _tracks.where((t) => t.rootId == root.id).length;
-                  final missingCount =
-                      _tracks.where((t) => t.rootId == root.id && t.isMissing).length;
+                  final trackCount = _tracks
+                      .where((t) => t.rootId == root.id)
+                      .length;
+                  final missingCount = _tracks
+                      .where((t) => t.rootId == root.id && t.isMissing)
+                      .length;
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Row(
@@ -248,7 +252,10 @@ class _LibraryPageState extends State<LibraryPage> {
                               ),
                               Text(
                                 '曲目 $trackCount（缺失 $missingCount） · 上次扫描 ${_formatDateTime(root.lastScanAt)}',
-                                style: const TextStyle(fontSize: 12, color: Color(0xFF5D6B66)),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF5D6B66),
+                                ),
                               ),
                             ],
                           ),
@@ -329,79 +336,90 @@ class _LibraryPageState extends State<LibraryPage> {
       body: _opening
           ? const Center(child: CircularProgressIndicator())
           : _store == null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: SelectableText(_error ?? '音乐库未能初始化'),
-                  ),
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: SelectableText(_error ?? '音乐库未能初始化'),
+              ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      const Text(
+                        'S1-01 曲库探针：手动添加文件夹与重扫；读取标签/封面；不自动监听。文件缺失会保留曲目与 ID。',
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
                         children: <Widget>[
-                          const Text(
-                            'S1-01 曲库探针：手动添加文件夹与重扫；读取标签/封面；不自动监听。文件缺失会保留曲目与 ID。',
+                          FilledButton(
+                            onPressed: _busy ? null : _addRoot,
+                            child: const Text('添加音乐文件夹'),
                           ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: <Widget>[
-                              FilledButton(
-                                onPressed: _busy ? null : _addRoot,
-                                child: const Text('添加音乐文件夹'),
-                              ),
-                              OutlinedButton(
-                                onPressed: _busy || _roots.isEmpty ? null : _rescanAll,
-                                child: const Text('重新扫描全部'),
-                              ),
-                            ],
+                          OutlinedButton(
+                            onPressed: _busy || _roots.isEmpty
+                                ? null
+                                : _rescanAll,
+                            child: const Text('重新扫描全部'),
                           ),
-                          if (_busy) ...<Widget>[
-                            const SizedBox(height: 8),
-                            const LinearProgressIndicator(),
-                            const SizedBox(height: 4),
-                            const Text('正在扫描，请稍候…'),
-                          ],
-                          if (_error != null) ...<Widget>[
-                            const SizedBox(height: 8),
-                            SelectableText(
-                              _error!,
-                              style: const TextStyle(color: Color(0xFFB3261E)),
-                            ),
-                          ],
-                          if (summary.isNotEmpty) ...<Widget>[
-                            const SizedBox(height: 8),
-                            Text(summary, style: const TextStyle(fontWeight: FontWeight.w600)),
-                          ],
-                          if (_scanRuns.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Text(
-                                '扫描历史 ${_scanRuns.length} 条',
-                                style: const TextStyle(fontSize: 12, color: Color(0xFF5D6B66)),
-                              ),
-                            ),
-                          const SizedBox(height: 8),
-                          _buildRoots(),
                         ],
                       ),
-                    ),
-                    const Divider(height: 1),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-                      child: Text(
-                        '曲目 ${_tracks.length}（缺失 $missingCount）',
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    Expanded(child: _buildTracks()),
-                  ],
+                      if (_busy) ...<Widget>[
+                        const SizedBox(height: 8),
+                        const LinearProgressIndicator(),
+                        const SizedBox(height: 4),
+                        const Text('正在扫描，请稍候…'),
+                      ],
+                      if (_error != null) ...<Widget>[
+                        const SizedBox(height: 8),
+                        SelectableText(
+                          _error!,
+                          style: const TextStyle(color: Color(0xFFB3261E)),
+                        ),
+                      ],
+                      if (summary.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 8),
+                        Text(
+                          summary,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                      if (_scanRuns.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            '扫描历史 ${_scanRuns.length} 条',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF5D6B66),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 8),
+                      _buildRoots(),
+                    ],
+                  ),
                 ),
+                const Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                  child: Text(
+                    '曲目 ${_tracks.length}（缺失 $missingCount）',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Expanded(child: _buildTracks()),
+              ],
+            ),
     );
   }
 }

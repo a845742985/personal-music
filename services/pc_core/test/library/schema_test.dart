@@ -28,12 +28,12 @@ void main() {
     await db.close();
   });
 
-  test('schema version 1 creates the S1-01 tables and columns', () async {
+  test('schema version 2 creates all tables, columns, and indices', () async {
     await db.customSelect('SELECT 1').get();
 
-    expect(db.schemaVersion, 1);
+    expect(db.schemaVersion, 2);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.first, 1);
+    expect(version.data.values.first, 2);
 
     final tables = await db
         .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -41,7 +41,12 @@ void main() {
     final tableNames = tables.map((row) => row.data['name']! as String).toSet();
     expect(
       tableNames,
-      containsAll(<String>['library_roots', 'tracks', 'scan_runs']),
+      containsAll(<String>[
+        'library_roots',
+        'tracks',
+        'scan_runs',
+        'library_state',
+      ]),
     );
 
     expect(await _columns(db, 'library_roots'), <String>{
@@ -78,7 +83,42 @@ void main() {
       'added_at',
       'updated_at',
       'last_seen_at',
+      'manual_rank',
+      'sort_title',
+      'sort_artist',
+      'sort_album',
+      'search_text',
     });
+
+    expect(await _columns(db, 'library_state'), <String>{
+      'id',
+      'order_revision',
+      'updated_at',
+    });
+    final state = await db
+        .customSelect('SELECT id, order_revision FROM library_state')
+        .getSingle();
+    expect(state.data['id'], 1);
+    expect(state.data['order_revision'], 0);
+
+    final indices = await db
+        .customSelect("SELECT name FROM sqlite_master WHERE type = 'index'")
+        .get();
+    final indexNames = indices
+        .map((row) => row.data['name']! as String)
+        .toSet();
+    expect(
+      indexNames,
+      containsAll(<String>[
+        'idx_tracks_manual_order',
+        'idx_tracks_sort_title',
+        'idx_tracks_sort_artist',
+        'idx_tracks_sort_album',
+        'idx_tracks_year',
+        'idx_tracks_duration',
+        'idx_tracks_added',
+      ]),
+    );
 
     expect(await _columns(db, 'scan_runs'), <String>{
       'id',

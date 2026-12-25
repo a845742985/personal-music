@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
@@ -10,11 +13,14 @@ import 'cover_cache.dart';
 import 'errors.dart';
 import 'ids.dart';
 import 'models.dart';
+import 'sort_keys.dart';
 
 /// Maximum length of a stored scan error text.
 const int maxScanErrorTextLength = 4000;
 
 const Set<String> _supportedAudioExtensions = <String>{'.mp3', '.flac', '.wav'};
+
+const String _searchLikePredicate = r"search_text LIKE ? ESCAPE '\'";
 
 /// Library storage, manual scanning, and cover cache orchestration.
 ///
@@ -52,6 +58,7 @@ class LibraryStore {
   final AppDatabase _db;
   final CoverCache _coverCache;
   Future<void> _serialTail = Future<void>.value();
+  late final List<int> _cursorSecret = _newCursorSecret();
 
   /// Absolute path of the directory holding content-addressed cover files.
   String get coverCacheDir => _coverCache.directoryPath;
@@ -135,6 +142,364 @@ class LibraryStore {
       _db.tracks,
     )..where((t) => t.id.equals(trackId))).getSingleOrNull();
     return row == null ? null : _mapTrack(row);
+  }
+
+  /// Returns a page of tracks matching [query] in view order.
+  ///
+  /// [limit] is clamped to 1..200. A cursor is an opaque signed token scoped
+  /// to this store and to the same normalized search, sort field, and
+  /// direction. Malformed, tampered, or mismatched cursors throw
+  /// [LibraryException] with [LibraryErrorCode.invalidCursor].
+  ///
+  /// Passing [backward] true with a cursor returns the rows immediately before
+  /// that position (still in view order). A null cursor always starts at the
+  /// first row, even when [backward] is true.
+  Future<TrackPage> queryTracks({
+    required TrackQuery query,
+    int limit = 50,
+    String? cursor,
+    bool backward = false,
+  }) async {
+    final spec = _QuerySpec.forQuery(query);
+    final pageLimit = _clampLimit(limit);
+    final boundary = cursor == null ? null : _decodeCursor(cursor, spec);
+    final total = await _countMatching(spec);
+
+    if (boundary != null && backward) {
+      final fetched = await _fetchTracks(
+        spec,
+        boundary: boundary,
+        after: false,
+        reverse: true,
+        limit: pageLimit + 1,
+      );
+      final hasMoreBefore = fetched.length > pageLimit;
+      final nearest = fetched.take(pageLimit).toList(growable: false);
+      final pageRows = nearest.reversed.toList(growable: false);
+      if (pageRows.isEmpty) {
+        return TrackPage(tracks: const <LibraryTrack>[], total: total);
+      }
+      final firstPosition = _positionOf(pageRows.first, spec);
+      final lastPosition = _positionOf(pageRows.last, spec);
+      final previousCursor = hasMoreBefore
+          ? _encodeCursor(spec, firstPosition)
+          : null;
+      final nextCursor = await _existsBeyond(spec, lastPosition, after: true)
+          ? _encodeCursor(spec, lastPosition)
+          : null;
+      return TrackPage(
+        tracks: pageRows.map(_mapTrack).toList(growable: false),
+        total: total,
+        nextCursor: nextCursor,
+        previousCursor: previousCursor,
+      );
+    }
+
+    final fetched = await _fetchTracks(
+      spec,
+      boundary: boundary,
+      after: true,
+      reverse: false,
+      limit: pageLimit + 1,
+    );
+    final hasMoreAfter = fetched.length > pageLimit;
+    final pageRows = fetched.take(pageLimit).toList(growable: false);
+    if (pageRows.isEmpty) {
+      return TrackPage(tracks: const <LibraryTrack>[], total: total);
+    }
+    final firstPosition = _positionOf(pageRows.first, spec);
+    final lastPosition = _positionOf(pageRows.last, spec);
+    final previousCursor =
+        await _existsBeyond(spec, firstPosition, after: false)
+        ? _encodeCursor(spec, firstPosition)
+        : null;
+    final nextCursor = hasMoreAfter ? _encodeCursor(spec, lastPosition) : null;
+    return TrackPage(
+      tracks: pageRows.map(_mapTrack).toList(growable: false),
+      total: total,
+      nextCursor: nextCursor,
+      previousCursor: previousCursor,
+    );
+  }
+
+  /// Returns a page around [trackId] in the view defined by [query].
+  ///
+  /// If the track exists and matches the query's search, the page contains it
+  /// at [TrackPage.anchorIndex], preferring `(limit - 1) ~/ 2` rows before it
+  /// and filling any remaining capacity from both sides. If the track is
+  /// unknown or excluded by the search, the result is empty with
+  /// [TrackPage.anchorIndex] and both cursors null, while [TrackPage.total] is
+  /// still the number of matching tracks.
+  Future<TrackPage> locateTrack({
+    required String trackId,
+    required TrackQuery query,
+    int limit = 50,
+  }) async {
+    final spec = _QuerySpec.forQuery(query);
+    final pageLimit = _clampLimit(limit);
+    final total = await _countMatching(spec);
+    final target = await _getTrackRow(trackId);
+    if (target == null || !_matchesSearch(target, spec.normalizedSearch)) {
+      return TrackPage(tracks: const <LibraryTrack>[], total: total);
+    }
+
+    final targetPosition = _positionOf(target, spec);
+    final fetchLimit = pageLimit - 1;
+    final List<TrackRow> beforeRows;
+    final List<TrackRow> afterRows;
+    if (fetchLimit > 0) {
+      final fetchedBefore = await _fetchTracks(
+        spec,
+        boundary: targetPosition,
+        after: false,
+        reverse: true,
+        limit: fetchLimit,
+      );
+      beforeRows = fetchedBefore.reversed.toList(growable: false);
+      afterRows = await _fetchTracks(
+        spec,
+        boundary: targetPosition,
+        after: true,
+        reverse: false,
+        limit: fetchLimit,
+      );
+    } else {
+      beforeRows = const <TrackRow>[];
+      afterRows = const <TrackRow>[];
+    }
+
+    var takeBefore = min((pageLimit - 1) ~/ 2, beforeRows.length);
+    var takeAfter = min(pageLimit - 1 - takeBefore, afterRows.length);
+    final unfilled = pageLimit - 1 - takeBefore - takeAfter;
+    if (unfilled > 0) {
+      takeBefore += min(unfilled, beforeRows.length - takeBefore);
+      final remaining = pageLimit - 1 - takeBefore - takeAfter;
+      if (remaining > 0) {
+        takeAfter += min(remaining, afterRows.length - takeAfter);
+      }
+    }
+
+    final pageRows = <TrackRow>[
+      ...beforeRows.sublist(beforeRows.length - takeBefore),
+      target,
+      ...afterRows.take(takeAfter),
+    ];
+    final firstPosition = _positionOf(pageRows.first, spec);
+    final lastPosition = _positionOf(pageRows.last, spec);
+    final previousCursor =
+        await _existsBeyond(spec, firstPosition, after: false)
+        ? _encodeCursor(spec, firstPosition)
+        : null;
+    final nextCursor = await _existsBeyond(spec, lastPosition, after: true)
+        ? _encodeCursor(spec, lastPosition)
+        : null;
+    return TrackPage(
+      tracks: pageRows.map(_mapTrack).toList(growable: false),
+      total: total,
+      nextCursor: nextCursor,
+      previousCursor: previousCursor,
+      anchorIndex: takeBefore,
+    );
+  }
+
+  /// Counts tracks matching [search], including rows marked missing.
+  Future<int> countTracks({String? search}) {
+    return _countNormalizedSearch(_normalizeSearchQuery(search));
+  }
+
+  /// Aggregates tracks by (album, albumArtist), including missing tracks.
+  ///
+  /// Empty album/albumArtist strings are treated like null. Rows are ordered
+  /// by normalized album key, null album last; ties use normalized album
+  /// artist (null last), raw labels, and first manual-order position. The
+  /// cover and year come from the first track with a non-null value in manual
+  /// order.
+  Future<List<AlbumSummary>> listAlbums() async {
+    final rows = await _db
+        .customSelect(
+          'SELECT album, album_artist, cover_rel_path, cover_mime, year, '
+          'manual_rank, id FROM tracks ORDER BY manual_rank ASC, id ASC',
+        )
+        .get();
+    final groups = <(String?, String?), _AlbumAccumulator>{};
+    for (final row in rows) {
+      final data = row.data;
+      final rawAlbum = data['album'] as String?;
+      final rawAlbumArtist = data['album_artist'] as String?;
+      final album = rawAlbum == null || rawAlbum.isEmpty ? null : rawAlbum;
+      final albumArtist = rawAlbumArtist == null || rawAlbumArtist.isEmpty
+          ? null
+          : rawAlbumArtist;
+      final key = (album, albumArtist);
+      final group = groups.putIfAbsent(
+        key,
+        () => _AlbumAccumulator(
+          album: album,
+          albumArtist: albumArtist,
+          firstManualRank: data['manual_rank'] as int,
+          firstId: data['id'] as String,
+        ),
+      );
+      group.add(
+        coverRelPath: data['cover_rel_path'] as String?,
+        coverMime: data['cover_mime'] as String?,
+        year: data['year'] as int?,
+      );
+    }
+    final ordered = groups.values.toList()..sort(_compareAlbumGroups);
+    return ordered.map((group) => group.toSummary()).toList(growable: false);
+  }
+
+  /// Returns every track (including missing rows) in manual order plus the
+  /// current order revision. Intended for editing mode.
+  Future<ManualOrderSnapshot> loadManualOrder() {
+    return _serialized(() async {
+      final rows =
+          await (_db.select(_db.tracks)..orderBy([
+                (t) => OrderingTerm.asc(t.manualRank),
+                (t) => OrderingTerm.asc(t.id),
+              ]))
+              .get();
+      final revision = await _readOrderRevision();
+      return ManualOrderSnapshot(
+        tracks: rows.map(_mapTrack).toList(growable: false),
+        orderRevision: revision,
+      );
+    });
+  }
+
+  /// Saves [orderedTrackIds] as the new manual order and returns the new
+  /// revision.
+  ///
+  /// Validation (duplicate/unknown IDs -> [LibraryErrorCode.invalidOrder])
+  /// happens before the revision check ([LibraryErrorCode.orderConflict]).
+  /// Both failures leave the database unchanged. Current tracks omitted from
+  /// [orderedTrackIds] (for example tracks added by a scan after the draft was
+  /// loaded) are appended in their existing manual order. Scans do not change
+  /// the order revision.
+  Future<int> saveManualOrder({
+    required List<String> orderedTrackIds,
+    required int expectedOrderRevision,
+  }) {
+    return _serialized(() async {
+      final rows =
+          await (_db.select(_db.tracks)..orderBy([
+                (t) => OrderingTerm.asc(t.manualRank),
+                (t) => OrderingTerm.asc(t.id),
+              ]))
+              .get();
+      if (orderedTrackIds.toSet().length != orderedTrackIds.length) {
+        throw const LibraryException(
+          'Manual order contains duplicate track IDs.',
+          code: LibraryErrorCode.invalidOrder,
+        );
+      }
+      final knownIds = <String>{for (final row in rows) row.id};
+      for (final id in orderedTrackIds) {
+        if (!knownIds.contains(id)) {
+          throw const LibraryException(
+            'Manual order references an unknown track ID.',
+            code: LibraryErrorCode.invalidOrder,
+          );
+        }
+      }
+      final currentRevision = await _readOrderRevision();
+      if (currentRevision != expectedOrderRevision) {
+        throw const LibraryException(
+          'Manual order revision is stale.',
+          code: LibraryErrorCode.orderConflict,
+        );
+      }
+      final included = orderedTrackIds.toSet();
+      final finalOrder = <String>[
+        ...orderedTrackIds,
+        for (final row in rows)
+          if (!included.contains(row.id)) row.id,
+      ];
+      final nextRevision = currentRevision + 1;
+      final writtenAt = _now();
+      await _db.transaction(() async {
+        for (var index = 0; index < finalOrder.length; index++) {
+          await (_db.update(_db.tracks)
+                ..where((t) => t.id.equals(finalOrder[index])))
+              .write(TracksCompanion(manualRank: Value(index + 1)));
+        }
+        await (_db.update(
+          _db.libraryState,
+        )..where((t) => t.id.equals(1))).write(
+          LibraryStateCompanion(
+            orderRevision: Value(nextRevision),
+            updatedAt: Value(writtenAt),
+          ),
+        );
+      });
+      return nextRevision;
+    });
+  }
+
+  /// Finds a track by an absolute file path below one of the library roots.
+  ///
+  /// Matching is case-insensitive on Windows (root, relative path, and
+  /// separators); the deepest matching root wins. Rows marked missing are
+  /// returned. Exact-case matches are preferred over case-insensitive ones.
+  Future<LibraryTrack?> findTrackByFilePath(String absolutePath) async {
+    if (absolutePath.trim().isEmpty) return null;
+    final normalized = p.normalize(p.absolute(absolutePath));
+    final targetKey = _pathKey(normalized);
+    final roots = await _db.select(_db.libraryRoots).get();
+    LibraryRootRow? bestRoot;
+    String? bestRootKey;
+    for (final root in roots) {
+      final rootKey = _pathKey(root.path);
+      if (!_isPathKeyWithin(rootKey, targetKey)) continue;
+      if (bestRootKey == null || rootKey.length > bestRootKey.length) {
+        bestRoot = root;
+        bestRootKey = rootKey;
+      }
+    }
+    if (bestRoot == null) return null;
+
+    final targetSegments = p
+        .split(normalized)
+        .where((segment) => segment.isNotEmpty)
+        .toList(growable: false);
+    final rootSegments = p
+        .split(p.normalize(bestRoot.path))
+        .where((segment) => segment.isNotEmpty)
+        .toList(growable: false);
+    if (targetSegments.length <= rootSegments.length) return null;
+    final relativePath = targetSegments.sublist(rootSegments.length).join('/');
+
+    final exactRows = await _db
+        .customSelect(
+          'SELECT * FROM tracks WHERE root_id = ? AND relative_path = ? '
+          'LIMIT 1',
+          variables: <Variable<Object>>[
+            Variable.withString(bestRoot.id),
+            Variable.withString(relativePath),
+          ],
+        )
+        .get();
+    if (exactRows.isNotEmpty) {
+      return _mapTrack(_mapRawTrackRow(exactRows.first));
+    }
+    if (!Platform.isWindows) return null;
+
+    final targetRelative = relativePath.toLowerCase();
+    final rows = await _db
+        .customSelect(
+          'SELECT * FROM tracks WHERE root_id = ? '
+          'ORDER BY manual_rank ASC, id ASC',
+          variables: <Variable<Object>>[Variable.withString(bestRoot.id)],
+        )
+        .get();
+    for (final row in rows) {
+      final trackRow = _mapRawTrackRow(row);
+      if (trackRow.relativePath.toLowerCase() == targetRelative) {
+        return _mapTrack(trackRow);
+      }
+    }
+    return null;
   }
 
   /// Lists scan history with the newest run first.
@@ -260,6 +625,12 @@ class LibraryStore {
         final seenPaths = <String>{};
         final errors = <String>[];
         final scanTime = _now();
+        final nextRankRow = await _db
+            .customSelect(
+              'SELECT COALESCE(MAX(manual_rank), 0) AS max_rank FROM tracks',
+            )
+            .getSingle();
+        var nextManualRank = (nextRankRow.data['max_rank'] as int) + 1;
 
         var added = 0;
         var updated = 0;
@@ -318,6 +689,15 @@ class LibraryStore {
           }
 
           final title = _resolveTitle(metadata.title, file.relativePath);
+          final sortTitle = normalizeSortKey(title);
+          final sortArtist = normalizeSortKey(metadata.artist);
+          final sortAlbum = normalizeSortKey(metadata.album);
+          final searchText = buildSearchText(
+            title: title,
+            artist: metadata.artist,
+            album: metadata.album,
+            albumArtist: metadata.albumArtist,
+          );
 
           if (existing == null) {
             final newRow = TrackRow(
@@ -347,6 +727,11 @@ class LibraryStore {
               addedAt: scanTime,
               updatedAt: scanTime,
               lastSeenAt: scanTime,
+              manualRank: nextManualRank++,
+              sortTitle: sortTitle,
+              sortArtist: sortArtist,
+              sortAlbum: sortAlbum,
+              searchText: searchText,
             );
             await _db.into(_db.tracks).insert(newRow);
             seenPaths.add(file.relativePath);
@@ -374,6 +759,10 @@ class LibraryStore {
                 coverRelPath: Value<String?>(cover?.relativePath),
                 coverMime: Value<String?>(cover?.mime),
                 coverSha256: Value<String?>(cover?.sha256),
+                sortTitle: Value(sortTitle),
+                sortArtist: Value(sortArtist),
+                sortAlbum: Value(sortAlbum),
+                searchText: Value(searchText),
                 isMissing: const Value<bool>(false),
                 missingAt: const Value<DateTime?>(null),
                 updatedAt: Value(scanTime),
@@ -517,6 +906,352 @@ class LibraryStore {
     }
   }
 
+  Future<TrackRow?> _getTrackRow(String trackId) async {
+    final rows = await _db
+        .customSelect(
+          'SELECT * FROM tracks WHERE id = ? LIMIT 1',
+          variables: <Variable<Object>>[Variable.withString(trackId)],
+        )
+        .get();
+    if (rows.isEmpty) return null;
+    return _mapRawTrackRow(rows.first);
+  }
+
+  TrackRow _mapRawTrackRow(QueryRow row) => _db.tracks.map(row.data);
+
+  bool _matchesSearch(TrackRow row, String? normalizedSearch) {
+    return normalizedSearch == null ||
+        row.searchText.contains(normalizedSearch);
+  }
+
+  Future<int> _countMatching(_QuerySpec spec) {
+    return _countNormalizedSearch(spec.normalizedSearch);
+  }
+
+  Future<int> _countNormalizedSearch(String? normalizedSearch) async {
+    final rows = await _db
+        .customSelect(
+          normalizedSearch == null
+              ? 'SELECT COUNT(*) AS c FROM tracks'
+              : 'SELECT COUNT(*) AS c FROM tracks WHERE $_searchLikePredicate',
+          variables: normalizedSearch == null
+              ? const <Variable<Object>>[]
+              : <Variable<Object>>[
+                  Variable.withString(_likePattern(normalizedSearch)),
+                ],
+        )
+        .getSingle();
+    return (rows.data['c'] as int?) ?? 0;
+  }
+
+  Future<List<TrackRow>> _fetchTracks(
+    _QuerySpec spec, {
+    required _CursorPosition? boundary,
+    required bool after,
+    required bool reverse,
+    required int limit,
+  }) async {
+    final buffer = StringBuffer('SELECT * FROM tracks');
+    final variables = <Variable<Object>>[];
+    final where = _whereClause(spec, boundary: boundary, after: after);
+    if (where.sql.isNotEmpty) {
+      buffer.write(' WHERE ');
+      buffer.write(where.sql);
+      variables.addAll(where.variables);
+    }
+    buffer.write(' ORDER BY ${_orderBy(spec, reverse: reverse)} LIMIT ?');
+    variables.add(Variable.withInt(limit));
+    final rows = await _db
+        .customSelect(buffer.toString(), variables: variables)
+        .get();
+    return rows.map(_mapRawTrackRow).toList(growable: false);
+  }
+
+  _SqlWhere _whereClause(
+    _QuerySpec spec, {
+    _CursorPosition? boundary,
+    required bool after,
+  }) {
+    final clauses = <String>[];
+    final variables = <Variable<Object>>[];
+    final search = spec.normalizedSearch;
+    if (search != null) {
+      clauses.add(_searchLikePredicate);
+      variables.add(Variable.withString(_likePattern(search)));
+    }
+    if (boundary != null) {
+      final keyset = _keysetClause(spec, boundary, after: after);
+      clauses.add(keyset.sql);
+      variables.addAll(keyset.variables);
+    }
+    return _SqlWhere(clauses.join(' AND '), variables);
+  }
+
+  _SqlWhere _keysetClause(
+    _QuerySpec spec,
+    _CursorPosition position, {
+    required bool after,
+  }) {
+    final keyColumn = spec.keyColumn;
+    final keyDirection = (after == spec.effectiveAscending) ? '>' : '<';
+    final idDirection = keyDirection;
+    Variable<Object> keyVariable() => _keyVariable(position.key, spec);
+    final idVariable = Variable.withString(position.id);
+    if (!spec.nullableKey) {
+      return _SqlWhere(
+        '($keyColumn $keyDirection ? OR '
+        '($keyColumn = ? AND id $idDirection ?))',
+        <Variable<Object>>[keyVariable(), keyVariable(), idVariable],
+      );
+    }
+    if (position.key == null) {
+      if (after) {
+        return _SqlWhere(
+          '($keyColumn IS NULL AND id $idDirection ?)',
+          <Variable<Object>>[idVariable],
+        );
+      }
+      return _SqlWhere(
+        '($keyColumn IS NOT NULL OR '
+        '($keyColumn IS NULL AND id $idDirection ?))',
+        <Variable<Object>>[idVariable],
+      );
+    }
+    if (after) {
+      return _SqlWhere(
+        '($keyColumn IS NULL OR ($keyColumn $keyDirection ? OR '
+        '($keyColumn = ? AND id $idDirection ?)))',
+        <Variable<Object>>[keyVariable(), keyVariable(), idVariable],
+      );
+    }
+    return _SqlWhere(
+      '($keyColumn IS NOT NULL AND ($keyColumn $keyDirection ? OR '
+      '($keyColumn = ? AND id $idDirection ?)))',
+      <Variable<Object>>[keyVariable(), keyVariable(), idVariable],
+    );
+  }
+
+  Variable<Object> _keyVariable(Object? key, _QuerySpec spec) {
+    final value = key;
+    if (spec.keyIsText) {
+      if (value is! String) {
+        throw StateError('Cursor key must be a string for this sort.');
+      }
+      return Variable.withString(value);
+    }
+    if (value is! int) {
+      throw StateError('Cursor key must be an integer for this sort.');
+    }
+    return Variable.withInt(value);
+  }
+
+  String _orderBy(_QuerySpec spec, {required bool reverse}) {
+    final ascending = reverse
+        ? !spec.effectiveAscending
+        : spec.effectiveAscending;
+    final direction = ascending ? 'ASC' : 'DESC';
+    final keyColumn = spec.keyColumn;
+    if (spec.nullableKey) {
+      final nullDirection = reverse ? 'DESC' : 'ASC';
+      return '($keyColumn IS NULL) $nullDirection, '
+          '$keyColumn $direction, id $direction';
+    }
+    return '$keyColumn $direction, id $direction';
+  }
+
+  _CursorPosition _positionOf(TrackRow row, _QuerySpec spec) {
+    final Object? key = switch (spec.sort.field) {
+      TrackSortField.custom => row.manualRank,
+      TrackSortField.title => row.sortTitle,
+      TrackSortField.artist => row.sortArtist,
+      TrackSortField.album => row.sortAlbum,
+      TrackSortField.year => row.year,
+      TrackSortField.duration => row.durationMs,
+      TrackSortField.recentlyAdded =>
+        row.addedAt.millisecondsSinceEpoch ~/ 1000,
+    };
+    return _CursorPosition(key: key, id: row.id);
+  }
+
+  Future<bool> _existsBeyond(
+    _QuerySpec spec,
+    _CursorPosition position, {
+    required bool after,
+  }) async {
+    final where = _whereClause(spec, boundary: position, after: after);
+    final rows = await _db
+        .customSelect(
+          'SELECT 1 FROM tracks WHERE ${where.sql} LIMIT 1',
+          variables: where.variables,
+        )
+        .get();
+    return rows.isNotEmpty;
+  }
+
+  String _encodeCursor(_QuerySpec spec, _CursorPosition position) {
+    final payload = jsonEncode(<String, Object?>{
+      'v': 1,
+      'fp': spec.fingerprint,
+      'k': position.key,
+      'id': position.id,
+    });
+    final payloadPart = _base64UrlNoPad(utf8.encode(payload));
+    final signature = Hmac(
+      sha256,
+      _cursorSecret,
+    ).convert(ascii.encode(payloadPart)).bytes;
+    return '$payloadPart.${_base64UrlNoPad(signature)}';
+  }
+
+  _CursorPosition _decodeCursor(String cursor, _QuerySpec spec) {
+    try {
+      if (cursor.isEmpty || cursor.length > 4096) {
+        throw const FormatException('Invalid cursor encoding.');
+      }
+      final parts = cursor.split('.');
+      if (parts.length != 2 || parts[0].isEmpty || parts[1].isEmpty) {
+        throw const FormatException('Invalid cursor encoding.');
+      }
+      final expected = Hmac(
+        sha256,
+        _cursorSecret,
+      ).convert(ascii.encode(parts[0])).bytes;
+      final actual = _decodeBase64Url(parts[1]);
+      if (!_constantTimeEquals(expected, actual)) {
+        throw const FormatException('Invalid cursor signature.');
+      }
+      final decoded = jsonDecode(utf8.decode(_decodeBase64Url(parts[0])));
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('Invalid cursor payload.');
+      }
+      if (decoded['v'] != 1 || decoded['fp'] != spec.fingerprint) {
+        throw const FormatException('Cursor does not match this query.');
+      }
+      final id = decoded['id'];
+      if (id is! String || id.isEmpty) {
+        throw const FormatException('Invalid cursor id.');
+      }
+      final key = decoded['k'];
+      if (spec.keyIsText) {
+        if (key is! String) {
+          throw const FormatException('Invalid cursor key.');
+        }
+      } else if (spec.nullableKey) {
+        if (key != null && key is! int) {
+          throw const FormatException('Invalid cursor key.');
+        }
+      } else if (key is! int) {
+        throw const FormatException('Invalid cursor key.');
+      }
+      return _CursorPosition(key: key, id: id);
+    } catch (_) {
+      throw const LibraryException(
+        'Invalid cursor.',
+        code: LibraryErrorCode.invalidCursor,
+      );
+    }
+  }
+
+  Future<int> _readOrderRevision() async {
+    final row = await (_db.select(
+      _db.libraryState,
+    )..where((t) => t.id.equals(1))).getSingleOrNull();
+    if (row != null) return row.orderRevision;
+    await _db
+        .into(_db.libraryState)
+        .insert(LibraryStateRow(id: 1, orderRevision: 0, updatedAt: _now()));
+    return 0;
+  }
+
+  static String? _normalizeSearchQuery(String? search) {
+    if (search == null) return null;
+    final normalized = normalizeSearchText(search);
+    return normalized.isEmpty ? null : normalized;
+  }
+
+  static String _queryFingerprint(String? normalizedSearch, TrackSort sort) {
+    final bytes = utf8.encode(
+      jsonEncode(<String, Object?>{
+        'search': normalizedSearch,
+        'field': sort.field.name,
+        'direction': sort.direction.name,
+      }),
+    );
+    return sha256.convert(bytes).toString();
+  }
+
+  static String _likePattern(String normalizedSearch) {
+    final escaped = normalizedSearch
+        .replaceAll('\\', '\\\\')
+        .replaceAll('%', '\\%')
+        .replaceAll('_', '\\_');
+    return '%$escaped%';
+  }
+
+  static int _clampLimit(int limit) {
+    if (limit < 1) return 1;
+    if (limit > 200) return 200;
+    return limit;
+  }
+
+  static int _compareAlbumGroups(_AlbumAccumulator a, _AlbumAccumulator b) {
+    final aAlbumNull = a.album == null;
+    final bAlbumNull = b.album == null;
+    if (aAlbumNull != bAlbumNull) return aAlbumNull ? 1 : -1;
+    var result = a.albumSortKey.compareTo(b.albumSortKey);
+    if (result != 0) return result;
+    final aArtistNull = a.albumArtist == null;
+    final bArtistNull = b.albumArtist == null;
+    if (aArtistNull != bArtistNull) return aArtistNull ? 1 : -1;
+    result = a.albumArtistSortKey.compareTo(b.albumArtistSortKey);
+    if (result != 0) return result;
+    result = (a.album ?? '').compareTo(b.album ?? '');
+    if (result != 0) return result;
+    result = (a.albumArtist ?? '').compareTo(b.albumArtist ?? '');
+    if (result != 0) return result;
+    result = a.firstManualRank.compareTo(b.firstManualRank);
+    if (result != 0) return result;
+    return a.firstId.compareTo(b.firstId);
+  }
+
+  static bool _isPathKeyWithin(String parentKey, String childKey) {
+    if (childKey == parentKey) return false;
+    final separator = p.separator;
+    final prefix = parentKey.endsWith(separator)
+        ? parentKey
+        : '$parentKey$separator';
+    return childKey.startsWith(prefix);
+  }
+
+  static String _base64UrlNoPad(List<int> bytes) {
+    return base64Url.encode(bytes).replaceAll('=', '');
+  }
+
+  static List<int> _decodeBase64Url(String value) {
+    final remainder = value.length % 4;
+    if (remainder == 1) {
+      throw const FormatException('Invalid base64 length.');
+    }
+    final padded = remainder == 0
+        ? value
+        : value.padRight(value.length + (4 - remainder), '=');
+    return base64Url.decode(padded);
+  }
+
+  static bool _constantTimeEquals(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    var difference = 0;
+    for (var index = 0; index < a.length; index++) {
+      difference |= a[index] ^ b[index];
+    }
+    return difference == 0;
+  }
+
+  static List<int> _newCursorSecret() {
+    final random = Random.secure();
+    return List<int>.generate(32, (_) => random.nextInt(256), growable: false);
+  }
+
   LibraryRoot _mapRoot(LibraryRootRow row) {
     return LibraryRoot(
       id: row.id,
@@ -616,4 +1351,136 @@ class _ScannedFile {
 
   final String relativePath;
   final String absolutePath;
+}
+
+class _QuerySpec {
+  const _QuerySpec({
+    required this.normalizedSearch,
+    required this.sort,
+    required this.keyColumn,
+    required this.nullableKey,
+    required this.effectiveAscending,
+    required this.fingerprint,
+  });
+
+  factory _QuerySpec.forQuery(TrackQuery query) {
+    final normalizedSearch = LibraryStore._normalizeSearchQuery(query.search);
+    final sort = query.sort;
+    final ascending = sort.direction == SortDirection.asc;
+    final String keyColumn;
+    final bool nullableKey;
+    final bool effectiveAscending;
+    switch (sort.field) {
+      case TrackSortField.custom:
+        keyColumn = 'manual_rank';
+        nullableKey = false;
+        effectiveAscending = true;
+      case TrackSortField.title:
+        keyColumn = 'sort_title';
+        nullableKey = false;
+        effectiveAscending = ascending;
+      case TrackSortField.artist:
+        keyColumn = 'sort_artist';
+        nullableKey = false;
+        effectiveAscending = ascending;
+      case TrackSortField.album:
+        keyColumn = 'sort_album';
+        nullableKey = false;
+        effectiveAscending = ascending;
+      case TrackSortField.year:
+        keyColumn = 'year';
+        nullableKey = true;
+        effectiveAscending = ascending;
+      case TrackSortField.duration:
+        keyColumn = 'duration_ms';
+        nullableKey = true;
+        effectiveAscending = ascending;
+      case TrackSortField.recentlyAdded:
+        keyColumn = 'added_at';
+        nullableKey = false;
+        effectiveAscending = ascending;
+    }
+    return _QuerySpec(
+      normalizedSearch: normalizedSearch,
+      sort: sort,
+      keyColumn: keyColumn,
+      nullableKey: nullableKey,
+      effectiveAscending: effectiveAscending,
+      fingerprint: LibraryStore._queryFingerprint(normalizedSearch, sort),
+    );
+  }
+
+  final String? normalizedSearch;
+  final TrackSort sort;
+  final String keyColumn;
+  final bool nullableKey;
+  final bool effectiveAscending;
+  final String fingerprint;
+
+  bool get keyIsText =>
+      sort.field == TrackSortField.title ||
+      sort.field == TrackSortField.artist ||
+      sort.field == TrackSortField.album;
+}
+
+class _SqlWhere {
+  const _SqlWhere(this.sql, this.variables);
+
+  final String sql;
+  final List<Variable<Object>> variables;
+}
+
+class _CursorPosition {
+  const _CursorPosition({required this.key, required this.id});
+
+  final Object? key;
+  final String id;
+}
+
+class _AlbumAccumulator {
+  _AlbumAccumulator({
+    required this.album,
+    required this.albumArtist,
+    required this.firstManualRank,
+    required this.firstId,
+  }) : albumSortKey = normalizeSortKey(album),
+       albumArtistSortKey = normalizeSortKey(albumArtist);
+
+  final String? album;
+  final String? albumArtist;
+  final String albumSortKey;
+  final String albumArtistSortKey;
+  final int firstManualRank;
+  final String firstId;
+
+  int trackCount = 0;
+  int? year;
+  String? coverRelPath;
+  String? coverMime;
+
+  void add({
+    required String? coverRelPath,
+    required String? coverMime,
+    required int? year,
+  }) {
+    trackCount++;
+    if (this.coverRelPath == null && coverRelPath != null) {
+      this.coverRelPath = coverRelPath;
+      this.coverMime = coverMime;
+    }
+    if (this.year == null && year != null) {
+      this.year = year;
+    }
+  }
+
+  AlbumSummary toSummary() {
+    return AlbumSummary(
+      album: album,
+      albumArtist: albumArtist,
+      trackCount: trackCount,
+      coverRelPath: coverRelPath,
+      coverMime: coverMime,
+      year: year,
+    );
+  }
 }

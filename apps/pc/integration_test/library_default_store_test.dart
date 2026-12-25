@@ -21,7 +21,9 @@ Future<void> _pumpUntil(
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  final enabled = (Platform.environment['PM_PC_DATA_DIR'] ?? '').trim().isNotEmpty;
+  final enabled = (Platform.environment['PM_PC_DATA_DIR'] ?? '')
+      .trim()
+      .isNotEmpty;
 
   setUpAll(() async {
     await RustLib.init();

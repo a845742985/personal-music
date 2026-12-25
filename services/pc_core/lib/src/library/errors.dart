@@ -6,6 +6,9 @@ enum LibraryErrorCode {
   rootNotFound,
   rootUnavailable,
   scanFailed,
+  invalidCursor,
+  invalidOrder,
+  orderConflict,
 }
 
 /// Failure of a library operation. Messages are safe for UI display and never

@@ -5,12 +5,12 @@
 | 字段 | 当前值 |
 | --- | --- |
 | 当前切片 | **PC-first P1（S1 PC 日常核心，PC1/PC3–PC8）**；原始 S0 仍未通过 |
-| 本轮开发 | 2026-12-25（Asia/Shanghai）09:34 起首轮；后续 PC-first 轮 12:17–14:00 进行中（多角色） |
+| 本轮开发 | 2026-12-25（Asia/Shanghai）09:34 起首轮；后续 PC-first 轮 12:17–15:05 左右（多角色） |
 | 统筹/判定 | 主会话 `lead`（用户授权决定第一阶段做到什么程度） |
-| 本轮状态 | **PC-first P0 通过（带限制）；S1-01 完成（带素材限制）**；S1/P1 未完成；原始 S0 未通过 |
-| 下一个决策点 | 继续 S1-02..S1-07；S1 退出点再按真实 100+ 曲库使用 1 天/所有者决定是否继续 |
+| 本轮状态 | **PC-first P0 通过（带限制）；S1-01 完成；S1-02 功能通过（带范围限制）**；S1/P1 未完成；原始 S0 未通过 |
+| 下一个决策点 | 继续 S1-03..S1-07；S1 退出点再按真实 100+ 曲库使用 1 天/所有者决定是否继续 |
 | 当前工作流（2026-12-25 后续） | **PC-first**：所有者指示 App 测试延后，先完成 PC 端开发；见 §9 与 [PC 优先开发计划](PC优先开发计划.md) |
-| 当前待办 | **P1（S1）进行中**：S1-01 曲库扫描/身份/SQLite 完成（带素材限制，见 §11）；下一步 **S1-02 所有歌曲/搜索/分页/排序/编辑顺序/定位与基本专辑**，随后 S1-03..07 |
+| 当前待办 | **P1（S1）进行中**：S1-01、S1-02 完成（带限制，见 §11/§12）；下一步 **S1-03 队列/四模式/按端持久化与重启恢复**，并把 All Songs 的临时单曲播放接入真实队列；随后 S1-04..07 |
 
 ## 1. 本轮范围判定（主会话）
 
@@ -35,6 +35,7 @@
 | S0-06 | 最小 LAN 配对与流式 | 服务端探针完成；端到端未验证 | Dart **106 tests（14+92）**通过；真实 CLI HTTP 冒烟通过（PIN 一次性/TTL/锁定、Bearer 401、Range 206/416、错路径 404、删除文件 JSON 404 且无路径/栈泄漏、日志脱敏）；HEAD 句柄泄漏修复并补 3 个测试；**无 Android 客户端/无 LAN 真机/无防火墙验证** |
 | S0-07 | 实测与重估 | 部分完成（不校准周期估算） | 角色投入/墙钟/测试/阻塞已记录；缺少单人有效工时数据，S0 未关闭，不能据多人并行会话重算 S1–S5 人日/日历；见 §5 与 [技术决策](技术决策-S0.md) |
 | S1-01 | PC 曲库扫描与身份 | **已完成（带素材/身份限制）** | Rust lofty 元数据/封面 + FRB（46 Rust tests）；drift 2.31.0 pc_core 曲库（`library_roots`/`tracks`/`scan_runs`，117 tests 含 S0 92 + 新增 25）；`LibraryStore` 手动添加/重扫、稳定 UUID（按 root+relative_path）、缺失保留/重现、嵌套根拒绝、封面内容寻址；Flutter `LibraryPage` 真实 UI + FRB adapter；`sqlite3_flutter_libs 0.5.42` 打包 DLL；Windows 集成 6 项通过，120 文件扫描（added=120、errors=1、80 封面；重扫 unchanged=120 ID 稳定；缺失/恢复；嵌套拒绝）。**限制**：素材为 4 段 Windows 系统音频派生 120 文件（非用户真实曲库）；身份非 FileID，改名/移动/大小写会产生新 ID；无 watcher/排序/搜索/队列/播放接入（后续 S1） |
+| S1-02 | 所有歌曲/排序/定位/改序/专辑 | **功能通过（带范围限制）** | 起点 `3ede74c`；pc_core schema v2（manual_rank/sort_*/search_text/library_state；v1→v2 迁移；36 新测试，总 153 全绿）；7 种排序 + 方向、拼音/自然数字键、LIKE 搜索、HMAC 键集分页、locateTrack、手动顺序 revision/合并/冲突、listAlbums、findTrackByFilePath；Flutter `HomeShell`（侧栏+共享专辑/歌曲页，唯一选中）、`AllSongsPage`（搜索/分页/加载更早/当前吸顶条+高亮+定位+跟随暂停/编辑顺序草稿保存取消离场 Esc/冲突 412 流程）、基本专辑网格、排序偏好 JSON、真实音频行播放/当前曲解析；Flutter 集成 11 项全部通过（新增 5 项，最终运行 2m13s）；120 文件真实录音派生库查询 4 页无重复/自然顺序/搜索 60/定位 anchor 14。**限制**：UI 行为用 30 首假元数据 + 3 首真实夹具；120 真实文件仅 pc_core 查询层；当前播单是临时单曲（S1-03 队列）；专辑入口=按专辑名搜索（非精确过滤）；搜索无 FTS/拼音；游标跨 store 失效；改序全量加载；未做失败注入；侧栏未实现最近/收藏/歌单/设置；真实用户曲库与 3k 性能未验 |
 
 ## 3. 角色分工与主会话判定
 
@@ -117,6 +118,7 @@
 | 2026-12-25 | v0.9 | PC-first：用户授权 UAC；安装 VS Build Tools/MSVC/CMake/Ninja，切换 Rust MSVC，接入 FRB 2.13；Windows demo 构建成功；真实音频引擎/UI 待做 |
 | 2026-12-25 | v1.0 | P0 音频探针通过（带限制）：线程化 AudioEngine + FRB 音频 API + 探针 UI；e2e 通过；真实录音 44.1→48→96→44.1；新引擎 30 分钟长稳 0 流错误；真实 3–5 文件/seek/pause 验证；证据归档；下一步 P1/S1 |
 | 2026-12-25 | v1.1 | S1-01 曲库扫描/身份/SQLite 完成（带素材限制）：lofty 元数据/封面 + FRB；drift 曲库与库存储；LibraryPage；sqlite3 DLL 打包；Rust 46 / pc_core 117 / Flutter 集成 6（含 120 文件稳定 ID、缺失恢复）；下一步 S1-02 |
+| 2026-12-25 | v1.2 | S1-02 功能通过（带范围限制）：pc_core schema v2/查询/排序/搜索/键集分页/定位/手动顺序/专辑/路径查找（153 tests）；HomeShell + AllSongsPage + LibraryHomeView + 排序偏好 + 真实行播放；Flutter 集成 11 项全通过；120 文件查询证据；下一步 S1-03 队列/四模式/持久化 |
 
 ## 9. 第 2 次开发：PC-first 调整（2026-12-25 后续）
 
@@ -151,3 +153,19 @@
 - **局限**：身份仅 root+relative_path（非 FileID；改名/移动/大小写变更待 S2/S4）；符号链接/junction 根未 realpath；无 NFC、无封面 GC、无 WAL/跨进程锁；无进度回调；`rescanAll` 遇 fatal root 错误中止后续根；目录选择器未做 UI 自动化；无搜索/分页/排序/队列/播放接入（S1-02/03）；仅本地验证，CI 未远端执行。
 - **判定**：**S1-01 通过（带素材与身份限制）**；S1/P1 未完成。证据：[PC 曲库 S1-01 验证](../evidence/2026-12-25-pc-library-s1-01.md)、[pc_core README](../../services/pc_core/README.md)、[夹具说明](../../native/rust_core/tests/fixtures/README.md)。
 - **下一步 S1-02**：为所有歌曲补查询层（分页/搜索/排序/索引/排序键），并做“所有歌曲”规范页（搜索、分页、排序、编辑顺序草稿/取消/离开确认、当前曲高亮/定位、基本专辑入口）；保持 S1-01 语义与 117 tests 回归。
+
+## 12. P1 / S1-02 所有歌曲、排序/搜索/分页、定位与改序（2026-12-25 后续，约 14:05–15:05）
+
+- **分工**：`dart-dev` 完成 `services/pc_core` schema v2、排序/搜索键、查询/键集分页、locateTrack、手动顺序、专辑、路径查找与 36 项新测试（当前 153 tests）；lead 完成 Flutter 主界面（HomeShell/AllSongsPage/LibraryHomeView）、偏好持久化、真实当前曲桥接、最小行播放接入、5 项新集成测试/证据/文档与最终判定；Rust 本轮无改动。
+- **pc_core**：`tracks` 新增 `manual_rank`/`sort_title`/`sort_artist`/`sort_album`/`search_text`，新表 `library_state(order_revision)`，7 个索引；v1→v2 迁移保留全部数据/ID/missing 并回填；排序键 NFC→全半角→小写→拼音（`pinyin 3.3.0`）→空白折叠→数字补零 12 位；搜索键保留汉字+宽度/大小写折叠，title/artist/album/albumArtist 的 `%LIKE%`；键集分页（HMAC 游标，forward/backward，无 OFFSET/全量排序）；`locateTrack` 返回目标所在页与 anchorIndex；`saveManualOrder` 串行事务、revision 冲突、omit 项追加（并发扫描新增不丢）；`listAlbums`；`findTrackByFilePath`（Windows 大小写不敏感，可返回 missing 行）；错误码新增 invalidCursor/invalidOrder/orderConflict。新增依赖 `pinyin 3.3.0`、`unorm_dart 0.3.4`；代码生成仍用 `--force-jit`。
+- **Flutter**：`main.dart` 进入 `HomeShell`；侧栏“音乐库 / 所有歌曲(N) + 音频探针（调试）”；共享“专辑/歌曲”页签，同一 AllSongs 规范页与唯一选中；AllSongs 支持 7 种排序+升降序、搜索（280ms 防抖，等待/加载期间显示“搜索中…”）、无限向前加载与“加载更早”（定位后）、搜索空态/无结果态、清空搜索、改序入口按条件禁用并显示说明；当前曲吸顶条+行徽标+“定位当前”（焦点留在按钮、失败“定位失败，重试”文案已实现但未做失败注入）+跟随（滚动/指针/滚轮/列表聚焦后暂停，定位重新启用）；编辑顺序全量草稿、ReorderableListView 拖拽（未自动化）+上移/下移/置顶/置底、保存/取消/Esc/离开(侧栏/页签)确认、412 冲突条（重新载入最新顺序/继续编辑）、保存失败保留现场。排序偏好保存到 `library_view.json`（PM_PC_DATA_DIR 可覆盖），重开 HomeShell 验证恢复。
+- **最小播放**：点 All Songs 行调用现有 `audioPlay([absPath], null, false)`（单曲，未接队列）；HomeShell 400ms 轮询 `audioSnapshot()` 并经 `findTrackByFilePath` 解析当前库曲；定位/高亮/吸顶条基于真实引擎状态；`audioStop` 清空；外部/探针文件标记“不在曲库中”。
+- **验证**：`services/pc_core`：`dart format` 0、`dart analyze` 0、`dart test -r expanded` **153 passed**（92+25+36）；`apps/pc`：`flutter analyze --no-pub` 0、`flutter test` +1、`flutter test integration_test -d windows --no-pub` **+11 All tests passed**（2m13s；新增 4 文件/5 测试，其余为 S0/S1-01 回归）；`scripts/pc-build.ps1` exit 0（增量构建 12.8 s）。
+- **新集成测试结果**：
+  - 30 首假元数据 UI 测试：导航/页签唯一选中；专辑网格+专辑名搜索；输入后显示“搜索中…”；滚动至最后一首 `填充曲 22`；搜索“爱”1 首/空结果；改序禁用+说明；标题排序首项 `爱曲`（拼音）与 `Track 2 < Track 10`（自然数字）；方向切换与偏好重启恢复。
+  - 当前曲/改序测试：当前曲不在首页时按排序键取页并定位屏内；以已存在的当前曲重开 HomeShell 也定位一次并可用；吸顶条/行徽标/定位按钮焦点；滚动后暂停跟随（当前变更 offset 不变）；定位恢复；搜索排除禁用+说明；外部曲禁用；改序/保存/取消/离开确认/Esc（脏与干净）/冲突(412)保留草稿与重新载入。
+  - 真实播放测试：3 个带标签夹具经 FRB 扫描；点击行真实出声，吸顶条 `正在播放：Tagged Probe Song · Probe Artist`、徽标、定位可用；停止清空；第二行 FLAC 可播。
+  - 120 文件真实元数据查询测试：`BIGQUERY scan_added=120 total=120 titlePages=4 uniqueTitles=120 searchMatched=60 yearRange=2019-2023 locatedTitle=Track 60 anchor=14`；4 页标题排序无重复/缺口、降序反转、自然顺序断言、搜索 60 条、定位页、搜索排除空页、路径查找命中/未知返回 null。
+- **局限**：当前播单为临时单曲，队列/四模式/重启恢复留 S1-03；侧栏未实现最近播放/收藏/歌单/设置；专辑卡片入口只是以专辑名搜索（非精确 album filter/详情）；搜索为 LIKE 子串、无拼音搜索/FTS/NFC；排序键多音字按 pinyin 3.3.0 短语词典；数字自然排序只保证 <12 位；游标 HMAC 密钥按 store 实例随机，close/reopen 后旧游标 invalidCursor（UI 会重新从第一页取）；改序全量读取全部曲目（3k 未验证）；拖拽手势与失败注入未自动化；旧 S1-01 `LibraryPage` 保留作回归但不再是主界面；未推送/CI 未远端执行；新增依赖 license 归集留发布前。
+- **判定**：**S1-02 功能通过（带素材与范围限制）**；S1/P1 未完成。证据：[PC 所有歌曲 S1-02 验证](../evidence/2026-12-25-pc-all-songs-s1-02.md)、[pc_core README](../../services/pc_core/README.md)。
+- **下一步 S1-03**：队列/四模式/按端持久化/重启恢复/自然播放/基础播放页/底栏；把 All Songs 行点击从单曲 `audioPlay` 改为真实队列上下文；保留定位/跟随/改序并补切换模式不重排/不打断、30 分钟稳定、重启恢复与不可用曲跳过等验收；必要时 schema v3（队列/播放状态）需新增迁移。
