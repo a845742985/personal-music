@@ -105,7 +105,8 @@ PIN 与锁定规则（状态全部在内存中、单 isolate 同步更新）：
   - 合法且可满足：`206 Partial Content`，带 `Content-Range: bytes <start>-<end>/<size>`、该片的 `Content-Length`、`Accept-Ranges: bytes`、`Content-Type`、`ETag`；正文严格为对应的原始字节片段。
   - 无效/不可满足（起点越界、start > end、语法错误、`-0`、单位不是 `bytes`、多个范围、数字溢出等）：`416 RANGE_NOT_SATISFIABLE`，JSON 错误信封，带 `Content-Range: bytes */<size>` 与 `Accept-Ranges: bytes`。416 不撤销 token。
 - ETag 为启动时基于修改时间（微秒）和大小生成的强校验值，形如 `"<mtimeHex>-<sizeHex>"`，同一文件重复请求保持稳定。
-- 未实现：`If-Range`、`If-None-Match`/`If-Modified-Since` 等条件请求、多段/multipart Range、`bytes` 以外的单位、转码。GET 路由由 shelf_router 自动附带 HEAD 支持，但 HEAD 不属于本探针契约，也未做专门测试。
+- 未实现：`If-Range`、`If-None-Match`/`If-Modified-Since` 等条件请求、多段/multipart Range、`bytes` 以外的单位、转码。
+- HEAD 由 shelf_router 对 GET 的自动映射支持：鉴权、Range 校验与文件可读性检查同 GET；HEAD 打开文件确认可读后**立即关闭句柄**，只返回状态与头（`Content-Length`、`Content-Range`、`ETag` 等），不构造响应体。这样避免 shelf_router 丢弃未被监听的响应流、导致 `RandomAccessFile` 从未进入 `finally` 而泄漏/锁文件。HEAD 的错误响应无正文（HTTP HEAD 语义）；已由 100 次连续 HEAD 后文件可删除、以及 206 headers-only + `Content-Range`/`Content-Length` 测试覆盖。
 
 ### 统一错误信封与路由
 
@@ -153,7 +154,7 @@ dart test -r expanded
 2026-12-25 在 Windows x64 + Dart 3.14.4 上实测：
 
 - `dart analyze`：0 issue。
-- `dart test`：89 个测试全部通过（测试通过真实 `HttpClient` 请求绑定 `127.0.0.1` 的临时端口服务；媒体为临时目录中的合成字节文件，不是真实音频；TTL/锁定用注入时钟，无需 sleep）。新增 `missing_file_http_test.dart` 覆盖“启动后删除文件 → JSON 404、无路径/异常泄漏”。
+- `dart test`：92 个测试全部通过（测试通过真实 `HttpClient` 请求绑定 `127.0.0.1` 的临时端口服务；媒体为临时目录中的合成字节文件，不是真实音频；TTL/锁定用注入时钟，无需 sleep）。新增 `missing_file_http_test.dart` 覆盖“启动后删除文件 → JSON 404、无路径/异常泄漏”，`head_http_test.dart` 覆盖 HEAD 关闭句柄/无文件锁、206 headers-only、401/416。
 - 契约包 `packages/pm_contract` 另有 14 个测试全部通过、analyze 0 issue。
 - CLI 子进程冒烟（`dart run bin/pc_core_server.dart --media <临时目录> --pin 742913 --port 0`）：启动行打印实际端口；`/api/info` 200、配对 201（43 字符 token）、带 token 的 `Range: bytes=0-15` 返回 206 且 16 字节与夹具逐字节一致（`Content-Range: bytes 0-15/256`）；无 token 请求 401；服务日志只有启动行与 4 条请求行，不含 PIN/token/Bearer/媒体路径/文件名，stderr 为空。该冒烟仅在本机回环接口执行。
 
@@ -164,6 +165,7 @@ dart test -r expanded
 | `test/info_pair_http_test.dart` | 真实 HTTP：info 非敏感字段；配对 201、错误 PIN、一次性 PIN 与并发；5 次错误锁定/`Retry-After`/60 秒后解锁；计数清零；300 秒 TTL 边界；非法请求体不消耗 PIN；413；自定义参数 |
 | `test/stream_http_test.dart` | 真实 HTTP：无/错/畸形 token 401；鉴权优先；完整 200；闭/开/后缀 Range 的 206 与逐字节精确比较；超尾截断；无效 Range 416；未知曲目 404；子目录/`..` 拒绝；URL 编码中文/空格文件名；空文件；单文件模式；未知路由 404；错误方法 405 与 `Allow` |
 | `test/missing_file_http_test.dart` | 启动后删除已收录文件：带 token 的 GET/Range 返回 JSON 404，响应与日志不含临时目录、文件名、异常类/栈 |
+| `test/head_http_test.dart` | 100 次连续 HEAD 后文件仍可删除（Windows 无残留句柄/锁）；HEAD Range 返回 206 headers-only 与正确 `Content-Range`/`Content-Length`；无 token 401、越界 Range 416、删除后 404；HEAD 错误无正文 |
 | `test/logging_http_test.dart` | 日志行严格四段；启动/请求日志不含 PIN、token、Authorization、设备名、文件名、媒体路径、查询秘密；错误响应不含路径/栈 |
 | `test/pairing_service_test.dart` | TokenStore 只存 SHA-256、32 字节 token 形状/唯一性；PIN 一次性、TTL 边界、错误计数、锁定/`Retry-After`/解锁、并发状态机 |
 | `test/range_parser_test.dart` | 闭/开/后缀/截断/单字节/空文件/负大小；各类非法 Range |
@@ -179,7 +181,7 @@ dart test -r expanded
 - **配对/设备管理缺口**：token 无过期、无单独撤销接口、无设备列表/解除配对/持久化；重启后全部失效。重复配对同一设备会得到多个有效 token（在各自进程生命周期内）。
 - **未实现的端点/能力**：曲库、专辑、搜索、歌单、上传、标签写回、封面、SSE、mDNS、QR 码、CORS、转码、多段 Range、条件请求、上传续传等均不在本探针内。
 - **未验证/已知限制（S0 探针可接受，V1 前处理）**：大文件、高并发、慢客户端、客户端中途断开、运行中同名替换媒体文件（需重启）、Windows 非本机网卡/防火墙；未做内存与背压压测。`_readJsonBody` 对超限请求体只丢弃不设总上限/读取超时；`close()` 默认非 force，流式连接可能拖慢退出；单一内存 PIN 的全局 60s 锁定可被未认证请求用于 DoS；多段/非 `bytes` Range 统一按本探针契约返回 416（不是完整 RFC 行为）。
-- **独立 QA 复核（2026-12-25）**：已完成；发现“启动后删除文件时响应流异步异常把完整路径/栈写到 stderr”的 P1，已改为先打开 `RandomAccessFile` 再发响应、流内异常只结束流并始终关闭句柄，新增 1 个 HTTP 测试（总计 89）并用真实 CLI 删除文件复核 JSON 404 + stderr 0 字节。其余 P2 已在开发记录登记。
+- **独立 QA 复核（2026-12-25）**：首轮发现“启动后删除文件时响应流异步异常把完整路径/栈写到 stderr”的 P1，已改为先打开 `RandomAccessFile` 再发响应、流内异常只结束流并始终关闭句柄，新增 1 个 HTTP 测试并用真实 CLI 删除文件复核 JSON 404 + stderr 0 字节。聚焦复评确认 3 个 P1 关闭、无新 P0/P1，并发现 HEAD 残留文件句柄的 P2；已修复并新增 `head_http_test.dart`（3 个用例，总计 92）。其余 P2 仍记录为 S0 探针限制，V1 前处理。
 
 ## 依赖
 

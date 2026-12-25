@@ -8,7 +8,7 @@ Windows 桌面端 + Android App 的本地优先音乐库/播放器：PC 管理�
 
 - 本地基线、MIT License、计划/PRD/开发记录已入库；远端推送因认证与网络阻塞，未完成。
 - 工具链：Flutter 3.50.4 / Dart 3.14.4、JDK 17、Android SDK 36、Rust 1.101 GNU 探针工具链已落 D 盘；**无 MSVC/CMake、无 Android 真机**。
-- 可复核探针：Dart LAN 配对/Range 服务（103 项测试 + 真实 CLI HTTP 冒烟）、Rust 解码/WASAPI 输出（40 项测试，默认端点真实输出、混合采样率切歌、30 分钟长稳）；Android 骨架产出 arm64 debug APK（Kotlin 12 项测试、签名/16KB 对齐核验），但未在真机运行。
+- 可复核探针：Dart LAN 配对/Range 服务（106 项测试 + 真实 CLI HTTP 冒烟，含 HEAD 句柄修复）、Rust 解码/WASAPI 输出（40 项测试，默认端点真实输出、混合采样率切歌、30 分钟长稳）；Android 骨架产出 arm64 debug APK（Kotlin 12 项测试、签名/16KB 对齐核验），但未在真机运行。
 - 未关闭：Windows Flutter/FRB 构建与真实音频 UI、Android 真机全部链路、手机端 LAN 流式、防火墙、远端 CI。完整边界见[开发记录](docs/开发记录/README.md)。
 
 ## 文档入口

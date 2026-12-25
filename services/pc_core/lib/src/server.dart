@@ -301,29 +301,29 @@ class PcCoreServer {
       throw _trackUnavailable;
     }
 
-    if (range == null) {
-      return Response(
-        200,
-        body: _readRange(reader, 0, track.size),
-        headers: <String, String>{
-          'content-type': track.contentType,
-          'content-length': '${track.size}',
-          'accept-ranges': 'bytes',
-          'etag': track.etag,
-        },
-      );
+    final status = range == null ? 200 : 206;
+    final length = range?.length ?? track.size;
+    final headers = <String, String>{
+      'content-type': track.contentType,
+      'content-length': '$length',
+      'accept-ranges': 'bytes',
+      'etag': track.etag,
+      if (range != null)
+        'content-range': 'bytes ${range.start}-${range.end}/${track.size}',
+    };
+
+    // shelf_router answers HEAD by discarding the GET body without listening
+    // to it. A lazy async* body would never reach its finally block and the
+    // open reader would stay locked. Close it here and send headers only.
+    if (request.method == 'HEAD') {
+      await reader.close();
+      return Response(status, headers: headers);
     }
 
     return Response(
-      206,
-      body: _readRange(reader, range.start, range.length),
-      headers: <String, String>{
-        'content-type': track.contentType,
-        'content-length': '${range.length}',
-        'content-range': 'bytes ${range.start}-${range.end}/${track.size}',
-        'accept-ranges': 'bytes',
-        'etag': track.etag,
-      },
+      status,
+      body: _readRange(reader, range?.start ?? 0, length),
+      headers: headers,
     );
   }
 

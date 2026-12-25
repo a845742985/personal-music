@@ -30,7 +30,7 @@
 | S0-03 | 仓库骨架与 CI | 部分完成（CI/Windows 未闭合） | Dart 契约/服务、Rust CLI、Flutter Android/PC 壳、`android_media` 插件、CI YAML 已建立；Android 构建/测试通过；**Windows Flutter/FRB 未构建**，**CI 未在远端执行** |
 | S0-04 | Windows 真实音频 | 探针有证据；验收未通过 | Rust CLI：40 tests、fmt/clippy；真实默认 WASAPI 端点 44.1/48/96 kHz 混采播放、暂停/seek/续播成功；**30 分钟长稳完成**（1,801 s、exit 0、0 流错误/0 解码失败/0 削波）；无 Flutter UI/FRB/MSVC、无回环/人耳确认 |
 | S0-05 | Android 真机音频 | 阻塞（设备） | Media3 `PlaybackService`（唯一真源、无 headless）与 MethodChannel 探针、controller allowlist、通知权限状态/清理已实现；arm64 debug APK 构建/签名/16KB 对齐验证通过；Kotlin 12 tests；**adb 为空，所有真机行为未验证** |
-| S0-06 | 最小 LAN 配对与流式 | 服务端探针完成；端到端未验证 | Dart 103 tests（14+89）通过；真实 CLI HTTP 冒烟通过（PIN 一次性/TTL/锁定、Bearer 401、Range 206/416、错路径 404、删除文件 JSON 404 且无路径/栈泄漏、日志脱敏）；**无 Android 客户端/无 LAN 真机/无防火墙验证** |
+| S0-06 | 最小 LAN 配对与流式 | 服务端探针完成；端到端未验证 | Dart **106 tests（14+92）**通过；真实 CLI HTTP 冒烟通过（PIN 一次性/TTL/锁定、Bearer 401、Range 206/416、错路径 404、删除文件 JSON 404 且无路径/栈泄漏、日志脱敏）；HEAD 句柄泄漏修复并补 3 个测试；**无 Android 客户端/无 LAN 真机/无防火墙验证** |
 | S0-07 | 实测与重估 | 部分完成（不校准周期估算） | 角色投入/墙钟/测试/阻塞已记录；缺少单人有效工时数据，S0 未关闭，不能据多人并行会话重算 S1–S5 人日/日历；见 §5 与 [技术决策](技术决策-S0.md) |
 
 ## 3. 角色分工与主会话判定
@@ -43,7 +43,7 @@
 | `dart-dev` | 实现 `packages/pm_contract` + `services/pc_core`（初版 102 tests、README） | 主会话独立复测通过；其 P1 异步异常泄漏由 lead 修复并补测 |
 | `rust-audio-dev` | 实现 `native/rust_core` 音频探针、9 个合成夹具、15 份证据日志及 README（含限制） | 主会话复测 40 tests/fmt/clippy、跑 30 分钟长稳并追加格式化后复核日志（共 16 份）；判定仅探针通过，不是 S0-04 验收 |
 | `android-dev` | 搭建 Flutter Android/PC 壳、`android_media` 插件、APK 构建与首次文档 | 主会话复核构建/APK；其 controller 无限制/通知状态等由 QA 发现后 lead 修复并重建 |
-| `qa-reviewer` | 只读独立复核全部代码、证据、CI；0 P0、3 P1、14 P2；确认 S0 未通过、诚实性可接受 | 3 个 P1 已修复复测；其余 P2 分拣：关键项已修或登记为探针已知限制；复核结论已纳入本记录 |
+| `qa-reviewer` | 只读独立复核全部代码、证据、CI；首轮 0 P0、3 P1、14 P2，确认 S0 未通过、诚实性可接受；聚焦复评确认 3 个 P1 关闭、无新 P0/P1，新发现 HEAD 残留句柄 P2 | 3 个 P1 已修复复测；HEAD P2 已修复并补 3 个测试（Dart 106 tests）；其余 P2 分拣：关键项已修或登记为探针已知限制；复核结论已纳入本记录 |
 
 ## 4. 工作日志（2026-12-25）
 
@@ -53,7 +53,7 @@
 - Rust 音频探针：Symphonia 解码 WAV/FLAC/MP3→f32→增益/削波→cpal 0.18.2 WASAPI shared；9 个合成夹具；44.1/48/96k 真实切歌、暂停/seek、i16、列表循环、错误文件等有日志；30 分钟长稳完成（1,801 s、exit 0、1,201 起播、900 次重建 avg gap 7.710 ms、0 流错误/0 解码失败/0 削波、CPU≈0.94% 单核、WS 16.8–17.4 MB）。
 - Android 骨架：Flutter Android/PC 壳 + `android_media`（MediaSessionService+ExoPlayer 为唯一真源、MethodChannel 探针）；经 6 次构建尝试（AGP 非 ASCII 路径、Kotlin Listener 类型、慢依赖下载），最终 `flutter build apk --debug --target-platform android-arm64` 成功；无真机。
 - 独立 QA：发现 3 个 P1 与 14 个 P2；确认 S0 未通过且未发现假成功。
-- QA 修复与复测：① Dart 删除媒体文件时异步流异常把完整路径/栈写到 stderr → 先打开 `RandomAccessFile` 再发响应，失败 JSON 404，新增测试；103 tests、真实 CLI stderr 0 字节。② Android `PlaybackService` 无限制接受 controller → `onConnect` allowlist（本 App/trusted）+ 4 个 JVM 单测，重建 APK；③ `scripts/env.ps1` PS 5.1 编码问题 → ASCII 重写并 dot-source 复测 cargo 40 tests。另修通知状态 `notRequested`、挂起 Future 清理、CI 漏测/NDK/licenses/APK 校验、Gradle heap、16KB/文档一致性。
+- QA 修复与复测：① Dart 删除媒体文件时异步流异常把完整路径/栈写到 stderr → 先打开 `RandomAccessFile` 再发响应，失败 JSON 404，新增测试；103 tests、真实 CLI stderr 0 字节。② Android `PlaybackService` 无限制接受 controller → `onConnect` allowlist（本 App/trusted）+ 4 个 JVM 单测，重建 APK；③ `scripts/env.ps1` PS 5.1 编码问题 → ASCII 重写并 dot-source 复测 cargo 40 tests。另修通知状态 `notRequested`、挂起 Future 清理、CI 漏测/NDK/licenses/APK 校验、Gradle heap、16KB/文档一致性。独立 QA 聚焦复评确认 3 个 P1 关闭、无新 P0/P1，发现 HEAD 残留文件句柄 P2；已使 HEAD 立即关闭句柄、增加 `head_http_test.dart`（3 用例，106 tests），100 次 HEAD 后文件可删除。
 - 最终 APK（clean 构建）：`flutter clean` + `pub get` + `flutter build apk --debug --target-platform android-arm64` → **89,887,492 B**，SHA-256 `1DA52F942BCF6664791E44CA5D356CAA8063943CA50659943686A88C341DA6B1`（Gradle 21.0 s；日志 `android-debug-build-final-clean.log`）；仅 arm64，min 26/target 36/compile 36，v2 debug 签名通过，zipalign 16KB 通过，两个 `.so` LOAD align `0x10000`；**未安装真机**。此前多次改动后的增量 APK 为 114,482,512 B，`flutter clean` 后恢复 89.9 MB，判定为脏增量产物、不采用。
 - 提交与干净副本：`ccc0999`（实现/证据）→ `de80aaf`（QA P1 修复、controller allowlist、env.ps1、CI/文档）。克隆 `de80aaf` 到 `D:\toolchains\cache\clean-checkout-final-de80aaf` 后：Dart 103、Rust 40（fmt/clippy）、Flutter 三处 analyze、plugin 3/app 1、Kotlin 12 均通过；Android arm64 clean build exit 0（27.3 s），clone 产物 89,887,616 B / SHA-256 `9BA5F9DDB71C910938ADD25DF5D83882D9E077F821AB6B62779F679879F69B49`；clone 无 gradlew，由 Flutter 构建时再生（所以 CI 的 Kotlin 测试在 build 之后）；debug APK 受路径/时间影响不保证 hash 可复现。最终证据收尾提交见 `git log -1`。
 
@@ -87,7 +87,7 @@
 ## 6. 证据与未验证项
 
 - 证据总索引：[S0 证据索引](../evidence/S0.md)。细节：[环境快照](../evidence/2026-12-25-environment.md)、[Dart 复核](../evidence/2026-12-25-dart-lead-verification.md)、[Android 复核](../evidence/2026-12-25-android-verification.md)、[30 分钟音频长稳](../evidence/2026-12-25-audio-soak.md)、[Rust 证据](../../native/rust_core/evidence/README.md)。
-- **已实测**：本地基线/标签；工具链版本与环境脚本；Dart 103 tests + 回环 HTTP 冒烟；Rust 40 tests、fmt/clippy、真实 WASAPI 渲染、30 分钟长稳；Android Flutter analyze/tests、Kotlin 12 tests、arm64 APK clean 构建/清单/签名/16KB 对齐；干净副本 `de80aaf` 全量本地校验通过；独立 QA 复核。
+- **已实测**：本地基线/标签；工具链版本与环境脚本；Dart 106 tests + 回环 HTTP 冒烟；Rust 40 tests、fmt/clippy、真实 WASAPI 渲染、30 分钟长稳；Android Flutter analyze/tests、Kotlin 12 tests、arm64 APK clean 构建/清单/签名/16KB 对齐；干净副本 `de80aaf` 全量本地校验通过（HEAD 修复后 Dart 单包干净副本见下一提交的证据）；独立 QA 两轮复核。
 - **未验证（S0 未通过的原因）**：Windows Flutter+FRB 构建与 UI（无 MSVC/CMake）；Android 真机安装/启动/真实出声/通知/锁屏/媒体键/后台/熄屏 5 分钟/Activity 重建/权限弹窗/Android 14+ FGS/controller allowlist 运行行为；Android LAN 客户端与真机流式；Windows 防火墙提示/放行；回环录音/人耳确认；CI 远端执行；远端基线推送；release 构建/签名；默认三 ABI 构建。
 - **遗留 P2（S0 探针可接受，V1 前处理）**：Dart 超限 body 丢弃无总上限/超时、close 非 force、全局 PIN 锁定可被用于 60s DoS、非 bytes/多段 Range 统一 416；Rust 解码 `IoError`/跳过包时 `probe/play` 可能 exit 0；Android `onConnect` 系统实际行为与本地文件权限；完整 30 分钟仅在格式化前二进制上跑过（格式化后已短测重建通过）。
 
@@ -108,3 +108,4 @@
 | 2026-12-25 | v0.3 | Android APK 成功、30 分钟长稳完成、独立 QA 启动 |
 | 2026-12-25 | v0.4 | 独立 QA（3 P1/14 P2）；修复 P1 并重建 APK；103 Dart/40 Rust/12 Kotlin tests；文档一致化；S0 未通过结论封存 |
 | 2026-12-25 | v0.5 | 发现并排除脏增量 114.5MB APK；clean 重建 89.9MB、重新核验；最终干净 clone `de80aaf` 全量通过；补齐证据日志/哈希；S0 仍未通过 |
+| 2026-12-25 | v0.6 | 独立 QA 聚焦复评确认 3 个 P1 关闭；修复其新发现的 HEAD 句柄泄漏 P2，Dart 106 tests；干净副本复测 Dart；S0 仍未通过 |

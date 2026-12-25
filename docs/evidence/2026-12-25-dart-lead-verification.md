@@ -1,6 +1,6 @@
 # 主会话独立复核：Dart 契约与 LAN 服务探针（2026-12-25）
 
-> 执行人：lead（未使用实现 agent 的测试结果代替）｜环境：Windows 11 x64，Dart 3.14.4，`PUB_CACHE=D:\toolchains\cache\pub`｜基线：`9c6e172` + 本轮工作树（待提交）
+> 执行人：lead（未使用实现 agent 的测试结果代替）｜环境：Windows 11 x64，Dart 3.14.4，`PUB_CACHE=D:\toolchains\cache\pub`｜基线：`9c6e172` + 本轮实现 `ccc0999`/`de80aaf` + 收尾改动
 
 ## 单元/HTTP 测试
 
@@ -14,9 +14,9 @@ dart pub get; dart analyze; dart test
 | 包 | analyze | test | 退出码 |
 | --- | --- | --- | --- |
 | `pm_contract` | No issues found | +14: All tests passed! | 0 |
-| `pc_core` | No issues found | +88: All tests passed!（修复前） | 0 |
+| `pc_core` | No issues found | +92: All tests passed!（final） | 0 |
 
-首轮 102 通过 / 0 失败（14+88）。独立 QA 发现“启动后文件被删除时，响应流异步异常向 stderr 泄漏完整路径/栈”的 P1 后，主会话修改 `server.dart`：鉴权/Range 校验后先打开 `RandomAccessFile`，文件不可用返回 JSON 404；流式读取中异常只结束流并始终关闭句柄。新增 `test/missing_file_http_test.dart` 后，`pc_core` **89 tests** 通过（合计 **103**）；另用真实 CLI 复现删除场景得到 JSON 404、stderr **0 字节**、日志无完整路径/文件名/异常类。
+测试演进：首轮 14+88 = 102 通过。独立 QA 发现“启动后文件被删除时，响应流异步异常向 stderr 泄漏完整路径/栈”的 P1 后，主会话修改 `server.dart`（鉴权/Range 校验后先打开 `RandomAccessFile`，文件不可用返回 JSON 404；流式读取异常只结束流并始终关闭句柄），新增 `missing_file_http_test.dart` → 89。聚焦复评确认 P1 关闭，并发现 HEAD 残留句柄的 P2；主会话修复（HEAD 验证可读后立即关闭，不再把懒加载流交给会被 shelf_router 丢弃的 body），新增 `head_http_test.dart` 3 个用例 → **92**。最终 `pm_contract` 14 + `pc_core` 92 = **106 通过 / 0 失败**，analyze 0 issue；另用真实 CLI 复现删除场景得到 JSON 404、stderr **0 字节**、日志无完整路径/文件名/异常类。
 
 ## 真实进程 HTTP 冒烟（127.0.0.1:63765，临时端口）
 
@@ -59,6 +59,12 @@ stderr 0 bytes；stdout 仅启动行 + POST /api/pair 201 + GET /api/stream/<tra
 ```
 
 新增测试 `services/pc_core/test/missing_file_http_test.dart` 覆盖普通 GET 与带 Range 的 404、响应和日志不含路径/文件名/异常类。
+
+## QA 聚焦复评 + HEAD 修复（P2）
+
+- 聚焦复评：Dart P1、Android controller P1、env.ps1 P1 全部确认关闭；无新 P0/P1；指出 HEAD 请求打开 `RandomAccessFile` 后响应体被 shelf_router 丢弃，懒加载流不进入 `finally`，实测 100 次 HEAD 句柄 176→277 且文件被锁。
+- 修复：`_handleStream` 在 HEAD 时验证文件可读后立即 `reader.close()`，只返回状态和响应头（`Content-Length`/`Content-Range`/`ETag`），不构造响应体；GET 的流式路径不变。
+- 验证：`head_http_test.dart` 3 用例通过——100 次 HEAD 后 `deleteSync()` 成功（Windows 无残留句柄）、Range HEAD 返回 206 headers-only（`Content-Range: bytes 0-3/257`、`Content-Length: 4`）、无 token 401、越界 Range 416、删除后 HEAD 404。合计 pc_core 92 tests / 0 失败。
 
 ## 边界
 
