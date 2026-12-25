@@ -247,3 +247,68 @@ class ManualOrderSnapshot {
   final List<LibraryTrack> tracks;
   final int orderRevision;
 }
+
+/// Persisted offline playback state.
+///
+/// [queueTrackIds] preserves queue order and duplicates; IDs do not have to
+/// exist in the library. New databases start with an empty queue,
+/// [currentIndex] `-1`, [positionMs] `0`, [playMode] `sequential`, and
+/// [volume] `1.0`.
+class PlaybackStateRecord {
+  const PlaybackStateRecord({
+    required List<String> queueTrackIds,
+    required this.currentIndex,
+    required this.positionMs,
+    required this.playMode,
+    required this.volume,
+  }) : _queueTrackIds = queueTrackIds;
+
+  final List<String> _queueTrackIds;
+
+  /// Queue track IDs in play order.
+  ///
+  /// The returned list is unmodifiable and is not backed by the record's
+  /// internal list, so callers cannot mutate the record through it.
+  List<String> get queueTrackIds => List<String>.unmodifiable(_queueTrackIds);
+
+  final int currentIndex;
+  final int positionMs;
+  final String playMode;
+  final double volume;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is PlaybackStateRecord &&
+        other.currentIndex == currentIndex &&
+        other.positionMs == positionMs &&
+        other.playMode == playMode &&
+        other.volume == volume &&
+        _stringListsEqual(other._queueTrackIds, _queueTrackIds);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAll(_queueTrackIds),
+    currentIndex,
+    positionMs,
+    playMode,
+    volume,
+  );
+
+  @override
+  String toString() {
+    return 'PlaybackStateRecord(queueTrackIds: $_queueTrackIds, '
+        'currentIndex: $currentIndex, positionMs: $positionMs, '
+        'playMode: $playMode, volume: $volume)';
+  }
+}
+
+bool _stringListsEqual(List<String> a, List<String> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var index = 0; index < a.length; index++) {
+    if (a[index] != b[index]) return false;
+  }
+  return true;
+}

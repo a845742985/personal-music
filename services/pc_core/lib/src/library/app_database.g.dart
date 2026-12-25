@@ -2840,6 +2840,462 @@ class LibraryStateCompanion extends UpdateCompanion<LibraryStateRow> {
   }
 }
 
+class $PlaybackStatesTable extends PlaybackStates
+    with TableInfo<$PlaybackStatesTable, PlaybackStateRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PlaybackStatesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _queueJsonMeta = const VerificationMeta(
+    'queueJson',
+  );
+  @override
+  late final GeneratedColumn<String> queueJson = GeneratedColumn<String>(
+    'queue_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _currentIndexMeta = const VerificationMeta(
+    'currentIndex',
+  );
+  @override
+  late final GeneratedColumn<int> currentIndex = GeneratedColumn<int>(
+    'current_index',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _positionMsMeta = const VerificationMeta(
+    'positionMs',
+  );
+  @override
+  late final GeneratedColumn<int> positionMs = GeneratedColumn<int>(
+    'position_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _playModeMeta = const VerificationMeta(
+    'playMode',
+  );
+  @override
+  late final GeneratedColumn<String> playMode = GeneratedColumn<String>(
+    'play_mode',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _volumeMeta = const VerificationMeta('volume');
+  @override
+  late final GeneratedColumn<double> volume = GeneratedColumn<double>(
+    'volume',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    queueJson,
+    currentIndex,
+    positionMs,
+    playMode,
+    volume,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'playback_state';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PlaybackStateRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('queue_json')) {
+      context.handle(
+        _queueJsonMeta,
+        queueJson.isAcceptableOrUnknown(data['queue_json']!, _queueJsonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_queueJsonMeta);
+    }
+    if (data.containsKey('current_index')) {
+      context.handle(
+        _currentIndexMeta,
+        currentIndex.isAcceptableOrUnknown(
+          data['current_index']!,
+          _currentIndexMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_currentIndexMeta);
+    }
+    if (data.containsKey('position_ms')) {
+      context.handle(
+        _positionMsMeta,
+        positionMs.isAcceptableOrUnknown(data['position_ms']!, _positionMsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMsMeta);
+    }
+    if (data.containsKey('play_mode')) {
+      context.handle(
+        _playModeMeta,
+        playMode.isAcceptableOrUnknown(data['play_mode']!, _playModeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_playModeMeta);
+    }
+    if (data.containsKey('volume')) {
+      context.handle(
+        _volumeMeta,
+        volume.isAcceptableOrUnknown(data['volume']!, _volumeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_volumeMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PlaybackStateRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PlaybackStateRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      queueJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}queue_json'],
+      )!,
+      currentIndex: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}current_index'],
+      )!,
+      positionMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position_ms'],
+      )!,
+      playMode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}play_mode'],
+      )!,
+      volume: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}volume'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PlaybackStatesTable createAlias(String alias) {
+    return $PlaybackStatesTable(attachedDatabase, alias);
+  }
+}
+
+class PlaybackStateRow extends DataClass
+    implements Insertable<PlaybackStateRow> {
+  final int id;
+  final String queueJson;
+  final int currentIndex;
+  final int positionMs;
+  final String playMode;
+  final double volume;
+  final DateTime updatedAt;
+  const PlaybackStateRow({
+    required this.id,
+    required this.queueJson,
+    required this.currentIndex,
+    required this.positionMs,
+    required this.playMode,
+    required this.volume,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['queue_json'] = Variable<String>(queueJson);
+    map['current_index'] = Variable<int>(currentIndex);
+    map['position_ms'] = Variable<int>(positionMs);
+    map['play_mode'] = Variable<String>(playMode);
+    map['volume'] = Variable<double>(volume);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  PlaybackStatesCompanion toCompanion(bool nullToAbsent) {
+    return PlaybackStatesCompanion(
+      id: Value(id),
+      queueJson: Value(queueJson),
+      currentIndex: Value(currentIndex),
+      positionMs: Value(positionMs),
+      playMode: Value(playMode),
+      volume: Value(volume),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory PlaybackStateRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PlaybackStateRow(
+      id: serializer.fromJson<int>(json['id']),
+      queueJson: serializer.fromJson<String>(json['queueJson']),
+      currentIndex: serializer.fromJson<int>(json['currentIndex']),
+      positionMs: serializer.fromJson<int>(json['positionMs']),
+      playMode: serializer.fromJson<String>(json['playMode']),
+      volume: serializer.fromJson<double>(json['volume']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'queueJson': serializer.toJson<String>(queueJson),
+      'currentIndex': serializer.toJson<int>(currentIndex),
+      'positionMs': serializer.toJson<int>(positionMs),
+      'playMode': serializer.toJson<String>(playMode),
+      'volume': serializer.toJson<double>(volume),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  PlaybackStateRow copyWith({
+    int? id,
+    String? queueJson,
+    int? currentIndex,
+    int? positionMs,
+    String? playMode,
+    double? volume,
+    DateTime? updatedAt,
+  }) => PlaybackStateRow(
+    id: id ?? this.id,
+    queueJson: queueJson ?? this.queueJson,
+    currentIndex: currentIndex ?? this.currentIndex,
+    positionMs: positionMs ?? this.positionMs,
+    playMode: playMode ?? this.playMode,
+    volume: volume ?? this.volume,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  PlaybackStateRow copyWithCompanion(PlaybackStatesCompanion data) {
+    return PlaybackStateRow(
+      id: data.id.present ? data.id.value : this.id,
+      queueJson: data.queueJson.present ? data.queueJson.value : this.queueJson,
+      currentIndex: data.currentIndex.present
+          ? data.currentIndex.value
+          : this.currentIndex,
+      positionMs: data.positionMs.present
+          ? data.positionMs.value
+          : this.positionMs,
+      playMode: data.playMode.present ? data.playMode.value : this.playMode,
+      volume: data.volume.present ? data.volume.value : this.volume,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlaybackStateRow(')
+          ..write('id: $id, ')
+          ..write('queueJson: $queueJson, ')
+          ..write('currentIndex: $currentIndex, ')
+          ..write('positionMs: $positionMs, ')
+          ..write('playMode: $playMode, ')
+          ..write('volume: $volume, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    queueJson,
+    currentIndex,
+    positionMs,
+    playMode,
+    volume,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PlaybackStateRow &&
+          other.id == this.id &&
+          other.queueJson == this.queueJson &&
+          other.currentIndex == this.currentIndex &&
+          other.positionMs == this.positionMs &&
+          other.playMode == this.playMode &&
+          other.volume == this.volume &&
+          other.updatedAt == this.updatedAt);
+}
+
+class PlaybackStatesCompanion extends UpdateCompanion<PlaybackStateRow> {
+  final Value<int> id;
+  final Value<String> queueJson;
+  final Value<int> currentIndex;
+  final Value<int> positionMs;
+  final Value<String> playMode;
+  final Value<double> volume;
+  final Value<DateTime> updatedAt;
+  const PlaybackStatesCompanion({
+    this.id = const Value.absent(),
+    this.queueJson = const Value.absent(),
+    this.currentIndex = const Value.absent(),
+    this.positionMs = const Value.absent(),
+    this.playMode = const Value.absent(),
+    this.volume = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  PlaybackStatesCompanion.insert({
+    this.id = const Value.absent(),
+    required String queueJson,
+    required int currentIndex,
+    required int positionMs,
+    required String playMode,
+    required double volume,
+    required DateTime updatedAt,
+  }) : queueJson = Value(queueJson),
+       currentIndex = Value(currentIndex),
+       positionMs = Value(positionMs),
+       playMode = Value(playMode),
+       volume = Value(volume),
+       updatedAt = Value(updatedAt);
+  static Insertable<PlaybackStateRow> custom({
+    Expression<int>? id,
+    Expression<String>? queueJson,
+    Expression<int>? currentIndex,
+    Expression<int>? positionMs,
+    Expression<String>? playMode,
+    Expression<double>? volume,
+    Expression<DateTime>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (queueJson != null) 'queue_json': queueJson,
+      if (currentIndex != null) 'current_index': currentIndex,
+      if (positionMs != null) 'position_ms': positionMs,
+      if (playMode != null) 'play_mode': playMode,
+      if (volume != null) 'volume': volume,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  PlaybackStatesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? queueJson,
+    Value<int>? currentIndex,
+    Value<int>? positionMs,
+    Value<String>? playMode,
+    Value<double>? volume,
+    Value<DateTime>? updatedAt,
+  }) {
+    return PlaybackStatesCompanion(
+      id: id ?? this.id,
+      queueJson: queueJson ?? this.queueJson,
+      currentIndex: currentIndex ?? this.currentIndex,
+      positionMs: positionMs ?? this.positionMs,
+      playMode: playMode ?? this.playMode,
+      volume: volume ?? this.volume,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (queueJson.present) {
+      map['queue_json'] = Variable<String>(queueJson.value);
+    }
+    if (currentIndex.present) {
+      map['current_index'] = Variable<int>(currentIndex.value);
+    }
+    if (positionMs.present) {
+      map['position_ms'] = Variable<int>(positionMs.value);
+    }
+    if (playMode.present) {
+      map['play_mode'] = Variable<String>(playMode.value);
+    }
+    if (volume.present) {
+      map['volume'] = Variable<double>(volume.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlaybackStatesCompanion(')
+          ..write('id: $id, ')
+          ..write('queueJson: $queueJson, ')
+          ..write('currentIndex: $currentIndex, ')
+          ..write('positionMs: $positionMs, ')
+          ..write('playMode: $playMode, ')
+          ..write('volume: $volume, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2847,6 +3303,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $TracksTable tracks = $TracksTable(this);
   late final $ScanRunsTable scanRuns = $ScanRunsTable(this);
   late final $LibraryStateTable libraryState = $LibraryStateTable(this);
+  late final $PlaybackStatesTable playbackStates = $PlaybackStatesTable(this);
   late final Index idxTracksManualOrder = Index(
     'idx_tracks_manual_order',
     'CREATE INDEX idx_tracks_manual_order ON tracks (manual_rank, id)',
@@ -2884,6 +3341,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     tracks,
     scanRuns,
     libraryState,
+    playbackStates,
     idxTracksManualOrder,
     idxTracksSortTitle,
     idxTracksSortArtist,
@@ -4243,6 +4701,248 @@ typedef $$LibraryStateTableProcessedTableManager =
       LibraryStateRow,
       PrefetchHooks Function()
     >;
+typedef $$PlaybackStatesTableCreateCompanionBuilder =
+    PlaybackStatesCompanion Function({
+      Value<int> id,
+      required String queueJson,
+      required int currentIndex,
+      required int positionMs,
+      required String playMode,
+      required double volume,
+      required DateTime updatedAt,
+    });
+typedef $$PlaybackStatesTableUpdateCompanionBuilder =
+    PlaybackStatesCompanion Function({
+      Value<int> id,
+      Value<String> queueJson,
+      Value<int> currentIndex,
+      Value<int> positionMs,
+      Value<String> playMode,
+      Value<double> volume,
+      Value<DateTime> updatedAt,
+    });
+
+class $$PlaybackStatesTableFilterComposer
+    extends Composer<_$AppDatabase, $PlaybackStatesTable> {
+  $$PlaybackStatesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get queueJson => $composableBuilder(
+    column: $table.queueJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get currentIndex => $composableBuilder(
+    column: $table.currentIndex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get positionMs => $composableBuilder(
+    column: $table.positionMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get playMode => $composableBuilder(
+    column: $table.playMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get volume => $composableBuilder(
+    column: $table.volume,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PlaybackStatesTableOrderingComposer
+    extends Composer<_$AppDatabase, $PlaybackStatesTable> {
+  $$PlaybackStatesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get queueJson => $composableBuilder(
+    column: $table.queueJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get currentIndex => $composableBuilder(
+    column: $table.currentIndex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get positionMs => $composableBuilder(
+    column: $table.positionMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get playMode => $composableBuilder(
+    column: $table.playMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get volume => $composableBuilder(
+    column: $table.volume,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PlaybackStatesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PlaybackStatesTable> {
+  $$PlaybackStatesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get queueJson =>
+      $composableBuilder(column: $table.queueJson, builder: (column) => column);
+
+  GeneratedColumn<int> get currentIndex => $composableBuilder(
+    column: $table.currentIndex,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get positionMs => $composableBuilder(
+    column: $table.positionMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get playMode =>
+      $composableBuilder(column: $table.playMode, builder: (column) => column);
+
+  GeneratedColumn<double> get volume =>
+      $composableBuilder(column: $table.volume, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$PlaybackStatesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PlaybackStatesTable,
+          PlaybackStateRow,
+          $$PlaybackStatesTableFilterComposer,
+          $$PlaybackStatesTableOrderingComposer,
+          $$PlaybackStatesTableAnnotationComposer,
+          $$PlaybackStatesTableCreateCompanionBuilder,
+          $$PlaybackStatesTableUpdateCompanionBuilder,
+          (
+            PlaybackStateRow,
+            BaseReferences<
+              _$AppDatabase,
+              $PlaybackStatesTable,
+              PlaybackStateRow
+            >,
+          ),
+          PlaybackStateRow,
+          PrefetchHooks Function()
+        > {
+  $$PlaybackStatesTableTableManager(
+    _$AppDatabase db,
+    $PlaybackStatesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PlaybackStatesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PlaybackStatesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PlaybackStatesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> queueJson = const Value.absent(),
+                Value<int> currentIndex = const Value.absent(),
+                Value<int> positionMs = const Value.absent(),
+                Value<String> playMode = const Value.absent(),
+                Value<double> volume = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => PlaybackStatesCompanion(
+                id: id,
+                queueJson: queueJson,
+                currentIndex: currentIndex,
+                positionMs: positionMs,
+                playMode: playMode,
+                volume: volume,
+                updatedAt: updatedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String queueJson,
+                required int currentIndex,
+                required int positionMs,
+                required String playMode,
+                required double volume,
+                required DateTime updatedAt,
+              }) => PlaybackStatesCompanion.insert(
+                id: id,
+                queueJson: queueJson,
+                currentIndex: currentIndex,
+                positionMs: positionMs,
+                playMode: playMode,
+                volume: volume,
+                updatedAt: updatedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PlaybackStatesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PlaybackStatesTable,
+      PlaybackStateRow,
+      $$PlaybackStatesTableFilterComposer,
+      $$PlaybackStatesTableOrderingComposer,
+      $$PlaybackStatesTableAnnotationComposer,
+      $$PlaybackStatesTableCreateCompanionBuilder,
+      $$PlaybackStatesTableUpdateCompanionBuilder,
+      (
+        PlaybackStateRow,
+        BaseReferences<_$AppDatabase, $PlaybackStatesTable, PlaybackStateRow>,
+      ),
+      PlaybackStateRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -4255,4 +4955,6 @@ class $AppDatabaseManager {
       $$ScanRunsTableTableManager(_db, _db.scanRuns);
   $$LibraryStateTableTableManager get libraryState =>
       $$LibraryStateTableTableManager(_db, _db.libraryState);
+  $$PlaybackStatesTableTableManager get playbackStates =>
+      $$PlaybackStatesTableTableManager(_db, _db.playbackStates);
 }

@@ -146,34 +146,80 @@ class LibraryState extends Table {
   Set<Column<Object>> get primaryKey => <Column<Object>>{id};
 }
 
-/// Drift database for the PC library. Schema version 2 adds manual order,
-/// stored sort/search keys, and the singleton order-revision row.
-@DriftDatabase(tables: [LibraryRoots, Tracks, ScanRuns, LibraryState])
+/// Singleton row (`id = 1`) holding the persisted offline playback state.
+@DataClassName('PlaybackStateRow')
+class PlaybackStates extends Table {
+  @override
+  String get tableName => 'playback_state';
+
+  IntColumn get id => integer()();
+  TextColumn get queueJson => text().named('queue_json')();
+  IntColumn get currentIndex => integer().named('current_index')();
+  IntColumn get positionMs => integer().named('position_ms')();
+  TextColumn get playMode => text().named('play_mode')();
+  RealColumn get volume => real()();
+  DateTimeColumn get updatedAt => dateTime().named('updated_at')();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{id};
+}
+
+/// Drift database for the PC library. Schema version 3 adds the singleton
+/// playback-state row; version 2 added manual order, stored sort/search keys,
+/// and the singleton order-revision row.
+@DriftDatabase(
+  tables: [LibraryRoots, Tracks, ScanRuns, LibraryState, PlaybackStates],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
       await m.createAll();
-      await customStatement(
-        'INSERT INTO library_state (id, order_revision, updated_at) '
-        'VALUES (1, 0, ?)',
-        <Object?>[_unixNowSeconds()],
-      );
+      await _seedLibraryState();
+      await _seedPlaybackState();
     },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await _migrateFromV1(m);
+      }
+      if (from < 3) {
+        await _migrateFromV2(m);
       }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
+
+  Future<void> _seedLibraryState() async {
+    await customStatement(
+      'INSERT INTO library_state (id, order_revision, updated_at) '
+      'VALUES (1, 0, ?)',
+      <Object?>[_unixNowSeconds()],
+    );
+  }
+
+  /// Seeds the singleton playback-state row with the default offline state.
+  Future<void> _seedPlaybackState() async {
+    await customStatement(
+      'INSERT INTO playback_state '
+      '(id, queue_json, current_index, position_ms, play_mode, volume, '
+      'updated_at) VALUES (1, \'[]\', -1, 0, \'sequential\', 1.0, ?)',
+      <Object?>[_unixNowSeconds()],
+    );
+  }
+
+  /// Upgrades a v2 database to v3 by adding the playback-state table and
+  /// seeding its default singleton row. Existing library rows are untouched.
+  Future<void> _migrateFromV2(Migrator m) async {
+    await m.createTable(playbackStates);
+    await _seedPlaybackState();
+  }
 
   /// Upgrades a v1 database in place without dropping rows, roots, scan runs,
   /// IDs, missing state, or metadata.
@@ -184,11 +230,7 @@ class AppDatabase extends _$AppDatabase {
     await m.addColumn(tracks, tracks.sortAlbum);
     await m.addColumn(tracks, tracks.searchText);
     await m.createTable(libraryState);
-    await customStatement(
-      'INSERT INTO library_state (id, order_revision, updated_at) '
-      'VALUES (1, 0, ?)',
-      <Object?>[_unixNowSeconds()],
-    );
+    await _seedLibraryState();
     for (final statement in _v2IndexStatements) {
       await customStatement(statement);
     }

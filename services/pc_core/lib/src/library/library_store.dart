@@ -19,6 +19,12 @@ import 'sort_keys.dart';
 const int maxScanErrorTextLength = 4000;
 
 const Set<String> _supportedAudioExtensions = <String>{'.mp3', '.flac', '.wav'};
+const Set<String> _supportedPlayModes = <String>{
+  'sequential',
+  'repeatAll',
+  'repeatOne',
+  'shuffle',
+};
 
 const String _searchLikePredicate = r"search_text LIKE ? ESCAPE '\'";
 
@@ -434,6 +440,60 @@ class LibraryStore {
         );
       });
       return nextRevision;
+    });
+  }
+
+  /// Loads the persisted offline playback state.
+  ///
+  /// New and migrated databases contain a default row: an empty queue,
+  /// `currentIndex = -1`, `positionMs = 0`, `playMode = sequential`, and
+  /// `volume = 1.0`. Corrupt or invalid stored values throw [LibraryException]
+  /// with [LibraryErrorCode.invalidPlaybackState]; the message never echoes
+  /// stored data. Loads share the mutation queue, so a load observes every
+  /// save started before it.
+  Future<PlaybackStateRecord> loadPlaybackState() {
+    return _serialized(_loadPlaybackState);
+  }
+
+  /// Persists [state] as the singleton playback state.
+  ///
+  /// Every queue track ID must be a non-empty string; duplicates and IDs not
+  /// present in the library are allowed. An empty queue requires
+  /// `currentIndex == -1`; a non-empty queue requires an index in
+  /// `0..length - 1`. `positionMs` must be non-negative, `volume` must be
+  /// finite and within `0.0..1.0`, and `playMode` must be one of
+  /// `sequential`, `repeatAll`, `repeatOne`, or `shuffle`. Invalid input
+  /// throws [LibraryException] with [LibraryErrorCode.invalidPlaybackState]
+  /// and writes nothing.
+  ///
+  /// Saves share the serial mutation queue, so consecutive saves are applied
+  /// in call order (last writer wins). Saving never modifies tracks, scans,
+  /// manual order, or the order revision.
+  Future<void> savePlaybackState(PlaybackStateRecord state) {
+    return _serialized(() async {
+      final validated = _validatePlaybackState(
+        queueTrackIds: state.queueTrackIds,
+        currentIndex: state.currentIndex,
+        positionMs: state.positionMs,
+        playMode: state.playMode,
+        volume: state.volume,
+      );
+      final queueJson = jsonEncode(validated.queueTrackIds);
+      await _db.transaction(() async {
+        await _db
+            .into(_db.playbackStates)
+            .insertOnConflictUpdate(
+              PlaybackStateRow(
+                id: 1,
+                queueJson: queueJson,
+                currentIndex: validated.currentIndex,
+                positionMs: validated.positionMs,
+                playMode: validated.playMode,
+                volume: validated.volume,
+                updatedAt: _now(),
+              ),
+            );
+      });
     });
   }
 
@@ -1161,6 +1221,116 @@ class LibraryStore {
         .into(_db.libraryState)
         .insert(LibraryStateRow(id: 1, orderRevision: 0, updatedAt: _now()));
     return 0;
+  }
+
+  Future<PlaybackStateRecord> _loadPlaybackState() async {
+    final rows = await _db
+        .customSelect(
+          'SELECT queue_json, current_index, position_ms, play_mode, volume '
+          'FROM playback_state WHERE id = 1 LIMIT 1',
+        )
+        .get();
+    if (rows.isEmpty) {
+      throw const LibraryException(
+        'Stored playback state is missing.',
+        code: LibraryErrorCode.invalidPlaybackState,
+      );
+    }
+    try {
+      final data = rows.first.data;
+      final queueJson = data['queue_json'];
+      if (queueJson is! String) {
+        throw const FormatException('Invalid playback queue.');
+      }
+      final decoded = jsonDecode(queueJson);
+      if (decoded is! List) {
+        throw const FormatException('Invalid playback queue.');
+      }
+      final queueTrackIds = <String>[];
+      for (final Object? item in decoded) {
+        if (item is! String || item.isEmpty) {
+          throw const FormatException('Invalid playback queue.');
+        }
+        queueTrackIds.add(item);
+      }
+      final currentIndex = data['current_index'];
+      final positionMs = data['position_ms'];
+      final playMode = data['play_mode'];
+      final volume = data['volume'];
+      if (currentIndex is! int || positionMs is! int) {
+        throw const FormatException('Invalid playback numbers.');
+      }
+      if (playMode is! String || volume is! num) {
+        throw const FormatException('Invalid playback fields.');
+      }
+      return _validatePlaybackState(
+        queueTrackIds: queueTrackIds,
+        currentIndex: currentIndex,
+        positionMs: positionMs,
+        playMode: playMode,
+        volume: volume.toDouble(),
+      );
+    } catch (_) {
+      throw const LibraryException(
+        'Stored playback state is invalid.',
+        code: LibraryErrorCode.invalidPlaybackState,
+      );
+    }
+  }
+
+  static PlaybackStateRecord _validatePlaybackState({
+    required List<String> queueTrackIds,
+    required int currentIndex,
+    required int positionMs,
+    required String playMode,
+    required double volume,
+  }) {
+    for (final trackId in queueTrackIds) {
+      if (trackId.isEmpty) {
+        throw const LibraryException(
+          'Playback queue track IDs must not be empty.',
+          code: LibraryErrorCode.invalidPlaybackState,
+        );
+      }
+    }
+    if (queueTrackIds.isEmpty) {
+      if (currentIndex != -1) {
+        throw const LibraryException(
+          'An empty playback queue requires currentIndex -1.',
+          code: LibraryErrorCode.invalidPlaybackState,
+        );
+      }
+    } else if (currentIndex < 0 || currentIndex >= queueTrackIds.length) {
+      throw const LibraryException(
+        'Playback currentIndex is out of range.',
+        code: LibraryErrorCode.invalidPlaybackState,
+      );
+    }
+    if (positionMs < 0) {
+      throw const LibraryException(
+        'Playback positionMs must not be negative.',
+        code: LibraryErrorCode.invalidPlaybackState,
+      );
+    }
+    if (!volume.isFinite || volume < 0.0 || volume > 1.0) {
+      throw const LibraryException(
+        'Playback volume must be finite and between 0.0 and 1.0.',
+        code: LibraryErrorCode.invalidPlaybackState,
+      );
+    }
+    if (!_supportedPlayModes.contains(playMode)) {
+      throw const LibraryException(
+        'Playback playMode is not supported.',
+        code: LibraryErrorCode.invalidPlaybackState,
+      );
+    }
+    return PlaybackStateRecord(
+      queueTrackIds: List<String>.unmodifiable(queueTrackIds),
+      currentIndex: currentIndex,
+      positionMs: positionMs,
+      playMode: playMode,
+      volume: volume,
+    );
   }
 
   static String? _normalizeSearchQuery(String? search) {

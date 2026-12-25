@@ -2,24 +2,25 @@
 
 Windows 桌面端 + Android App 的本地优先音乐库/播放器：PC 管理本地曲库并作为唯一数据源，Android 通过自己的局域网连接 PC，播放远程曲库、管理歌单、播放本机音乐并从 PC 写回标签。项目无账号、无云同步、无项目服务器、无遥测。
 
-> 当前阶段：**PC-first：P1（S1）PC 日常核心进行中**——P0 音频探针通过（带限制），S1-01 曲库扫描/身份/SQLite、S1-02 所有歌曲/排序/搜索/分页/定位/改序/基本专辑完成（带范围限制）；S1/P1 尚未完成（下一步 S1-03 队列与四模式）。所有者要求 App 测试延后、先完成 PC 端开发；原始 S0 的 Android 真机/LAN 端到端仍未验收。仓库尚无正式发布物；任何未完成的能力都以[开发记录](docs/开发记录/README.md)为准，不把原型或编译通过当作真实验收。
+> 当前阶段：**PC-first：P1（S1）PC 日常核心进行中**——P0 音频探针通过（带限制），S1-01 曲库扫描/身份/SQLite、S1-02 所有歌曲/排序/搜索/分页/定位/改序/基本专辑、S1-03 队列/四模式/持久化/重启恢复/基础播放页完成（带范围限制）；S1/P1 尚未完成（下一步 S1-04 输出设备）。所有者要求 App 测试延后、先完成 PC 端开发；原始 S0 的 Android 真机/LAN 端到端仍未验收。仓库尚无正式发布物；任何未完成的能力都以[开发记录](docs/开发记录/README.md)为准，不把原型或编译通过当作真实验收。
 
 ## 当前进展（2026-12-25）
 
 - 本地基线、MIT License、计划/PRD/开发记录已入库；远端推送因认证与网络阻塞，未完成。
 - 工具链：Flutter 3.50.4 / Dart 3.14.4、JDK 17、Android SDK 36、Rust 1.101 MSVC 已落 D 盘；**VS Build Tools 2022（MSVC 14.44 / Windows SDK 10.0.26100 / CMake 3.31.6 / Ninja 1.12.1）已通过 UAC 安装，`flutter doctor` Windows 项绿色**；无 Android 真机。
-- 可复核探针：Dart LAN 配对/Range 服务与 PC 曲库（pc_core 153 项测试：S0 92 + S1-01 25 + S1-02 36；真实 CLI HTTP 冒烟，含 HEAD 句柄修复）、Rust 解码/WASAPI 输出与元数据（46 项测试：40 既有 + 6 metadata；默认端点真实输出、混合采样率切歌、30 分钟长稳）；Android 骨架产出 arm64 debug APK（Kotlin 12 项测试、签名/16KB 对齐核验），但未在真机运行。
+- 可复核探针：Dart LAN 配对/Range 服务与 PC 曲库（pc_core 168 项测试：S0 92 + S1-01 25 + S1-02 36 + S1-03 15；pm_domain 111 项队列/四模式状态机测试；真实 CLI HTTP 冒烟，含 HEAD 句柄修复）、Rust 解码/WASAPI 输出与元数据（50 项测试：40 既有 + 6 metadata + 4 运行时增益；默认端点真实输出、混合采样率切歌、30 分钟长稳）；Android 骨架产出 arm64 debug APK（Kotlin 12 项测试、签名/16KB 对齐核验），但未在真机运行。
 - PC 端 P0：FRB 2.13.0 + `AudioEngine` + 探针 UI 已接通；Windows debug 构建成功；集成测试通过（设备枚举、加载/播放/暂停/seek/下一首/停止）；真实系统音频 44.1→48→96→44.1 序列通过；新引擎 30 分钟长稳 1,800.1 s、0 流错误。限制：30 分钟用合成夹具、真实 96k 为离线派生、未做物理可闻/回环/人耳独立确认。证据见 [PC 音频探针验证](docs/evidence/2026-12-25-pc-audio-probe.md)。
 - PC 端 S1-01：曲库扫描/身份/SQLite 完成（带限制）——lofty 元数据/封面 + FRB；drift 曲库（roots/tracks/scan_runs）与稳定 UUID；Flutter 音乐库主页面（添加文件夹、手动重扫、曲目列表/封面/缺失标记）；`sqlite3_flutter_libs 0.5.42` 打包 SQLite DLL；Rust 46 / pc_core 117 / Flutter 集成 6 项通过；120 文件真实录音派生库扫描 + 重扫 ID 稳定 + 缺失/恢复 + 嵌套根拒绝。限制：120 文件为 4 段 Windows 系统音频派生（非用户真实曲库）；身份按 root+相对路径 (非 FileID)；无搜索/排序/队列接入。证据见 [S1-01 曲库验证](docs/evidence/2026-12-25-pc-library-s1-01.md)。
 - PC 端 S1-02：所有歌曲规范页/排序/搜索/分页/当前曲定位/改序/基本专辑功能通过（带范围限制）——pc_core schema v2 与 7 排序/拼音自然数字键/键集分页/手动顺序 revision/专辑/路径查找（153 tests）；Flutter HomeShell（侧栏 音乐库/所有歌曲 + 共享专辑/歌曲页唯一选中）+ AllSongsPage（搜索/分页/加载更早/吸顶条高亮定位跟随暂停/改序草稿保存取消离场 Esc/冲突 412）+ 专辑网格 + 排序偏好 + 点行真实单曲播放与当前曲解析；Flutter 集成 11 项全绿（新增 5 项）；120 文件查询 4 页无重复/自然顺序/搜索 60/定位 anchor 14。限制：当前是临时单曲播放（队列留 S1-03）；专辑入口按专辑名搜索；搜索无拼音/FTS；测试库非用户真实曲库（UI 行为用 30 首假元数据 + 3 真实夹具）；改序全量加载；侧栏尚无最近/收藏/歌单/设置。证据见 [S1-02 验证](docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。
-- 未关闭：PC 端 S1-03..07（队列/四模式/持久化、设备、歌单、播放页/收藏、真实曲库日常验收）、P2/P3（PC1–PC9 余项）、Android 真机全部链路、手机端 LAN 流式、防火墙、远端 CI。完整边界见[开发记录](docs/开发记录/README.md)。
-- **2026-12-25 后续范围调整**：所有者要求 **App 测试延后，先完成 PC 端开发**；当前按 [PC 优先开发计划](docs/开发记录/PC优先开发计划.md) 推进。工具链缺口已解除，P0 已关闭，现处 S1 曲库/日常核心阶段（S1-02 为下一步）。Android 代码保留为阶段性资产，不删除也不冒充完成。详见 [PC 工具链与 FRB 接入验证](docs/evidence/2026-12-25-pc-toolchain.md)。
+- PC 端 S1-03：队列/四模式/按端持久化/重启恢复/基础播放页与底栏功能通过（带范围限制）——pm_domain 独占四模式状态机（顺序/列表循环/单曲循环/随机 + 随机历史，不改队列）；pc_core schema v3 `playback_state` 保存队列/当前/进度/模式/音量并支持暂停态重启恢复；Rust 引擎运行时增益与 FRB `audioSetGain`；Flutter `PlaybackController` 200ms 轮询驱动自然播完、不可用跳过、暂停/恢复/seek/切歌、队列拖拽/移除/清空保留当前、模式菜单与空/单曲说明、基础正在播放页；点 All Songs 行以全库手动顺序建立真实队列，替换 S1-02 临时单曲。测试：pm_domain 111 / pc_core 168 / Rust 50 / Flutter 集成 22（另有 opt-in 30 分钟队列 soak）；真实引擎验证含自然切歌、暂停恢复、手动上下曲、重启暂停态恢复与音量；30 分钟 soak 跑满 1800 s、461 次自然切歌、0 streamErrors、最终仍 playing（期间 live-binding 记录 2 次外部桌面 pointer 诊断，已披露）；独立 QA 复核发现的自动结束/手动命令竞态、读失败写回空状态、孤儿进度沿用等问题已修并加回归。限制：存为歌单在 S1-05 前为禁用占位；无独立加入队列/插入入口；随机历史不持久化；曲目结束靠轮询（有间隙，非 gapless/预取）；测试素材为合成静音 WAV/假元数据，不是用户曲库；未做 3k 性能/失败注入；侧栏仍只有音乐库/所有歌曲/音频探针。证据见 [S1-03 验证](docs/evidence/2026-12-25-pc-playback-s1-03.md)。
+- 未关闭：PC 端 S1-04..07（输出设备、歌单、播放页/收藏、真实曲库日常验收）、P2/P3（PC1–PC9 余项）、Android 真机全部链路、手机端 LAN 流式、防火墙、远端 CI。完整边界见[开发记录](docs/开发记录/README.md)。
+- **2026-12-25 后续范围调整**：所有者要求 **App 测试延后，先完成 PC 端开发**；当前按 [PC 优先开发计划](docs/开发记录/PC优先开发计划.md) 推进。工具链缺口已解除，P0 已关闭，现处 S1 曲库/日常核心阶段（S1-04 输出设备为下一步）。Android 代码保留为阶段性资产，不删除也不冒充完成。详见 [PC 工具链与 FRB 接入验证](docs/evidence/2026-12-25-pc-toolchain.md)。
 
 ## 文档入口
 
 - [开发计划 v2.0](docs/开发计划/README.md)：范围、架构、切片与验收。
 - [开发记录](docs/开发记录/README.md)：逐次开发进度、角色分工、判定与证据索引。
-- [S0 证据索引](docs/evidence/S0.md)：命令、环境、日志与未验证项；PC 后续证据：[PC 音频探针验证](docs/evidence/2026-12-25-pc-audio-probe.md)、[S1-01 曲库验证](docs/evidence/2026-12-25-pc-library-s1-01.md)、[S1-02 验证](docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。
+- [S0 证据索引](docs/evidence/S0.md)：命令、环境、日志与未验证项；PC 后续证据：[PC 音频探针验证](docs/evidence/2026-12-25-pc-audio-probe.md)、[S1-01 曲库验证](docs/evidence/2026-12-25-pc-library-s1-01.md)、[S1-02 验证](docs/evidence/2026-12-25-pc-all-songs-s1-02.md)、[S1-03 验证](docs/evidence/2026-12-25-pc-playback-s1-03.md)。
 - [PRD 交互原型 v0.2](PRD/README.md)：静态原型，不是生产实现。
 
 ## 当前技术路线
@@ -30,7 +31,7 @@ Windows 桌面端 + Android App 的本地优先音乐库/播放器：PC 管理�
 
 ## 本地验证入口
 
-- Dart 契约/服务：见 [pm_contract](packages/pm_contract/README.md) 与 [pc_core](services/pc_core/README.md)（`dart pub get && dart analyze && dart test`）。
+- Dart 契约/领域/服务：见 [pm_contract](packages/pm_contract/README.md)、[pm_domain](packages/pm_domain/README.md)（队列/四模式纯 Dart 状态机）与 [pc_core](services/pc_core/README.md)（`dart pub get && dart analyze && dart test`）。
 - Rust 音频探针：见 [native/rust_core/README.md](native/rust_core/README.md)（当前默认 MSVC 工具链；旧 GNU 探针证据在 `evidence/`）。
 - PC Windows 构建：`scripts\pc-build.ps1`（本机中文路径通过 subst P: 构建；详见 [apps/pc/README.md](apps/pc/README.md)）。
 - Android 构建/插件：见 [apps/app/README.md](apps/app/README.md) 与 [plugins/android_media/README.md](plugins/android_media/README.md)。

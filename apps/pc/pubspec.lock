@@ -401,6 +401,13 @@ packages:
       relative: true
     source: path
     version: "0.0.1-s0.6"
+  pm_domain:
+    dependency: "direct main"
+    description:
+      path: "../../packages/pm_domain"
+      relative: true
+    source: path
+    version: "0.0.1-s1.3"
   process:
     dependency: transitive
     description:

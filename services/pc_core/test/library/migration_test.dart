@@ -245,6 +245,89 @@ Future<_MigrationContext> _buildV1Database() async {
   );
 }
 
+/// Adds the v2 schema and some manual-order state on top of the v1 fixture,
+/// producing a database that looks like one last opened by schema version 2.
+Future<_MigrationContext> _buildV2Database() async {
+  final ctx = await _buildV1Database();
+  final db = sqlite3.open(ctx.databasePath);
+  try {
+    db.execute('PRAGMA foreign_keys = ON');
+    db.execute(
+      'ALTER TABLE tracks ADD COLUMN manual_rank INTEGER NOT NULL DEFAULT 0',
+    );
+    db.execute(
+      "ALTER TABLE tracks ADD COLUMN sort_title TEXT NOT NULL DEFAULT ''",
+    );
+    db.execute(
+      "ALTER TABLE tracks ADD COLUMN sort_artist TEXT NOT NULL DEFAULT ''",
+    );
+    db.execute(
+      "ALTER TABLE tracks ADD COLUMN sort_album TEXT NOT NULL DEFAULT ''",
+    );
+    db.execute(
+      "ALTER TABLE tracks ADD COLUMN search_text TEXT NOT NULL DEFAULT ''",
+    );
+    db.execute('''
+      CREATE TABLE library_state (
+        id INTEGER NOT NULL,
+        order_revision INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (id)
+      )
+    ''');
+    db.execute(
+      'INSERT INTO library_state (id, order_revision, updated_at) '
+      'VALUES (1, 7, 500)',
+    );
+    const v2Indexes = <String>[
+      'CREATE INDEX idx_tracks_manual_order ON tracks (manual_rank, id)',
+      'CREATE INDEX idx_tracks_sort_title ON tracks (sort_title, id)',
+      'CREATE INDEX idx_tracks_sort_artist ON tracks (sort_artist, id)',
+      'CREATE INDEX idx_tracks_sort_album ON tracks (sort_album, id)',
+      'CREATE INDEX idx_tracks_year ON tracks (year, id)',
+      'CREATE INDEX idx_tracks_duration ON tracks (duration_ms, id)',
+      'CREATE INDEX idx_tracks_added ON tracks (added_at, id)',
+    ];
+    for (final statement in v2Indexes) {
+      db.execute(statement);
+    }
+    db.execute('UPDATE tracks SET manual_rank = 2 WHERE id = ?', [_trackAId]);
+    db.execute('UPDATE tracks SET manual_rank = 1 WHERE id = ?', [_trackZId]);
+    db.execute('UPDATE tracks SET manual_rank = 3 WHERE id = ?', [_trackBId]);
+    db.execute(
+      "UPDATE tracks SET sort_title = 'kept-a', sort_artist = 'kept-artist', "
+      "sort_album = 'kept-album', search_text = 'kept a' WHERE id = ?",
+      [_trackAId],
+    );
+    db.execute(
+      "UPDATE tracks SET sort_title = 'kept-z', search_text = 'kept z' "
+      'WHERE id = ?',
+      [_trackZId],
+    );
+    db.execute(
+      "UPDATE tracks SET sort_title = 'kept-b', search_text = 'kept b' "
+      'WHERE id = ?',
+      [_trackBId],
+    );
+    db.execute('PRAGMA user_version = 2');
+  } finally {
+    db.dispose();
+  }
+  return ctx;
+}
+
+List<Map<String, Object?>> _rawRows(String databasePath, String sql) {
+  final db = sqlite3.open(databasePath);
+  try {
+    return <Map<String, Object?>>[
+      for (final row in db.select(sql))
+        <String, Object?>{for (final key in row.keys) key: row[key]},
+    ];
+  } finally {
+    db.dispose();
+  }
+}
+
 Future<AudioMetadata> _newReader(
   String absolutePath, {
   required bool includeCover,
@@ -287,7 +370,7 @@ void main() {
   configureSqliteForTests();
 
   test(
-    'a hand-built v1 database migrates to v2 preserving every field',
+    'a hand-built v1 database migrates through v2 to v3 preserving fields',
     () async {
       final ctx = await _buildV1Database();
       final store = await LibraryStore.open(
@@ -311,6 +394,13 @@ void main() {
         _trackZId,
         _trackBId,
       ]);
+
+      final playback = await store.loadPlaybackState();
+      expect(playback.queueTrackIds, isEmpty);
+      expect(playback.currentIndex, -1);
+      expect(playback.positionMs, 0);
+      expect(playback.playMode, 'sequential');
+      expect(playback.volume, 1.0);
 
       final trackA = manual.tracks[0];
       expect(_trackFields(trackA), <String, Object?>{
@@ -479,7 +569,7 @@ void main() {
   );
 
   test(
-    'migrated schema is v2 and new scans append without bumping revision',
+    'migrated schema is v3 and new scans append without bumping revision',
     () async {
       final ctx = await _buildV1Database();
       final store = await LibraryStore.open(
@@ -540,7 +630,7 @@ void main() {
 
       final raw = sqlite3.open(ctx.databasePath);
       try {
-        expect(raw.select('PRAGMA user_version').single['user_version'], 2);
+        expect(raw.select('PRAGMA user_version').single['user_version'], 3);
         final columns = raw
             .select("PRAGMA table_info('tracks')")
             .map((row) => row['name']! as String)
@@ -559,13 +649,29 @@ void main() {
             .select("SELECT name FROM sqlite_master WHERE type = 'table'")
             .map((row) => row['name']! as String)
             .toSet();
-        expect(tables, contains('library_state'));
+        expect(
+          tables,
+          containsAll(<String>['library_state', 'playback_state']),
+        );
         final state = raw.select(
           'SELECT id, order_revision FROM library_state',
         );
         expect(state, hasLength(1));
         expect(state.single['id'], 1);
         expect(state.single['order_revision'], 0);
+        final playbackRows = raw.select(
+          'SELECT id, queue_json, current_index, position_ms, play_mode, '
+          'volume, updated_at FROM playback_state',
+        );
+        expect(playbackRows, hasLength(1));
+        final playback = playbackRows.single;
+        expect(playback['id'], 1);
+        expect(playback['queue_json'], '[]');
+        expect(playback['current_index'], -1);
+        expect(playback['position_ms'], 0);
+        expect(playback['play_mode'], 'sequential');
+        expect(playback['volume'], 1.0);
+        expect(playback['updated_at'], isA<int>());
         final indexes = raw
             .select("SELECT name FROM sqlite_master WHERE type = 'index'")
             .map((row) => row['name']! as String)
@@ -618,4 +724,157 @@ void main() {
       }
     },
   );
+
+  test('a hand-built v2 database migrates to v3 preserving library data and '
+      'seeding default playback state', () async {
+    final ctx = await _buildV2Database();
+    final libraryRootsBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM library_roots ORDER BY id',
+    );
+    final tracksBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM tracks ORDER BY id',
+    );
+    final scanRunsBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM scan_runs ORDER BY id',
+    );
+    final libraryStateBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM library_state ORDER BY id',
+    );
+
+    final store = await LibraryStore.open(
+      databasePath: ctx.databasePath,
+      coverCacheDir: ctx.coverDir.path,
+    );
+    var closed = false;
+    addTearDown(() async {
+      if (!closed) await store.close();
+    });
+
+    final defaultPlayback = await store.loadPlaybackState();
+    expect(defaultPlayback.queueTrackIds, isEmpty);
+    expect(defaultPlayback.currentIndex, -1);
+    expect(defaultPlayback.positionMs, 0);
+    expect(defaultPlayback.playMode, 'sequential');
+    expect(defaultPlayback.volume, 1.0);
+
+    final manual = await store.loadManualOrder();
+    expect(manual.orderRevision, 7);
+    expect(manual.tracks.map((track) => track.id), <String>[
+      _trackZId,
+      _trackAId,
+      _trackBId,
+    ]);
+    final byId = <String, LibraryTrack>{
+      for (final track in manual.tracks) track.id: track,
+    };
+    final trackA = byId[_trackAId]!;
+    expect(trackA.title, '曲 2');
+    expect(trackA.relativePath, 'a.mp3');
+    expect(trackA.isMissing, isTrue);
+    expect(trackA.missingAt, _utc(150));
+    expect(byId[_trackZId]!.title, '曲 10');
+    expect(byId[_trackBId]!.title, '北京');
+    final roots = await store.listRoots();
+    expect(roots.map((root) => root.id), <String>[_rootAId, _rootBId]);
+    final runs = await store.listScanRuns();
+    expect(runs.map((run) => run.id), <String>[_runBId, _runAId]);
+
+    // Saving playback state must not touch any v2 library data.
+    await store.savePlaybackState(
+      const PlaybackStateRecord(
+        queueTrackIds: <String>[_trackBId, 'unknown-track-id', _trackBId],
+        currentIndex: 2,
+        positionMs: 42000,
+        playMode: 'shuffle',
+        volume: 0.25,
+      ),
+    );
+    expect((await store.loadManualOrder()).orderRevision, 7);
+    final saved = await store.loadPlaybackState();
+    expect(saved.queueTrackIds, <String>[
+      _trackBId,
+      'unknown-track-id',
+      _trackBId,
+    ]);
+    expect(saved.currentIndex, 2);
+    expect(saved.positionMs, 42000);
+    expect(saved.playMode, 'shuffle');
+    expect(saved.volume, 0.25);
+
+    await store.close();
+    closed = true;
+
+    final raw = sqlite3.open(ctx.databasePath);
+    try {
+      expect(raw.select('PRAGMA user_version').single['user_version'], 3);
+      final columns = raw
+          .select("PRAGMA table_info('playback_state')")
+          .map((row) => row['name']! as String)
+          .toSet();
+      expect(columns, <String>{
+        'id',
+        'queue_json',
+        'current_index',
+        'position_ms',
+        'play_mode',
+        'volume',
+        'updated_at',
+      });
+      final playbackRows = raw.select(
+        'SELECT id, queue_json, current_index, position_ms, play_mode, '
+        'volume, updated_at FROM playback_state',
+      );
+      expect(playbackRows, hasLength(1));
+      final row = playbackRows.single;
+      expect(row['id'], 1);
+      expect(
+        row['queue_json'],
+        '["$_trackBId","unknown-track-id","$_trackBId"]',
+      );
+      expect(row['current_index'], 2);
+      expect(row['position_ms'], 42000);
+      expect(row['play_mode'], 'shuffle');
+      expect(row['volume'], 0.25);
+      expect(row['updated_at'], isA<int>());
+      final indexes = raw
+          .select("SELECT name FROM sqlite_master WHERE type = 'index'")
+          .map((row) => row['name']! as String)
+          .toSet();
+      expect(
+        indexes,
+        containsAll(<String>[
+          'idx_tracks_manual_order',
+          'idx_tracks_sort_title',
+          'idx_tracks_sort_artist',
+          'idx_tracks_sort_album',
+          'idx_tracks_year',
+          'idx_tracks_duration',
+          'idx_tracks_added',
+        ]),
+      );
+    } finally {
+      raw.dispose();
+    }
+
+    expect(
+      _rawRows(ctx.databasePath, 'SELECT * FROM library_roots ORDER BY id'),
+      libraryRootsBefore,
+    );
+    expect(
+      _rawRows(ctx.databasePath, 'SELECT * FROM tracks ORDER BY id'),
+      tracksBefore,
+    );
+    expect(
+      _rawRows(ctx.databasePath, 'SELECT * FROM scan_runs ORDER BY id'),
+      scanRunsBefore,
+    );
+    expect(
+      _rawRows(ctx.databasePath, 'SELECT * FROM library_state ORDER BY id'),
+      libraryStateBefore,
+    );
+  });
 }

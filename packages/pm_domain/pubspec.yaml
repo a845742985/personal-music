@@ -1,0 +1,11 @@
+name: pm_domain
+description: Pure Dart playback queue and four-mode state machine for personal-music (S1-03).
+version: 0.0.1-s1.3
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.26.0

@@ -38,6 +38,8 @@ pub struct AudioSnapshot {
     pub paused: bool,
     pub finished: bool,
     pub looping: bool,
+    /// Current engine-level linear gain (0.0..=1.0); survives idle/stop.
+    pub gain: f32,
     pub rebuild_count: u32,
     pub stream_open_count: u32,
     pub stream_reuse_count: u32,
@@ -64,6 +66,7 @@ impl AudioSnapshot {
             paused: false,
             finished: false,
             looping: false,
+            gain: 1.0,
             rebuild_count: 0,
             stream_open_count: 0,
             stream_reuse_count: 0,
@@ -90,6 +93,7 @@ impl AudioSnapshot {
             paused: snapshot.paused,
             finished: snapshot.finished,
             looping: snapshot.looping,
+            gain: snapshot.gain,
             rebuild_count: snapshot.rebuild_count,
             stream_open_count: snapshot.stream_open_count,
             stream_reuse_count: snapshot.stream_reuse_count,
@@ -161,6 +165,13 @@ pub fn audio_next() -> Result<()> {
 
 pub fn audio_stop() -> Result<()> {
     with_engine(|engine| engine.stop().map_err(anyhow::Error::msg))
+}
+
+/// Set the engine-level linear gain (finite, 0.0..=1.0, inclusive).
+/// Applies to the active session on its next buffer without reopening or
+/// rebuilding its stream, and is retained for later play sessions.
+pub fn audio_set_gain(gain: f32) -> Result<()> {
+    with_engine(|engine| engine.set_gain(gain).map_err(anyhow::Error::msg))
 }
 
 /// Cheap synchronous snapshot for a UI poll timer. If the engine has not been

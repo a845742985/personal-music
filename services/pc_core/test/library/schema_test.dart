@@ -28,12 +28,12 @@ void main() {
     await db.close();
   });
 
-  test('schema version 2 creates all tables, columns, and indices', () async {
+  test('schema version 3 creates all tables, columns, and indices', () async {
     await db.customSelect('SELECT 1').get();
 
-    expect(db.schemaVersion, 2);
+    expect(db.schemaVersion, 3);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.first, 2);
+    expect(version.data.values.first, 3);
 
     final tables = await db
         .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -46,6 +46,7 @@ void main() {
         'tracks',
         'scan_runs',
         'library_state',
+        'playback_state',
       ]),
     );
 
@@ -101,6 +102,31 @@ void main() {
     expect(state.data['id'], 1);
     expect(state.data['order_revision'], 0);
 
+    expect(await _columns(db, 'playback_state'), <String>{
+      'id',
+      'queue_json',
+      'current_index',
+      'position_ms',
+      'play_mode',
+      'volume',
+      'updated_at',
+    });
+    final playbackRows = await db
+        .customSelect(
+          'SELECT id, queue_json, current_index, position_ms, play_mode, '
+          'volume, updated_at FROM playback_state',
+        )
+        .get();
+    expect(playbackRows, hasLength(1));
+    final playback = playbackRows.single.data;
+    expect(playback['id'], 1);
+    expect(playback['queue_json'], '[]');
+    expect(playback['current_index'], -1);
+    expect(playback['position_ms'], 0);
+    expect(playback['play_mode'], 'sequential');
+    expect(playback['volume'], 1.0);
+    expect(playback['updated_at'], isA<int>());
+
     final indices = await db
         .customSelect("SELECT name FROM sqlite_master WHERE type = 'index'")
         .get();
@@ -151,6 +177,10 @@ void main() {
         expect(fks.single['from'], 'root_id', reason: table);
         expect(fks.single['to'], 'id', reason: table);
       }
+
+      // Playback state stores queue IDs as JSON and intentionally has no
+      // foreign keys to tracks.
+      expect(await _foreignKeys(db, 'playback_state'), isEmpty);
 
       final indexes = await db
           .customSelect("PRAGMA index_list('tracks')")

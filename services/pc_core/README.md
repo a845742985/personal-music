@@ -1,8 +1,8 @@
 # pc_core
 
-personal-music 的 PC 端服务（Dart + shelf + drift）。当前包含：**S0-06 服务端探针**（手动 PIN 配对、Bearer token、带 Range 的字节流）、**S1-01 曲库存储/手动扫描/稳定 track ID**，以及 **S1-02 曲库查询/排序/键集分页/定位/手动排序/专辑/路径查找**（drift/SQLite，schema v2）；**不含 UI、Android 客户端或音频解码**。
+personal-music 的 PC 端服务（Dart + shelf + drift）。当前包含：**S0-06 服务端探针**（手动 PIN 配对、Bearer token、带 Range 的字节流）、**S1-01 曲库存储/手动扫描/稳定 track ID**、**S1-02 曲库查询/排序/键集分页/定位/手动排序/专辑/路径查找**（drift/SQLite，schema v2），以及 **S1-03 离线播放状态持久化**（schema v3，单行 `playback_state`）；**不含 UI、Android 客户端或音频解码**；队列/四模式/重启恢复的播放器实现在 `packages/pm_domain` 与 `apps/pc`（本包只提供 schema v3 持久化 API）。
 
-> 状态：S0-06 服务端探针与 S1-01 的 Dart 曲库模块已实现并通过本机测试。lead 已在本目录之外接入 `apps/pc`（FRB 元数据、SQLite/LibraryPage、120 文件派生测试库）并判定 **S1-01 功能通过（带素材/身份限制）**，详见 [PC 曲库 S1-01 验证](../../docs/evidence/2026-12-25-pc-library-s1-01.md)。**不代表 S0-06、真实个人曲库 100+ 首使用或 S0/S1 全部验收通过**；Android 真机播放、局域网/防火墙仍未验证，真实用户曲库与其余 S1 功能未完成。S1-02 的 Dart 侧 schema v2 与查询/排序/键集分页/定位/手动排序/专辑/路径查找已实现并通过本机测试（36 项新测试，当前共 153 tests，见下方 S1-02 章节）。lead 已在 `apps/pc` 接入 HomeShell/AllSongsPage/LibraryHomeView、排序偏好与真实单曲播放，并完成 5 项新 Windows 集成测试（整套 11 项通过）与 120 文件真实录音派生库查询验证，判定 **S1-02 功能通过（带范围限制）**，详见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。不代表真实用户曲库日常使用（S1-07）或 S1 全部通过；本轮 UI/FRB 集成后的验证状态以该证据为准。
+> 状态：S0-06 服务端探针与 S1-01 的 Dart 曲库模块已实现并通过本机测试。lead 已在本目录之外接入 `apps/pc`（FRB 元数据、SQLite/LibraryPage、120 文件派生测试库）并判定 **S1-01 功能通过（带素材/身份限制）**，详见 [PC 曲库 S1-01 验证](../../docs/evidence/2026-12-25-pc-library-s1-01.md)。**不代表 S0-06、真实个人曲库 100+ 首使用或 S0/S1 全部验收通过**；Android 真机播放、局域网/防火墙仍未验证，真实用户曲库与其余 S1 功能未完成。S1-02 的 Dart 侧 schema v2 与查询/排序/键集分页/定位/手动排序/专辑/路径查找已实现并通过本机测试（36 项新测试，当前共 153 tests，见下方 S1-02 章节）。lead 已在 `apps/pc` 接入 HomeShell/AllSongsPage/LibraryHomeView、排序偏好与真实单曲播放，并完成 5 项新 Windows 集成测试（整套 11 项通过）与 120 文件真实录音派生库查询验证，判定 **S1-02 功能通过（带范围限制）**，详见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。不代表真实用户曲库日常使用（S1-07）或 S1 全部通过；本轮 UI/FRB 集成后的验证状态以该证据为准。S1-03 的 schema v3/`playback_state` 已在 `apps/pc` 的 `PlaybackController` 中接入（队列/当前/进度/模式/音量持久化、暂停态重启恢复），lead 判定 **S1-03 功能通过（带范围限制）**，详见 [PC 播放队列 S1-03 验证](../../docs/evidence/2026-12-25-pc-playback-s1-03.md)。本包只负责持久化 API；队列/四模式/UI 的测试与范围限制以该证据为准。
 
 ## 运行
 
@@ -220,7 +220,7 @@ services/pc_core/
 
 ### 数据模型 / schema v1
 
-- 位置：`lib/src/library/app_database.dart`（drift 表与 `AppDatabase`）+ 生成物 `app_database.g.dart`；S1-01 基线为 `schemaVersion = 1`，S1-02 升级为 `schemaVersion = 2`（新增列/表/索引与 v1→v2 迁移，见下方 S1-02 章节）。`onCreate` 建表，`beforeOpen` 执行 `PRAGMA foreign_keys = ON`；后续变更 schema 必须新增 migration，不要改已发布版本列定义。
+- 位置：`lib/src/library/app_database.dart`（drift 表与 `AppDatabase`）+ 生成物 `app_database.g.dart`；S1-01 基线为 `schemaVersion = 1`，S1-02 升级为 `schemaVersion = 2`（新增列/表/索引与 v1→v2 迁移，见下方 S1-02 章节），S1-03 升级为 `schemaVersion = 3`（新增 `playback_state` 与 v2→v3 迁移，见下方 S1-03 章节）。`onCreate` 建表，`beforeOpen` 执行 `PRAGMA foreign_keys = ON`；后续变更 schema 必须新增 migration，不要改已发布版本列定义。
 - `library_roots`：`id`（UUID PK）、`path`（规范化绝对目录）、`created_at`、`last_scan_at` nullable。
 - `tracks`：`id`（UUID PK）、`root_id` FK→`library_roots(id)`、`relative_path`（`/` 分隔）、`file_name`、`file_size`、`file_mtime_ns`、`title`（非空，回退文件名 stem）、`artist`、`album`、`album_artist`、`genre`、`year`、`track_number`、`disc_number`、`duration_ms`、`sample_rate`、`channels`、`bit_depth`、`cover_rel_path`、`cover_mime`、`cover_sha256`、`is_missing`、`missing_at`、`added_at`、`updated_at`、`last_seen_at`；`UNIQUE(root_id, relative_path)`。
 - `scan_runs`：`id`、`root_id` FK、`started_at`、`finished_at`、`added`、`updated`、`unchanged`、`missing`、`errors`、`error_text` nullable（最多 4000 字符）。
@@ -395,3 +395,25 @@ dart test test/library/sort_keys_test.dart test/library/query_sort_test.dart tes
 - 搜索是 `%…%` 子串的 LIKE 扫描，未建全文/三元组索引；超大曲库搜索性能未测。`recentlyAdded` 精度为秒（存储限制），同秒按 id；排序键最长可因数字补零增长（每段+12 长度量级）。`year/duration` 缺失值在列表末尾但 `loadManualOrder` 无排序方向。
 - `findTrackByFilePath` 的 Windows 大小写兜底会读根内所有行；根为符号链接/junction 或存在别名时不做 realpath，最长根键优先；输入被假定为文件绝对路径。`listAlbums` 的 year 为“首个非 null”而非最小/最大；cover 为“首个非空 cover_rel_path”，封面文件存在性由调用方按 coverFilePath/缓存规则处理（本 API 只返回相对名与 mime）。
 - 本轮未改动 apps/pc、native、scripts、docs 或它们此前交付物；未 git commit；仅在 services/pc_core 内更新代码/测试/pubspec/lock/README 与生成物。
+
+## S1-03 离线播放状态持久化（schema v3）
+
+> 状态：Dart 侧离线播放状态持久化已实现并通过本机测试（新增 15 项，当前共 168 个测试全绿）。本包只覆盖单机持久化 API；队列/四模式/随机历史/重启恢复的播放器接入与 UI/FRB 不在本包。lead 已在 `apps/pc` 完成接入并判定 **S1-03 功能通过（带范围限制）**，见 [PC 播放队列 S1-03 验证](../../docs/evidence/2026-12-25-pc-playback-s1-03.md)。
+
+### Schema v3 与迁移
+
+- `AppDatabase.schemaVersion = 3`。新表 `playback_state` 为单行（`id = 1`）：`queue_json`（JSON 字符串数组，保留顺序与重复）、`current_index`、`position_ms`、`play_mode`、`volume`（REAL）、`updated_at`；无外键（队列可含未知或重复 track_id）。
+- 新库 `onCreate` 与 v2→v3 迁移种入默认行：`queue_json='[]'`、`current_index=-1`、`position_ms=0`、`play_mode='sequential'`、`volume=1.0`、`updated_at=now`。v2→v3 只新增该表与默认行，不改 `tracks/manual_rank/library_state`；v1 库先按既有 v1→v2 步骤迁移，再执行 v2→v3（保留原曲库、手动顺序、revision、索引）。已发布的 v1/v2 DDL 与迁移语义未改。
+- 迁移测试：既有手造 v1 夹具更新断言到 v3 并校验默认播放状态；新增手造 v2 库（含手动顺序/排序键/revision）验证 v2→v3 保留全部 v1/v2 表数据与 `user_version=3`，并验证保存播放状态不改曲库/扫描/手动顺序。
+
+### 公共 API 与语义
+
+- `PlaybackStateRecord({required List<String> queueTrackIds, required int currentIndex, required int positionMs, required String playMode, required double volume})`：保留冻结的 `const` 构造，另实现值相等/hashCode/toString；`queueTrackIds` 每次读取返回 `List<String>.unmodifiable` 快照，调用方无法通过读取结果修改记录。受 `const` 构造约束，传入列表按引用保存，调用方不应在构造后修改它。
+- `LibraryStore.loadPlaybackState()`：在串行队列内读取，新库/迁移后返回默认单行，永不返回 null。缺失行抛 `LibraryException(code: invalidPlaybackState)`（消息 `Stored playback state is missing.`）；坏 JSON、非字符串数组、空字符串元素、非整数索引、负位置、非有限或越界音量、未知模式及类型不符等损坏行均抛 `LibraryException(code: invalidPlaybackState)`，消息固定为 `Stored playback state is invalid.`，不回显原始数据。有效保存可覆盖修复损坏行或缺失行。
+- `LibraryStore.savePlaybackState(PlaybackStateRecord state)`：与扫描/加根/改序共享串行队列。校验（每个元素非空字符串、空队列 `currentIndex==-1`、非空队列 `0..len-1`、`positionMs>=0`、`volume` 有限且在 `0.0..=1.0`、`playMode` ∈ `sequential/repeatAll/repeatOne/shuffle`）在写前执行，非法抛 `invalidPlaybackState` 且不写入；合法则单事务执行单行 upsert（`id=1`）并更新 `updated_at`，不改 tracks/scans/manual_rank/library_state。连续调用按调用顺序 last-writer-wins；close/reopen 后保留最后值。
+- `LibraryErrorCode` 追加 `invalidPlaybackState`（原有值不变）。
+
+### 测试
+
+- 新增 `test/library/playback_state_test.dart`（14 项）：新库默认值；空/非空队列往返（重复与未知 ID、四模式、位置边界、volume 0/1）；非法队列/索引/位置/音量/模式全部拒绝且不改已存值；校验与损坏加载错误不回显原始值；保存不改曲库/扫描/手动顺序/revision；连续保存按调用顺序；close/reopen 持久化；坏 JSON/损坏字段/缺失行（经原始 SQL 污染）加载失败；有效保存修复损坏/缺失行；`PlaybackStateRecord` 相等与不可变队列。
+- 更新 `schema_test.dart` 到 v3、`migration_test.dart` 既有 v1 测试到 v3 并新增 v2→v3 迁移测试（共 3 项）。`dart format`、`dart analyze` 与 `dart test -r expanded` 全绿（168 tests）。

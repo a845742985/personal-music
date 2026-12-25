@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -884675237;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1255813850;
 
 // Section: executor
 
@@ -218,6 +218,41 @@ fn wire__crate__api__audio__audio_seek_ms_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::audio::audio_seek_ms(api_ms)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__audio__audio_set_gain_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "audio_set_gain",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_gain = <f32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::audio::audio_set_gain(api_gain)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -454,6 +489,7 @@ impl SseDecode for crate::api::audio::AudioSnapshot {
         let mut var_paused = <bool>::sse_decode(deserializer);
         let mut var_finished = <bool>::sse_decode(deserializer);
         let mut var_looping = <bool>::sse_decode(deserializer);
+        let mut var_gain = <f32>::sse_decode(deserializer);
         let mut var_rebuildCount = <u32>::sse_decode(deserializer);
         let mut var_streamOpenCount = <u32>::sse_decode(deserializer);
         let mut var_streamReuseCount = <u32>::sse_decode(deserializer);
@@ -476,6 +512,7 @@ impl SseDecode for crate::api::audio::AudioSnapshot {
             paused: var_paused,
             finished: var_finished,
             looping: var_looping,
+            gain: var_gain,
             rebuild_count: var_rebuildCount,
             stream_open_count: var_streamOpenCount,
             stream_reuse_count: var_streamReuseCount,
@@ -489,6 +526,13 @@ impl SseDecode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_u8().unwrap() != 0
+    }
+}
+
+impl SseDecode for f32 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        deserializer.cursor.read_f32::<NativeEndian>().unwrap()
     }
 }
 
@@ -642,9 +686,10 @@ fn pde_ffi_dispatcher_primary_impl(
             wire__crate__api__metadata__audio_read_metadata_impl(port, ptr, rust_vec_len, data_len)
         }
         5 => wire__crate__api__audio__audio_seek_ms_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__audio__audio_stop_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__audio__audio_toggle_pause_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__audio__init_app_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__audio__audio_set_gain_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__audio__audio_stop_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__audio__audio_toggle_pause_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__audio__init_app_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -657,7 +702,7 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        6 => wire__crate__api__audio__audio_snapshot_impl(ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__audio__audio_snapshot_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -744,6 +789,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::audio::AudioSnapshot {
             self.paused.into_into_dart().into_dart(),
             self.finished.into_into_dart().into_dart(),
             self.looping.into_into_dart().into_dart(),
+            self.gain.into_into_dart().into_dart(),
             self.rebuild_count.into_into_dart().into_dart(),
             self.stream_open_count.into_into_dart().into_dart(),
             self.stream_reuse_count.into_into_dart().into_dart(),
@@ -832,6 +878,7 @@ impl SseEncode for crate::api::audio::AudioSnapshot {
         <bool>::sse_encode(self.paused, serializer);
         <bool>::sse_encode(self.finished, serializer);
         <bool>::sse_encode(self.looping, serializer);
+        <f32>::sse_encode(self.gain, serializer);
         <u32>::sse_encode(self.rebuild_count, serializer);
         <u32>::sse_encode(self.stream_open_count, serializer);
         <u32>::sse_encode(self.stream_reuse_count, serializer);
@@ -844,6 +891,13 @@ impl SseEncode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_u8(self as _).unwrap();
+    }
+}
+
+impl SseEncode for f32 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        serializer.cursor.write_f32::<NativeEndian>(self).unwrap();
     }
 }
 

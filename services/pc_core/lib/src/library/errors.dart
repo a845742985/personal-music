@@ -9,6 +9,7 @@ enum LibraryErrorCode {
   invalidCursor,
   invalidOrder,
   orderConflict,
+  invalidPlaybackState,
 }
 
 /// Failure of a library operation. Messages are safe for UI display and never

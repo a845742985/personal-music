@@ -1,7 +1,7 @@
 name: personal_music_pc
-description: "personal-music Windows PC app: S1-02 library/all-songs (sort/search/order/follow/albums) with SQLite/drift, FRB metadata and S0-04 audio probe."
+description: "personal-music Windows PC app: S1-03 playback queue/four modes/persistence with SQLite/drift, FRB metadata and Rust audio."
 publish_to: 'none'
-version: 0.3.0+3
+version: 0.4.0+4
 
 environment:
   sdk: ^3.14.4
@@ -17,6 +17,8 @@ dependencies:
     path: ../../services/pc_core
   pm_bridge:
     path: rust_builder
+  pm_domain:
+    path: ../../packages/pm_domain
   sqlite3_flutter_libs: 0.5.42
 
 dev_dependencies:

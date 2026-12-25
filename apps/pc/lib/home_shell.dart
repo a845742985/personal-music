@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show Random;
 
-import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:pc_core/pc_core.dart';
@@ -10,7 +11,11 @@ import 'package:personal_music_pc/audio_probe_page.dart';
 import 'package:personal_music_pc/library_home_view.dart';
 import 'package:personal_music_pc/library_prefs.dart';
 import 'package:personal_music_pc/pc_metadata_reader.dart';
-import 'package:personal_music_pc/src/rust/api/audio.dart' as rust_audio;
+import 'package:personal_music_pc/playback/audio_backend.dart';
+import 'package:personal_music_pc/playback/now_playing_page.dart';
+import 'package:personal_music_pc/playback/playback_controller.dart';
+import 'package:personal_music_pc/playback/player_bar.dart';
+import 'package:personal_music_pc/playback/queue_panel.dart';
 
 enum _HomeView { libraryAlbums, allSongs }
 
@@ -29,6 +34,8 @@ class HomeShell extends StatefulWidget {
     this.prefsStore,
     this.currentTrack,
     this.playTrackOverride,
+    this.audioBackend,
+    this.playbackRandom,
     this.pageSize = 50,
   });
 
@@ -38,6 +45,8 @@ class HomeShell extends StatefulWidget {
   final LibraryPrefsStore? prefsStore;
   final ValueListenable<PcCurrentTrack?>? currentTrack;
   final Future<void> Function(LibraryTrack track)? playTrackOverride;
+  final AudioBackend? audioBackend;
+  final Random? playbackRandom;
   final int pageSize;
 
   @override
@@ -55,12 +64,8 @@ class _HomeShellState extends State<HomeShell> {
   int _dataVersion = 0;
   String _initialAllSongsSearch = '';
   Future<bool> Function()? _leaveGuard;
-
-  late final ValueNotifier<PcCurrentTrack?>? _ownedCurrent;
-  late final ValueListenable<PcCurrentTrack?> _current;
-  Timer? _pollTimer;
-  bool _pollInFlight = false;
-  String _lastPolledPath = '';
+  PlaybackController? _playback;
+  bool _queueOpen = false;
 
   AudioMetadataReader get _reader =>
       widget.metadataReader ?? readAudioMetadataWithFrb;
@@ -68,17 +73,12 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
-    _ownedCurrent = widget.currentTrack == null
-        ? ValueNotifier<PcCurrentTrack?>(null)
-        : null;
-    _current = widget.currentTrack ?? _ownedCurrent!;
     unawaited(_open());
   }
 
   @override
   void dispose() {
-    _pollTimer?.cancel();
-    _ownedCurrent?.dispose();
+    _playback?.dispose();
     super.dispose();
   }
 
@@ -124,20 +124,39 @@ class _HomeShellState extends State<HomeShell> {
           LibraryPrefsStore(File(p.join(base!, 'library_view.json')));
       final roots = await store.listRoots();
       final count = await store.countTracks();
-      if (!mounted) return;
+      final rootsById = <String, LibraryRoot>{
+        for (final root in roots) root.id: root,
+      };
+      final controller = PlaybackController(
+        store: store,
+        backend: widget.audioBackend ?? const FrbAudioBackend(),
+        pathResolver: (track) {
+          final root = _rootsById[track.rootId] ?? rootsById[track.rootId];
+          if (root == null) {
+            throw StateError('找不到曲目对应曲库根目录');
+          }
+          return libraryTrackFilePath(root, track);
+        },
+        random: widget.playbackRandom,
+        onNotice: _showNotice,
+      );
+      await controller.initialize();
+      if (!mounted) {
+        controller.dispose();
+        return;
+      }
+      final previous = _playback;
       setState(() {
         _store = store;
         _prefs = prefs;
-        _rootsById = <String, LibraryRoot>{
-          for (final root in roots) root.id: root,
-        };
+        _playback = controller;
+        _queueOpen = false;
+        _rootsById = rootsById;
         _trackCount = count;
         _opening = false;
         _openError = null;
       });
-      if (_ownedCurrent != null) {
-        _startPolling();
-      }
+      previous?.dispose();
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -161,6 +180,7 @@ class _HomeShellState extends State<HomeShell> {
         _trackCount = count;
         _dataVersion++;
       });
+      await _playback?.reloadLibrary();
     } catch (_) {
       // Keep the current view usable; a later refresh/retry can recover.
     }
@@ -195,57 +215,11 @@ class _HomeShellState extends State<HomeShell> {
   Future<void> _openProbe() async {
     final allowed = await _canLeaveCurrent();
     if (!allowed || !mounted) return;
+    await _playback?.suspendForExternalAudio();
+    if (!mounted) return;
     await Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => const PcAudioProbePage()));
-  }
-
-  void _startPolling() {
-    _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(milliseconds: 400), (_) {
-      unawaited(_pollCurrent());
-    });
-    unawaited(_pollCurrent());
-  }
-
-  Future<void> _pollCurrent() async {
-    final owned = _ownedCurrent;
-    if (!mounted || owned == null || _pollInFlight) return;
-    final snapshot = rust_audio.audioSnapshot();
-    final path = snapshot.trackPath;
-    if (snapshot.state == 'idle' || path.isEmpty) {
-      _lastPolledPath = '';
-      if (owned.value != null) {
-        owned.value = null;
-      }
-      return;
-    }
-    if (path == _lastPolledPath) return;
-    _pollInFlight = true;
-    try {
-      final track = await _store?.findTrackByFilePath(path);
-      if (!mounted) return;
-      final latest = rust_audio.audioSnapshot();
-      if (latest.state == 'idle' || latest.trackPath != path) return;
-      _lastPolledPath = path;
-      if (track != null) {
-        owned.value = PcCurrentTrack(
-          trackId: track.id,
-          title: track.title,
-          artist: track.artist,
-        );
-      } else {
-        owned.value = PcCurrentTrack(
-          trackId: null,
-          title: latest.trackName.isEmpty ? path : latest.trackName,
-          artist: null,
-        );
-      }
-    } catch (_) {
-      // Resolution failure should not invent a library link.
-    } finally {
-      _pollInFlight = false;
-    }
   }
 
   Future<void> _playTrack(LibraryTrack track) async {
@@ -253,38 +227,29 @@ class _HomeShellState extends State<HomeShell> {
       await widget.playTrackOverride!(track);
       return;
     }
-    final root = _rootsById[track.rootId];
-    if (root == null) {
-      _showPlaybackError('找不到曲目对应曲库根目录');
-      return;
-    }
-    final path = libraryTrackFilePath(root, track);
-    try {
-      await rust_audio.audioPlay(
-        paths: <String>[path],
-        device: null,
-        looping: false,
-      );
-    } catch (error) {
-      _showPlaybackError(_errorMessage(error));
-      return;
-    }
-    if (!mounted) return;
-    final owned = _ownedCurrent;
-    if (owned != null) {
-      _lastPolledPath = path;
-      owned.value = PcCurrentTrack(
-        trackId: track.id,
-        title: track.title,
-        artist: track.artist,
-      );
-    }
+    await _playback?.playFromLibrary(track);
   }
 
-  void _showPlaybackError(String message) {
+  void _showNotice(String message) {
     if (!mounted) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.showSnackBar(SnackBar(content: Text('播放失败：$message')));
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _openNowPlaying() async {
+    final playback = _playback;
+    final store = _store;
+    if (playback == null || store == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => NowPlayingPage(controller: playback, store: store),
+      ),
+    );
+  }
+
+  void _toggleQueue() {
+    if (_playback == null) return;
+    setState(() => _queueOpen = !_queueOpen);
   }
 
   Widget _navItem({
@@ -354,7 +319,7 @@ class _HomeShellState extends State<HomeShell> {
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
             child: Text(
-              'S1-02：手动改序/排序/定位',
+              'S1-03：队列 / 四模式 / 播放',
               style: TextStyle(fontSize: 11, color: Color(0xFF71807A)),
             ),
           ),
@@ -427,7 +392,10 @@ class _HomeShellState extends State<HomeShell> {
   Widget _buildContent() {
     final store = _store;
     final prefs = _prefs;
-    if (store == null || prefs == null) return const SizedBox.shrink();
+    final playback = _playback;
+    if (store == null || prefs == null || playback == null) {
+      return const SizedBox.shrink();
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -437,7 +405,7 @@ class _HomeShellState extends State<HomeShell> {
               ? AllSongsPage(
                   store: store,
                   prefs: prefs,
-                  currentTrack: _current,
+                  currentTrack: widget.currentTrack ?? playback.currentInfo,
                   onPlayTrack: _playTrack,
                   onLeaveGuardChanged: (guard) => _leaveGuard = guard,
                   dataVersion: _dataVersion,
@@ -461,7 +429,7 @@ class _HomeShellState extends State<HomeShell> {
     if (_opening) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    if (_openError != null || _store == null) {
+    if (_openError != null || _store == null || _playback == null) {
       return Scaffold(
         body: Center(
           child: Column(
@@ -479,14 +447,47 @@ class _HomeShellState extends State<HomeShell> {
         ),
       );
     }
+    final playback = _playback!;
+    final store = _store!;
     return Scaffold(
       body: SafeArea(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Stack(
           children: <Widget>[
-            _buildSidebar(),
-            const VerticalDivider(width: 1),
-            Expanded(child: _buildContent()),
+            Column(
+              children: <Widget>[
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      _buildSidebar(),
+                      const VerticalDivider(width: 1),
+                      Expanded(child: _buildContent()),
+                    ],
+                  ),
+                ),
+                PlayerBar(
+                  controller: playback,
+                  store: store,
+                  queueOpen: _queueOpen,
+                  onToggleQueue: _toggleQueue,
+                  onOpenNowPlaying: () => unawaited(_openNowPlaying()),
+                ),
+              ],
+            ),
+            if (_queueOpen)
+              Positioned(
+                top: 16,
+                right: 16,
+                bottom: 112,
+                child: SizedBox(
+                  width: 400,
+                  child: QueuePanel(
+                    controller: playback,
+                    store: store,
+                    onClose: () => setState(() => _queueOpen = false),
+                  ),
+                ),
+              ),
           ],
         ),
       ),

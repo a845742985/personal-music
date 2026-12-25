@@ -20,11 +20,24 @@ use crate::app::{LoadedTrack, Player};
 use crate::decode::decode_file;
 use crate::logging::display_name;
 use crate::output::select_output_device;
-use crate::playback::{OutputFormat, Queue, RenderState, validate_gain};
+use crate::playback::{OutputFormat, Queue, RenderState};
 
 const CONTROL_POLL_MS: u64 = 3;
 /// S0 probe gain: unity. Real media peaks near 1.0; hard clipping protection stays on.
 const PROBE_GAIN: f32 = 1.0;
+/// Upper bound of the runtime linear gain exposed by `AudioEngine::set_gain`.
+/// (The CLI `--gain` option keeps its wider 0.0..=16.0 range for clipping tests.)
+const RUNTIME_GAIN_MAX: f32 = 1.0;
+
+/// Validate a runtime engine gain: finite and within 0.0..=RUNTIME_GAIN_MAX.
+fn validate_runtime_gain(gain: f32) -> Result<f32, String> {
+    if !gain.is_finite() || !(0.0..=RUNTIME_GAIN_MAX).contains(&gain) {
+        return Err(format!(
+            "gain must be a finite number within 0.0..={RUNTIME_GAIN_MAX:.1} (got {gain})"
+        ));
+    }
+    Ok(gain)
+}
 
 /// Serializable snapshot of the engine, used by Flutter via FRB.
 #[derive(Debug, Clone)]
@@ -45,6 +58,8 @@ pub struct EngineSnapshot {
     pub paused: bool,
     pub finished: bool,
     pub looping: bool,
+    /// Current engine-level linear gain (also retained while idle).
+    pub gain: f32,
     pub rebuild_count: u32,
     pub stream_open_count: u32,
     pub stream_reuse_count: u32,
@@ -71,12 +86,19 @@ impl EngineSnapshot {
             paused: false,
             finished: false,
             looping: false,
+            gain: PROBE_GAIN,
             rebuild_count: 0,
             stream_open_count: 0,
             stream_reuse_count: 0,
             stream_errors: 0,
             error: String::new(),
         }
+    }
+
+    fn idle_with_gain(gain: f32) -> Self {
+        let mut snap = Self::idle();
+        snap.gain = gain;
+        snap
     }
 }
 
@@ -100,6 +122,10 @@ enum EngineCommand {
     Stop {
         reply: mpsc::SyncSender<Result<(), String>>,
     },
+    SetGain {
+        gain: f32,
+        reply: mpsc::SyncSender<Result<(), String>>,
+    },
     Shutdown,
 }
 
@@ -118,10 +144,11 @@ impl AudioEngine {
 
     /// Start with an explicit linear gain. The product UI uses `start()` (unity);
     /// the long stability harness uses a quiet gain to avoid disturbing the host.
+    /// Invalid values (non-finite or outside 0.0..=1.0) fall back to unity.
     pub fn start_with_gain(gain: f32) -> Self {
-        let gain = validate_gain(gain).unwrap_or(PROBE_GAIN);
+        let gain = validate_runtime_gain(gain).unwrap_or(PROBE_GAIN);
         let (commands, receiver) = mpsc::channel::<EngineCommand>();
-        let snapshot = Arc::new(Mutex::new(EngineSnapshot::idle()));
+        let snapshot = Arc::new(Mutex::new(EngineSnapshot::idle_with_gain(gain)));
         let thread_snapshot = snapshot.clone();
         let worker = thread::Builder::new()
             .name("pm-audio-engine".to_string())
@@ -177,6 +204,15 @@ impl AudioEngine {
         self.request(|reply| EngineCommand::Stop { reply })
     }
 
+    /// Set the engine-level linear gain. Accepts finite values in 0.0..=1.0
+    /// (inclusive). An active session picks the new gain up on its next audio
+    /// buffer without reopening or rebuilding its stream; later `play` sessions
+    /// retain it until it is changed again or the engine is dropped.
+    pub fn set_gain(&self, gain: f32) -> Result<(), String> {
+        let gain = validate_runtime_gain(gain)?;
+        self.request(|reply| EngineCommand::SetGain { gain, reply })
+    }
+
     fn request(
         &self,
         make: impl FnOnce(mpsc::SyncSender<Result<(), String>>) -> EngineCommand,
@@ -213,7 +249,7 @@ struct Session {
 fn engine_loop(
     receiver: mpsc::Receiver<EngineCommand>,
     snapshot: Arc<Mutex<EngineSnapshot>>,
-    gain: f32,
+    mut gain: f32,
 ) {
     let mut session: Option<Session> = None;
     loop {
@@ -234,7 +270,7 @@ fn engine_loop(
                 // shared output should not hold two streams from one probe.
                 session = None;
                 set_snapshot(&snapshot, |snap| {
-                    *snap = EngineSnapshot::idle();
+                    *snap = EngineSnapshot::idle_with_gain(gain);
                     snap.state = "loading".to_string();
                     snap.track_count = paths.len() as u32;
                     snap.looping = looping;
@@ -247,7 +283,7 @@ fn engine_loop(
                     }
                     Err(message) => {
                         set_snapshot(&snapshot, |snap| {
-                            *snap = EngineSnapshot::idle();
+                            *snap = EngineSnapshot::idle_with_gain(gain);
                             snap.state = "error".to_string();
                             snap.error = message.clone();
                         });
@@ -289,7 +325,21 @@ fn engine_loop(
             }
             Ok(EngineCommand::Stop { reply }) => {
                 session = None;
-                set_snapshot(&snapshot, |snap| *snap = EngineSnapshot::idle());
+                set_snapshot(&snapshot, |snap| {
+                    *snap = EngineSnapshot::idle_with_gain(gain)
+                });
+                let _ = reply.send(Ok(()));
+            }
+            Ok(EngineCommand::SetGain {
+                gain: new_gain,
+                reply,
+            }) => {
+                gain = new_gain;
+                if let Some(s) = session.as_mut() {
+                    let player = &mut s.player;
+                    apply_session_gain(&mut player.gain, &player.state, new_gain);
+                }
+                set_snapshot(&snapshot, |snap| snap.gain = new_gain);
                 let _ = reply.send(Ok(()));
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -318,6 +368,15 @@ fn engine_loop(
             update_snapshot(&snapshot, s);
         }
     }
+}
+
+/// Apply a validated runtime gain to the active session: the player remembers
+/// it for the next track of the same session and the render state applies it
+/// to the audio callback's next buffer. Stream counters, position, pause and
+/// finished flags are left untouched.
+fn apply_session_gain(player_gain: &mut f32, state: &Arc<Mutex<RenderState>>, gain: f32) {
+    *player_gain = gain;
+    lock_state(state).gain = gain;
 }
 
 fn build_session(
@@ -487,7 +546,17 @@ fn update_snapshot(snapshot: &Arc<Mutex<EngineSnapshot>>, session: &Session) {
         .get(index)
         .map(|track| track.file.clone())
         .unwrap_or_default();
-    let (paused, finished, position, rate, total, source_channels, stream_channels, played_frames) = {
+    let (
+        paused,
+        finished,
+        position,
+        rate,
+        total,
+        source_channels,
+        stream_channels,
+        played_frames,
+        gain,
+    ) = {
         let state = lock_state(&session.player.state);
         (
             state.paused,
@@ -498,6 +567,7 @@ fn update_snapshot(snapshot: &Arc<Mutex<EngineSnapshot>>, session: &Session) {
             state.source_channels,
             state.stream_channels,
             state.track_played_frames,
+            state.gain,
         )
     };
     let (format, stream_rate) = match session.player.stream.as_ref() {
@@ -541,6 +611,7 @@ fn update_snapshot(snapshot: &Arc<Mutex<EngineSnapshot>>, session: &Session) {
         snap.paused = paused;
         snap.finished = finished;
         snap.looping = session.looping;
+        snap.gain = gain;
         snap.rebuild_count = session.player.rebuilds;
         snap.stream_open_count = session.player.builds;
         snap.stream_reuse_count = session.player.reuses;
@@ -568,4 +639,170 @@ fn lock_state(state: &Arc<Mutex<RenderState>>) -> MutexGuard<'_, RenderState> {
     state
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runtime_gain_validation_accepts_bounds_and_rejects_invalid() {
+        for valid in [0.0f32, 0.5, 1.0] {
+            assert_eq!(validate_runtime_gain(valid), Ok(valid));
+        }
+        for invalid in [
+            -0.01f32,
+            -1.0,
+            1.01,
+            2.0,
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+        ] {
+            let err = validate_runtime_gain(invalid).unwrap_err();
+            assert!(err.contains("gain"), "error names gain: {err}");
+            assert!(
+                err.contains("finite"),
+                "error requires a finite value: {err}"
+            );
+            assert!(err.contains("0.0..=1.0"), "error states the range: {err}");
+        }
+    }
+
+    #[test]
+    fn start_with_gain_sets_idle_snapshot_gain_and_falls_back_to_unity() {
+        let engine = AudioEngine::start();
+        let snap = engine.snapshot();
+        assert_eq!(snap.state, "idle");
+        assert_eq!(snap.gain, 1.0);
+
+        let engine = AudioEngine::start_with_gain(0.25);
+        let snap = engine.snapshot();
+        assert_eq!(snap.state, "idle");
+        assert_eq!(snap.gain, 0.25, "idle snapshot keeps the engine gain");
+
+        for invalid in [-0.5f32, 1.5, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let engine = AudioEngine::start_with_gain(invalid);
+            assert_eq!(
+                engine.snapshot().gain,
+                1.0,
+                "invalid initial gain {invalid} must fall back to unity"
+            );
+        }
+    }
+
+    #[test]
+    fn set_gain_updates_snapshot_and_rejects_without_changing_it() {
+        let engine = AudioEngine::start_with_gain(0.25);
+        engine.set_gain(0.5).unwrap();
+        assert_eq!(engine.snapshot().gain, 0.5);
+        assert_eq!(engine.snapshot().state, "idle");
+
+        for invalid in [
+            -0.01f32,
+            1.000_1,
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+        ] {
+            let err = engine.set_gain(invalid).unwrap_err();
+            assert!(err.contains("0.0..=1.0"), "error states the range: {err}");
+            assert_eq!(
+                engine.snapshot().gain,
+                0.5,
+                "rejected gain {invalid} must not change the engine gain"
+            );
+        }
+
+        engine.set_gain(0.0).unwrap();
+        assert_eq!(engine.snapshot().gain, 0.0, "0.0 is accepted");
+        engine.set_gain(1.0).unwrap();
+        assert_eq!(engine.snapshot().gain, 1.0, "1.0 is accepted");
+
+        engine.set_gain(0.125).unwrap();
+        engine.stop().unwrap();
+        let snap = engine.snapshot();
+        assert_eq!(snap.state, "idle");
+        assert_eq!(
+            snap.gain, 0.125,
+            "gain is retained while there is no session"
+        );
+    }
+
+    #[test]
+    fn set_gain_only_changes_gain_and_later_sessions_retain_it() {
+        // Exercise the exact propagation used by the engine loop's SetGain
+        // command without opening a real cpal stream.
+        let state = Arc::new(Mutex::new(RenderState::new(1.0)));
+        {
+            let mut st = lock_state(&state);
+            st.load_track(Arc::from(vec![0.5f32; 4]), 44_100, 2, 2);
+            st.muted = false;
+            let mut out = [0.0f32; 2];
+            st.render(&mut out);
+            assert_eq!(out, [0.5, 0.5]);
+        }
+        let before = {
+            let st = lock_state(&state);
+            (
+                st.position,
+                st.paused,
+                st.muted,
+                st.finished,
+                st.track_played_frames,
+                st.session_played_frames,
+                st.clipped_samples,
+                st.peak_abs,
+                st.total_frames,
+                st.sample_rate,
+                st.stream_channels,
+            )
+        };
+        let mut player_gain = 1.0f32;
+        apply_session_gain(&mut player_gain, &state, 0.5);
+        assert_eq!(
+            player_gain, 0.5,
+            "player remembers the gain for its next track"
+        );
+        let (after_gain, after_rest) = {
+            let st = lock_state(&state);
+            (
+                st.gain,
+                (
+                    st.position,
+                    st.paused,
+                    st.muted,
+                    st.finished,
+                    st.track_played_frames,
+                    st.session_played_frames,
+                    st.clipped_samples,
+                    st.peak_abs,
+                    st.total_frames,
+                    st.sample_rate,
+                    st.stream_channels,
+                ),
+            )
+        };
+        assert_eq!(after_gain, 0.5, "only RenderState.gain changed");
+        assert_eq!(
+            after_rest, before,
+            "position, flags, played/clipped counters and format must be untouched"
+        );
+        let mut out = [0.0f32; 2];
+        lock_state(&state).render(&mut out);
+        assert_eq!(
+            out,
+            [0.25, 0.25],
+            "active session picks the new gain up directly"
+        );
+
+        // A later session is constructed from the engine's retained gain.
+        let mut next = RenderState::new(0.5);
+        next.load_track(Arc::from(vec![0.8f32; 2]), 48_000, 2, 2);
+        next.muted = false;
+        assert_eq!(next.gain, 0.5);
+        let mut out = [0.0f32; 2];
+        next.render(&mut out);
+        assert!((out[0] - 0.4).abs() < 1e-6 && (out[1] - 0.4).abs() < 1e-6);
+    }
 }

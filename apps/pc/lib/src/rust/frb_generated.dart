@@ -70,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -884675237;
+  int get rustContentHash => 1255813850;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -98,6 +98,8 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<void> crateApiAudioAudioSeekMs({required double ms});
+
+  Future<void> crateApiAudioAudioSetGain({required double gain});
 
   AudioSnapshot crateApiAudioAudioSnapshot();
 
@@ -270,12 +272,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "audio_seek_ms", argNames: ["ms"]);
 
   @override
+  Future<void> crateApiAudioAudioSetGain({required double gain}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_f_32(gain, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 6,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiAudioAudioSetGainConstMeta,
+        argValues: [gain],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAudioAudioSetGainConstMeta =>
+      const TaskConstMeta(debugName: "audio_set_gain", argNames: ["gain"]);
+
+  @override
   AudioSnapshot crateApiAudioAudioSnapshot() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_audio_snapshot,
@@ -300,7 +330,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 8,
             port: port_,
           );
         },
@@ -327,7 +357,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 9,
             port: port_,
           );
         },
@@ -354,7 +384,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 10,
             port: port_,
           );
         },
@@ -430,8 +460,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AudioSnapshot dco_decode_audio_snapshot(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 21)
-      throw Exception('unexpected arr length: expect 21 but see ${arr.length}');
+    if (arr.length != 22)
+      throw Exception('unexpected arr length: expect 22 but see ${arr.length}');
     return AudioSnapshot(
       state: dco_decode_String(arr[0]),
       trackIndex: dco_decode_u_32(arr[1]),
@@ -449,11 +479,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       paused: dco_decode_bool(arr[13]),
       finished: dco_decode_bool(arr[14]),
       looping: dco_decode_bool(arr[15]),
-      rebuildCount: dco_decode_u_32(arr[16]),
-      streamOpenCount: dco_decode_u_32(arr[17]),
-      streamReuseCount: dco_decode_u_32(arr[18]),
-      streamErrors: dco_decode_u_32(arr[19]),
-      error: dco_decode_String(arr[20]),
+      gain: dco_decode_f_32(arr[16]),
+      rebuildCount: dco_decode_u_32(arr[17]),
+      streamOpenCount: dco_decode_u_32(arr[18]),
+      streamReuseCount: dco_decode_u_32(arr[19]),
+      streamErrors: dco_decode_u_32(arr[20]),
+      error: dco_decode_String(arr[21]),
     );
   }
 
@@ -473,6 +504,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int dco_decode_box_autoadd_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
+  }
+
+  @protected
+  double dco_decode_f_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as double;
   }
 
   @protected
@@ -648,6 +685,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_paused = sse_decode_bool(deserializer);
     var var_finished = sse_decode_bool(deserializer);
     var var_looping = sse_decode_bool(deserializer);
+    var var_gain = sse_decode_f_32(deserializer);
     var var_rebuildCount = sse_decode_u_32(deserializer);
     var var_streamOpenCount = sse_decode_u_32(deserializer);
     var var_streamReuseCount = sse_decode_u_32(deserializer);
@@ -670,6 +708,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       paused: var_paused,
       finished: var_finished,
       looping: var_looping,
+      gain: var_gain,
       rebuildCount: var_rebuildCount,
       streamOpenCount: var_streamOpenCount,
       streamReuseCount: var_streamReuseCount,
@@ -694,6 +733,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_u_32(deserializer));
+  }
+
+  @protected
+  double sse_decode_f_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getFloat32();
   }
 
   @protected
@@ -887,6 +932,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.paused, serializer);
     sse_encode_bool(self.finished, serializer);
     sse_encode_bool(self.looping, serializer);
+    sse_encode_f_32(self.gain, serializer);
     sse_encode_u_32(self.rebuildCount, serializer);
     sse_encode_u_32(self.streamOpenCount, serializer);
     sse_encode_u_32(self.streamReuseCount, serializer);
@@ -910,6 +956,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_32(self, serializer);
+  }
+
+  @protected
+  void sse_encode_f_32(double self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putFloat32(self);
   }
 
   @protected

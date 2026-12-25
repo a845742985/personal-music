@@ -38,6 +38,12 @@ Future<void> audioNext() => RustLib.instance.api.crateApiAudioAudioNext();
 
 Future<void> audioStop() => RustLib.instance.api.crateApiAudioAudioStop();
 
+/// Set the engine-level linear gain (finite, 0.0..=1.0, inclusive).
+/// Applies to the active session on its next buffer without reopening or
+/// rebuilding its stream, and is retained for later play sessions.
+Future<void> audioSetGain({required double gain}) =>
+    RustLib.instance.api.crateApiAudioAudioSetGain(gain: gain);
+
 /// Cheap synchronous snapshot for a UI poll timer. If the engine has not been
 /// started yet, returns an idle snapshot without spawning audio work.
 AudioSnapshot audioSnapshot() =>
@@ -107,6 +113,9 @@ class AudioSnapshot {
   final bool paused;
   final bool finished;
   final bool looping;
+
+  /// Current engine-level linear gain (0.0..=1.0); survives idle/stop.
+  final double gain;
   final int rebuildCount;
   final int streamOpenCount;
   final int streamReuseCount;
@@ -130,6 +139,7 @@ class AudioSnapshot {
     required this.paused,
     required this.finished,
     required this.looping,
+    required this.gain,
     required this.rebuildCount,
     required this.streamOpenCount,
     required this.streamReuseCount,
@@ -155,6 +165,7 @@ class AudioSnapshot {
       paused.hashCode ^
       finished.hashCode ^
       looping.hashCode ^
+      gain.hashCode ^
       rebuildCount.hashCode ^
       streamOpenCount.hashCode ^
       streamReuseCount.hashCode ^
@@ -182,6 +193,7 @@ class AudioSnapshot {
           paused == other.paused &&
           finished == other.finished &&
           looping == other.looping &&
+          gain == other.gain &&
           rebuildCount == other.rebuildCount &&
           streamOpenCount == other.streamOpenCount &&
           streamReuseCount == other.streamReuseCount &&
