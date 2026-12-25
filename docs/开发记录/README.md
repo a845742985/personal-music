@@ -7,10 +7,10 @@
 | 当前切片 | **PC-first P1（S1 PC 日常核心，PC1/PC3–PC8）**；原始 S0 仍未通过 |
 | 本轮开发 | 2026-12-25（Asia/Shanghai）09:34 起首轮；后续 PC-first 轮 12:17–20:35 左右（多角色，含收尾） |
 | 统筹/判定 | 主会话 `lead`（用户授权决定第一阶段做到什么程度） |
-| 本轮状态 | **PC-first P0 通过（带限制）；S1-01 完成；S1-02、S1-03、S1-04、S1-05、S1-06 功能通过（带范围限制）；S2-02 基础 EQ 功能通过（带范围限制）**；S1-07 未关闭（真实用户曲库 1 天/远端 CI 等外部条件）；S1/P1 与 P2 未完成；原始 S0 未通过 |
+| 本轮状态 | **PC-first P0 通过（带限制）；S1-01 完成；S1-02、S1-03、S1-04、S1-05、S1-06 功能通过（带范围限制）；S2-02 基础 EQ 功能通过（带范围限制）**；S1-07 未关闭（真实用户曲库 1 天/远端 CI 等外部条件）；第 9 轮 S2-03 写回/身份探针 WIP 未完成（20:59 用户要求停止，未提交/未验收，见 §18）；S1/P1 与 P2 未完成；原始 S0 未通过 |
 | 下一个决策点 | S1-07 外部门（所有者真实曲库 1 天 + 远端 CI）；P2 剩余 S2-01/03/04/05；S1 退出点再按真实 100+ 曲库使用 1 天/所有者决定是否继续 |
 | 当前工作流（2026-12-25 后续） | **PC-first**：所有者指示 App 测试延后，先完成 PC 端开发；见 §9 与 [PC 优先开发计划](PC优先开发计划.md) |
-| 当前待办 | **P1（S1）进行中 / P2 已启动**：S1-01..S1-06 完成（带限制，见 §11–§16）；**S1-07 未关闭（外部条件）**；S2-02 基础 EQ 完成（见 §17）；下一步 P2 剩余 S2-01/03/04/05 与 S1-07 外部验收 |
+| 当前待办 | **P1（S1）进行中 / P2 已启动**：S1-01..S1-06 完成（带限制，见 §11–§16）；**S1-07 未关闭（外部条件）**；S2-02 基础 EQ 完成（见 §17）；**S2-03 探针 WIP 未完成（见 §18；用户 20:59 要求停止，goal paused）**；下一步 P2 剩余 S2-01/03/04/05 与 S1-07 外部验收 |
 
 ## 1. 本轮范围判定（主会话）
 
@@ -214,3 +214,12 @@
 - **Flutter/UI**：`state.eq` prefs（保留 sort/output/unknown；损坏回退 flat；默认不写盘）；`PlaybackController` 初始化读并 `backend.setEq`（失败仅记 `eqError`）、串行 EQ 操作先引擎成功再改状态/落盘、失败保留旧状态+inline `均衡器设置失败，请重试。`、滑块实时 persist=false/释放 true、不重开流/不改队列；设置页“音效”区+`_EqDialog`（8 预设 chips、开关、10 段 Slider、preamp Slider+自动 chip、恢复默认/完成/关闭、Esc/回焦、初焦开关、标题语义、inline 错误、输出设备读写 PC1 同一 prefs）；`FakeAudioBackend.eqCalls` 独立不污染旧 transport `calls`。**unit 17**（+2）、Windows 集成 **62 passed + 2 skipped**（新增 5：eq_settings 4 + eq_real_audio 1）、`pc-build.ps1` exit 0。
 - **QA/限制**：独立只读 `qa-s202` 最终 0 P0/P1；P2 为向量格式偏离/1k 与无爆音证据口径、P3 为 Rust 步长 1e-9 容差/`prepare(channels=0)`/初始化失败后同值不重推与 Dart 边界差异；均已登记证据 §4/§7。两次全量失败（S1-03 tooltip 时序、EQ prefs 轮询竞态）均为测试加固，产品代码未改；最终全量 62 passed + 2 skipped。**限制**：App EQ 属 S3；无回环/人耳频响与“爆音”听感验证（仅黄金向量/样本级/引擎不重开流/无 NaN）；向量单声道/无 WAV/无静音/无立体声；源=流采样率（无重采样）；EQ 在音量增益前；默认 enabled+flat=bypass、reset 重新启用；prefs best-effort；初始化 setEq 失败仅记 eqError；滑块中间值逐个串行发引擎未节流；测试素材合成静音 WAV/假后端/假 monitor/真实 SQLite，不是用户真实曲库。证据：[S2-02 基础 EQ 验证](../evidence/2026-12-25-pc-eq-s2-02.md)。
 - **下一步**：S1-07 外部门由所有者补真实曲库 1 天/远端 CI；P2 继续 S2-01（APE/Opus sidecar）、S2-03（写回/身份探针）、S2-04（PC 补齐/性能/收藏最近页）、S2-05（片末验收/S3 契约）；App EQ 在 S3 按本共享规格/向量实现。
+
+## 18. 第 9 轮 S2-03 写回/身份探针中断记录（2026-12-25 20:59，用户要求停止；未完成）
+
+- **停止与状态**：用户于 2026-12-25 约 20:59（Asia/Shanghai）要求停止任务并进行记录。S2-03 **未完成、未验收、未提交、未打 tag**；S2-02 代码提交仍为 `918a834`（tag `pc-s2-02-2026-12-25`），本次仅追加文档记录提交（不含 WIP）；持久 goal 已 pause（revision 5，roundsStarted 9/20，phase paused/disarmed，未标 complete）。S1-07 仍未关闭；S2-01/S2-04/S2-05 未开始。
+- **WIP 文件（未提交）**：`native/rust_core/Cargo.toml`（+[[bin]] `pm-writeback-probe`、windows `Win32_Storage_FileSystem` feature，无新 crate）；`native/rust_core/src/bin/writeback_probe.rs`（93,061 B；自实现 SHA-256、`FILE_ID_INFO`、`ReplaceFileW`、`MoveFileExW`、journal/fake DB、`run`/`recover`/`rename-tests`/`replace-failure-tests`/`identity`、1175–1177 映射与 4 个 bin 单测；已 fmt/编译）；`native/rust_core/tests/writeback_probe.rs`（60,361 B；12 个集成测试，真实子进程 abort/超时/临时目录清理）。未改生产 lib/playback/engine/app、apps/pc、pm_domain；子代理未写 README/最终证据日志、未提交。
+- **门禁截至停止**：改动前 `cargo test --offline` **84 passed**；probe 构建成功、fmt 曾成功；最后一次 `cargo test --offline --test writeback_probe` **11 passed、1 failed**（`cross_volume_move_fails_with_17_and_cross_volume_backup_observes_1175`：测试在 recovery/清理后读取 temp 报 NotFound；随后仅改测试为核对 JSON 快照，**修正后未重跑/未 fmt/未验证**）；未跑完整 cargo test（预计 84+4+12=100 未确认，bin 4 单测未实际执行）、未跑 clippy、未独立 QA、未提交。
+- **停止前观察（WIP 初步，非验收）**：ReplaceFileW 成功时目标 FileID 变为替换文件 FileID（`f28d05…`→`f48d05…`）、backup 保留原内容/原 FileID、temp 消耗；检查点 A（替换后 DB 前真实 abort）recover→`rolled_forward`（DB 1→2、再次 recover `already_terminal`）；检查点 B（DB 提交后清理前 abort）recover→`completed_after_db_commit`（DB 2→2 不重复 +1）；unknown target+原 backup→`rolled_back_from_backup`、`failed_original_intact`、`redid_db_commit`、`recovery_failed` 分支在 11 通过那轮通过；`std::fs::rename` 会覆盖已存在目标，`MoveFileExW(flags=0)` 拒绝（183 ERROR_ALREADY_EXISTS），同卷改名成功、跨卷失败 17 ERROR_NOT_SAME_DEVICE；失败场景实际观察 2/32/32/5/0/1175（1176/1177 未实际触发，仅映射+未运行单测）。详见 [S2-03 WIP 记录](../evidence/2026-12-25-pc-s2-03-wip.md)。
+- **已知偏差/待复核**：安全优先（DB 新但目标原/未知、finalizing 未知目标→recovery_failed 保留文件）；人工 `failed_original_intact` 场景 FileID 可能仍为替换文件 ID（正常崩溃点不可达）；`run` 拒绝覆盖非终态 journal；跨卷 backup 返回 1175 为本机观察、测试硬编码需复核；`.personal-music-incoming` 扫描排除属 S4 未实现；fake DB 为 JSON 非 SQLite/WAL，未做 lofty 写回、SMB/UNC、断电级故障；WIP 代码较大未 QA。
+- **恢复步骤**：重跑 fmt/完整 cargo test/clippy；确认/修复 `cross_volume...` 与 1175 断言；补 README/JSON 契约/恢复表/最终 probe 日志；独立只读 QA；证据定稿（替换或追加 WIP 记录）；更新计划/技术决策/根 README；通过后再提交/tag `pc-s2-03-2026-12-25`。本次只记录文档，WIP 三文件原样未提交。
