@@ -2,27 +2,28 @@
 
 Windows 桌面端 + Android App 的本地优先音乐库/播放器：PC 管理本地曲库并作为唯一数据源，Android 通过自己的局域网连接 PC，播放远程曲库、管理歌单、播放本机音乐并从 PC 写回标签。项目无账号、无云同步、无项目服务器、无遥测。
 
-> 当前阶段：**PC-first：P0 音频探针通过（带限制），进入 P1（S1）PC 日常核心**。所有者要求 App 测试延后、先完成 PC 端开发；原始 S0 的 Android 真机/LAN 端到端仍未验收。仓库尚无正式发布物；任何未完成的能力都以[开发记录](docs/开发记录/README.md)为准，不把原型或编译通过当作真实验收。
+> 当前阶段：**PC-first：P1（S1）PC 日常核心进行中**——P0 音频探针通过（带限制），S1-01 曲库扫描/身份/SQLite 完成（带素材/身份限制）；S1/P1 尚未完成。所有者要求 App 测试延后、先完成 PC 端开发；原始 S0 的 Android 真机/LAN 端到端仍未验收。仓库尚无正式发布物；任何未完成的能力都以[开发记录](docs/开发记录/README.md)为准，不把原型或编译通过当作真实验收。
 
 ## 当前进展（2026-12-25）
 
 - 本地基线、MIT License、计划/PRD/开发记录已入库；远端推送因认证与网络阻塞，未完成。
 - 工具链：Flutter 3.50.4 / Dart 3.14.4、JDK 17、Android SDK 36、Rust 1.101 MSVC 已落 D 盘；**VS Build Tools 2022（MSVC 14.44 / Windows SDK 10.0.26100 / CMake 3.31.6 / Ninja 1.12.1）已通过 UAC 安装，`flutter doctor` Windows 项绿色**；无 Android 真机。
-- 可复核探针：Dart LAN 配对/Range 服务（106 项测试 + 真实 CLI HTTP 冒烟，含 HEAD 句柄修复）、Rust 解码/WASAPI 输出（40 项测试，默认端点真实输出、混合采样率切歌、30 分钟长稳）；Android 骨架产出 arm64 debug APK（Kotlin 12 项测试、签名/16KB 对齐核验），但未在真机运行。
-- PC 端 P0：FRB 2.13.0 + `AudioEngine` + 探针 UI 已接通；Windows debug 构建成功；集成测试通过（设备枚举、加载/播放/暂停/seek/下一首/停止）；真实系统音频 44.1→48→96→44.1 序列通过；新引擎 30 分钟长稳 1,800.1 s、0 流错误。限制：30 分钟用合成夹具、真实 96k 为离线派生、未做物理可闻/回环/人耳独立确认；当前 UI 仍为 S0-04 探针而非完整播放器。证据见 [PC 音频探针验证](docs/evidence/2026-12-25-pc-audio-probe.md)。
-- 未关闭：PC 端 P1/P2/P3（PC1–PC9 产品功能）、Android 真机全部链路、手机端 LAN 流式、防火墙、远端 CI。完整边界见[开发记录](docs/开发记录/README.md)。
-- **2026-12-25 后续范围调整**：所有者要求 **App 测试延后，先完成 PC 端开发**；当前按 [PC 优先开发计划](docs/开发记录/PC优先开发计划.md) 推进，MSVC/CMake 工具链缺口已解除并完成 Windows + FRB 构建验证，下一步完成 S0-04 PC 真实音频闭环，再进入 S1/S2。Android 代码保留为阶段性资产，不删除也不冒充完成。详见 [PC 工具链与 FRB 接入验证](docs/evidence/2026-12-25-pc-toolchain.md)。
+- 可复核探针：Dart LAN 配对/Range 服务与 PC 曲库（pc_core 117 项测试：S0 92 + S1-01 25；真实 CLI HTTP 冒烟，含 HEAD 句柄修复）、Rust 解码/WASAPI 输出与元数据（46 项测试：40 既有 + 6 metadata；默认端点真实输出、混合采样率切歌、30 分钟长稳）；Android 骨架产出 arm64 debug APK（Kotlin 12 项测试、签名/16KB 对齐核验），但未在真机运行。
+- PC 端 P0：FRB 2.13.0 + `AudioEngine` + 探针 UI 已接通；Windows debug 构建成功；集成测试通过（设备枚举、加载/播放/暂停/seek/下一首/停止）；真实系统音频 44.1→48→96→44.1 序列通过；新引擎 30 分钟长稳 1,800.1 s、0 流错误。限制：30 分钟用合成夹具、真实 96k 为离线派生、未做物理可闻/回环/人耳独立确认。证据见 [PC 音频探针验证](docs/evidence/2026-12-25-pc-audio-probe.md)。
+- PC 端 S1-01：曲库扫描/身份/SQLite 完成（带限制）——lofty 元数据/封面 + FRB；drift 曲库（roots/tracks/scan_runs）与稳定 UUID；Flutter 音乐库主页面（添加文件夹、手动重扫、曲目列表/封面/缺失标记）；`sqlite3_flutter_libs 0.5.42` 打包 SQLite DLL；Rust 46 / pc_core 117 / Flutter 集成 6 项通过；120 文件真实录音派生库扫描 + 重扫 ID 稳定 + 缺失/恢复 + 嵌套根拒绝。限制：120 文件为 4 段 Windows 系统音频派生（非用户真实曲库）；身份按 root+相对路径 (非 FileID)；无搜索/排序/队列接入。证据见 [S1-01 曲库验证](docs/evidence/2026-12-25-pc-library-s1-01.md)。
+- 未关闭：PC 端 S1-02..07（所有歌曲/队列/设备/歌单/播放页/真实曲库日常验收）、P2/P3（PC1–PC9 余项）、Android 真机全部链路、手机端 LAN 流式、防火墙、远端 CI。完整边界见[开发记录](docs/开发记录/README.md)。
+- **2026-12-25 后续范围调整**：所有者要求 **App 测试延后，先完成 PC 端开发**；当前按 [PC 优先开发计划](docs/开发记录/PC优先开发计划.md) 推进。工具链缺口已解除，P0 已关闭，现处 S1 曲库/日常核心阶段（S1-02 为下一步）。Android 代码保留为阶段性资产，不删除也不冒充完成。详见 [PC 工具链与 FRB 接入验证](docs/evidence/2026-12-25-pc-toolchain.md)。
 
 ## 文档入口
 
 - [开发计划 v2.0](docs/开发计划/README.md)：范围、架构、切片与验收。
 - [开发记录](docs/开发记录/README.md)：逐次开发进度、角色分工、判定与证据索引。
-- [S0 证据索引](docs/evidence/S0.md)：命令、环境、日志与未验证项。
+- [S0 证据索引](docs/evidence/S0.md)：命令、环境、日志与未验证项；PC 后续证据：[PC 音频探针验证](docs/evidence/2026-12-25-pc-audio-probe.md)、[S1-01 曲库验证](docs/evidence/2026-12-25-pc-library-s1-01.md)。
 - [PRD 交互原型 v0.2](PRD/README.md)：静态原型，不是生产实现。
 
 ## 当前技术路线
 
-- Windows：Flutter UI + Dart/shelf 本地服务 + Rust 音频核心（Symphonia、cpal、FRB）。
+- Windows：Flutter UI + Dart/shelf 本地服务与 drift/SQLite 曲库 + Rust 音频/元数据核心（Symphonia、cpal、lofty、FRB）。
 - Android：Flutter UI + Kotlin `MediaSessionService` + Media3 ExoPlayer；播放状态以原生服务为唯一真源。
 - 共享：纯 Dart 契约/领域规则、DSP 规格与测试向量；不共享 PC 数据库 schema。
 

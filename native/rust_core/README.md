@@ -4,7 +4,7 @@
 > 本轮编译使用 **Rust 1.101.0 GNU 目标（x86_64-pc-windows-gnu）+ sysroot 自带的 rust-lld**，只是因为当时本机没有 MSVC/MinGW 工具链而做的探针级自救；**它不是计划锁定的 Windows MSVC 工具链**，不得据此声称工具链验收通过或 S0 通过。
 >
 > **2026-12-25 后续 PC-first 更新**：VS Build Tools 2022/MSVC 已安装，Rust 默认切换到 `stable-x86_64-pc-windows-msvc`，旧 GNU 工具链已卸载；同一源码在 MSVC 下 `cargo test` **40 passed**（后续真实听到/FRB/UI 由 `apps/pc` 接线）。下文的 GNU 构建步骤与证据是首轮 CLI 探针历史记录。**2026-12-25 后续**，线程化 `AudioEngine`（`src/engine.rs`）在 MSVC 下完成 30 分钟长稳（1,800.1 s、1,197 次起播、897 次重建、0 流错误）及真实系统音频序列测试，见 [PC 音频探针验证](../../docs/evidence/2026-12-25-pc-audio-probe.md)。
-> 未包含 Flutter UI、FRB、EQ/DSP（仅有基础增益）、元数据读写、lofty、设备热插拔监听、SQLite、HTTP 等非 S0-04 范围内容。
+> 未包含 Flutter UI/FRB（FRB 在 `apps/pc/rust`）、EQ/DSP（仅有基础增益）、元数据写入、设备热插拔监听、SQLite、HTTP 等非本 crate 范围内容。**S1-01 增补**：已只读接入 `lofty = "=0.26.0"`（详见下文“S1-01 元数据与封面”一节），不改变上面的 S0-04 定位声明与工具链结论。
 
 实现内容：Symphonia 解码 MP3/FLAC/WAV 到 f32 PCM → 基础线性增益 + 硬削波保护 → cpal 0.18.2 WASAPI 共享输出；按曲目**源采样率**开流，采样率/声道/输出格式变化时重建流；44.1/48/96 kHz 混采切实测；交互 stdin 控制与 `--scripted` 自动演示。
 
@@ -35,6 +35,7 @@
   - `cpal = "=0.18.2"`（默认 features；Windows 上即 WASAPI 后端）
   - `symphonia = { version = "=0.6.1", default-features = false, features = ["mp3", "flac", "wav", "pcm", "id3v1", "id3v2"] }`（未启用 ogg/vorbis/aac/isomp4 等）
   - `anyhow = "=1.0.105"`，`serde_json = "=1.0.157"`（日志输出；`serde 1.0.230` 仅作为 serde_json 的传递依赖被 Cargo.lock 锁定，未直接使用）
+  - `lofty = "=0.26.0"`（S1-01 元数据/封面读取；默认 features `id3v2_compression_support` → `flate2`；全部格式内置编译；`rust-version = 1.89`）
 - 关键传递依赖（`Cargo.lock` 锁定）：`windows 0.62.2`、`windows-core 0.62.2`、`windows-link 0.2.1 / 0.100.0`、`windows-threading 0.2.1`、`windows-result 0.4.1`、`windows-strings 0.5.1`、`dasp_sample 0.11.0`、`symphonia-* 0.6.1`、`bitflags 2.13.2`、`lazy_static 1.5.1`。
 - 链接器配置：`.cargo/config.toml` 写 `[target.x86_64-pc-windows-gnu] linker = "rust-lld"`，使用 sysroot `...\x86_64-pc-windows-gnu\bin\rust-lld.exe`（需在 PATH 中）。
 - **构建期额外工具（重要）**：cpal 0.18.2 依赖 `windows` → `windows-link`，在 windows-gnu 上使用 `#[link(kind = "raw-dylib")]`。rustc 生成 import library 时需要调用 `dlltool.exe`，而 `dlltool` 又需要 `as.exe`。本机 `D:\toolchains\mingw64` 为空、`D:\toolchains\downloads\mingw64.zip` 是截断的 22 MB 文件；sysroot 自带的 `bin\self-contained\dlltool.exe`（GNU Binutils 2.44）单独运行会报 `CreateProcess` 失败（缺 `as.exe`）。
@@ -54,11 +55,13 @@ native/rust_core/
 │   ├── lib.rs                # 模块声明
 │   ├── cli.rs                # 参数解析（纯逻辑 + 单测）
 │   ├── decode.rs             # Symphonia 解码 MP3/FLAC/WAV → f32（+ 夹具解码单测）
+│   ├── metadata.rs           # lofty 0.26.0 元数据/内嵌封面读取（S1-01，+ 单测）
 │   ├── playback.rs           # 增益/削波/格式转换/通道映射/seek/队列/命令/脚本演示（纯逻辑 + 单测）
 │   ├── output.rs             # cpal 设备枚举/选择、开流（+ 小单测）
 │   ├── app.rs                # devices/probe/play 引擎与控制循环
 │   └── logging.rs            # JSON Lines 日志（只输出文件名）
-├── evidence/                 # 本次实测日志 + 说明（evidence/README.md）
+├── evidence/                 # 首轮 S0-04 实测日志 + 说明（evidence/README.md）
+├── tests/fixtures/           # S1-01 带标签/封面测试夹具 + README（3 个，共约 172 KB）
 └── README.md
 ```
 
@@ -169,12 +172,44 @@ pm-audio help
 12. **rustfmt 后重建复核**：源码经 `cargo fmt` 后重新 `cargo build`，当前二进制 SHA-256 `82A58D499C59533FA5805E1485728E7877F79EADB5666C8A78C4E90CB99291A6`；重跑 `--scripted --seconds 12` exit 0，`rebuild_count=3`、`frames_rendered_session=326404`、`stream_errors=0`（`evidence/play-scripted-postfmt.log`）。30 分钟长稳运行的是格式化前的二进制 `7AAF7117…B7E19D4F`。
 13. **新 `AudioEngine` 30 分钟长稳（MSVC，2026-12-25 后续）**：`engine_soak.exe 1800`，4 个混采率 fixture 循环，安静增益 0.01；1,800.1 s、1,197 次起播、897 次重建（avg gap 7.583 ms，max 50.994 ms）、299 次复用、0 流错误；CPU 17.92 s，Working Set 15.8–20.0 MB。真实系统音频序列（44.1→48→96→44.1，96k 为离线派生）16 s、6 次重建、0 流错误。详见 [PC 音频探针验证](../../docs/evidence/2026-12-25-pc-audio-probe.md)。
 
-## 测试覆盖（`cargo test` 40 项）
+## 测试覆盖（`cargo test`：S0-04 时 40 项；含 S1-01 metadata 共 46 项）
 
 - `playback.rs`：增益校验、默认增益 0.2、帧/时长换算、f32/i16/u16 编码与硬削波（含 ±2.0 不回绕）、默认增益渲染、gain=0 仍推进、曲尾静音与 finished、暂停/静音不推进、通道映射（mono↔stereo、pad、take_front）、非有限源样本、seek 夹取/拒绝/重新打开已结束曲目、`load_track` 重置、队列顺序/循环/单曲/空队列、stdin 命令解析、脚本演示（几何、pause→seek→resume、暂停期间位移检测、跳过条件、采样率缩放）、`plan_stream`（源率不变、格式优先级/强制/不可用报错、无重采样、声道回退、空配置报错）。
 - `decode.rs`：解码 9 个真实夹具（WAV 含 mono、FLAC 44.1/48/96、MP3 44.1/48）校验采样率/声道/帧数/peak/无跳过包；缺失文件与垃圾文件的错误信息只含文件名、不含目录。
 - `cli.rs`：子命令、默认值、完整选项、内联 `--flag=value`、参数顺序、非法值/未知选项拒绝、`--scripted --loop` 必须配 `--seconds`。
 - `output.rs`：cpal 格式名与 f32/i16/u16 映射小单测。
+- `metadata.rs`（S1-01，6 项）：带标签+封面的 MP3/FLAC、带标签无封面的 WAV（ID3v2）、`include_cover=false` 不读取封面、无标签 MP3/FLAC/WAV 保持 `None` 且属性正确、缺失/垃圾文件错误只含文件名不含路径。
+
+## S1-01 增补：元数据与封面（lofty 0.26.0，2026-12-25）
+
+- 代码：`src/metadata.rs`（`pub mod metadata`）——`TrackMetadata` 与 `read_track_metadata(path: &Path, include_cover: bool) -> anyhow::Result<TrackMetadata>`。
+  - 字段：`title, artist, album, album_artist, genre: Option<String>`；`year, track_number, disc_number, duration_ms, sample_rate, channels, bit_depth: Option<u32>`；`cover_bytes: Option<Vec<u8>>`、`cover_mime: Option<String>`。缺失标签/属性保持 `None`。
+  - 解析：`lofty::probe::Probe::open(path)` + `ParseOptions::new().read_cover_art(include_cover)` + `guess_file_type()` + `read()` —— 内容嗅探优先、扩展名兜底；主标签（MP3/WAV→ID3v2、FLAC→Vorbis comments）为空时回退首个非空标签。`year` 取 lofty `Tag::date()` 的年份（0 视为 `None`）；`album_artist` 取 `ItemKey::AlbumArtist`；`duration_ms` 取 lofty 音频属性毫秒并饱和到 `u32`。
+  - 封面：仅 `include_cover=true` 时解码，优先 `PictureType::CoverFront`，否则首个非空图片；`cover_mime` 取 lofty `MimeType::as_str()`（无 MIME 则 `None`，字节仍返回）；`include_cover=false` 时 lofty 不解析封面且两字段恒为 `None`。
+  - 错误：`anyhow` 上下文只写文件名（`display_name`），不写目录/完整路径；已用带 `secret_dir` 的垃圾文件与缺失路径单测断言。
+- FRB 暴露（在 `apps/pc/rust`，不属于本 crate）：`src/api/metadata.rs` 定义 `AudioFileMetadata` 与 `audio_read_metadata(path: String, include_cover: bool) -> anyhow::Result<AudioFileMetadata>`，`src/api/mod.rs` 注册 `pub mod metadata;`。`flutter_rust_bridge_codegen generate`（2.13.0，在 `apps/pc`）重新生成 `apps/pc/rust/src/frb_generated.rs`、`apps/pc/lib/src/rust/frb_generated*.dart` 及新文件 `apps/pc/lib/src/rust/api/metadata.dart`（Dart：`Future<AudioFileMetadata> audioReadMetadata({required String path, required bool includeCover})`，`coverBytes` 为 `Uint8List?`）。
+- 测试夹具：[`tests/fixtures/README.md`](tests/fixtures/README.md)（`tagged_cover.mp3` 带 ID3v2+PNG 封面、`tagged_cover.flac` 带 Vorbis+JPEG 封面、`tagged_nocover.wav` 带 ID3v2 无封面；均来自现有合成音频，开发期 FFmpeg 2018 构建编码，不是产品依赖/sidecar；WAV 标签由 lofty 写入）。无标签用例复用 `fixtures/audio/` 既有 MP3/FLAC/WAV。
+
+### S1-01 本轮实际执行与结果（`scripts/env.ps1`：MSVC + `CARGO_TARGET_DIR=D:\toolchains\cache\cargo-target-msvc`）
+
+| 命令（工作目录） | 退出码 | 结果 |
+| --- | --- | --- |
+| `cargo fmt`、`cargo fmt --check`（`native/rust_core`） | 0 / 0 | 仅新文件参与格式化，未改动既有文件排版 |
+| `cargo clippy --all-targets -- -D warnings`（`native/rust_core`） | 0 | 0 warning |
+| `cargo test`（`native/rust_core`） | 0 | **46 passed, 0 failed, 0 ignored**（40 既有 + 6 metadata）；main 0 项、doc-tests 0 项 |
+| `flutter_rust_bridge_codegen generate`（`apps/pc`） | 0 | FRB 2.13.0 重新生成 Rust/Dart 绑定（新增 metadata 模块；有 lifetime 选项的提示信息日志，无错误） |
+| `cargo check`（`apps/pc/rust`） | 0 | pm_bridge 检查通过（MSVC，lofty 0.26.0 一并编译） |
+| `dart analyze`（`apps/pc`） | 0 | `Analyzing pc... No issues found!`（Dart 3.14.4） |
+
+说明：任务原文要求 `dart analyze --no-pub`，但本机 Dart 3.14.4 的 `dart analyze` 已无 `--no-pub` 选项（报 `Could not find an option named "--no-pub"`，exit 64）；改用 `dart analyze` 基于现有 package config 直接分析通过。另：`apps/pc/rust` 下 `cargo fmt --check` 会报告既有的 `src/api/audio.rs` 未按当前 rustfmt 排版（非本任务文件，未改动）；本任务新增的 `src/api/metadata.rs` 已用 rustfmt 格式化。
+
+### S1-01 未验证 / 限制
+
+- 未在 Dart/Flutter 运行时通过 FRB 实际调用 `audioReadMetadata`（未改 UI/main，按范围仅验证 codegen、`cargo check`、`dart analyze`）；封面经 FRB → `Uint8List` 的运行时传输未实测。
+- 未测试多图/后封面/无 MIME 图片/超大封面；`pick_cover` 的选择逻辑只有带单封面的夹具覆盖。
+- 未验证 WAV RIFF INFO 标签、非 ID3v2 的 WAV 标签、AAC/MP4/OGG 等 lofty 其它容器；`duration_ms` 用 `u32` 上限饱和（>49.7 天会截断，未实测）。
+- 未对标签文本做 trim/编码修复（原样返回 lofty 解码结果）；未做封面大小限制或 MIME 嗅探兜底。
+- S1-01 执行结果未另存日志到 `evidence/`（`evidence/` 仍为首轮 S0-04 GNU CLI 探针的历史日志）；可用本节命令复跑。
 
 ## 未验证、限制与偏离（如实列出）
 

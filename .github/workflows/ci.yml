@@ -1,4 +1,4 @@
-name: S0 CI
+name: personal-music CI
 
 on:
   push:
@@ -18,6 +18,8 @@ jobs:
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: 3.14.4
+      - name: Install SQLite native library
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
       - name: pm_contract
         working-directory: packages/pm_contract
         run: |
@@ -116,6 +118,20 @@ jobs:
           cargo fmt --check
           cargo clippy --all-targets -- -D warnings
           cargo test
+      - name: Install SQLite native library (Windows)
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'sqlite-dll-win-x64-3550000.zip'
+          Invoke-WebRequest -Uri 'https://www.sqlite.org/2026/sqlite-dll-win-x64-3550000.zip' -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'sqlite3') -Force
+          "PM_SQLITE3_DLL=$env:RUNNER_TEMP\sqlite3\sqlite3.dll" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: PC core library Dart tests
+        working-directory: services/pc_core
+        shell: pwsh
+        run: |
+          dart pub get
+          dart analyze
+          dart test
       - name: Analyze, test, and build PC app with FRB
         working-directory: apps/pc
         shell: pwsh
@@ -128,5 +144,12 @@ jobs:
         working-directory: apps/pc
         shell: pwsh
         run: |
-          Test-Path 'build/windows/x64/runner/Debug/personal_music_pc.exe'
-          Get-ChildItem 'build/windows/x64/plugins/pm_bridge/Debug/pm_bridge.dll' | Format-List Name,Length
+          $required = @(
+            'build/windows/x64/runner/Debug/personal_music_pc.exe',
+            'build/windows/x64/plugins/pm_bridge/Debug/pm_bridge.dll',
+            'build/windows/x64/runner/Debug/sqlite3.dll'
+          )
+          foreach ($path in $required) {
+            if (-not (Test-Path -LiteralPath $path)) { throw "Missing expected build artifact: $path" }
+            Get-Item -LiteralPath $path | Format-List Name,Length
+          }

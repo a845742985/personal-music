@@ -1,7 +1,7 @@
 name: personal_music_pc
-description: "personal-music PC audio probe (S0-04): Flutter UI + FRB -> Rust decode/WASAPI engine."
+description: "personal-music Windows PC app: S1 library scanning (SQLite/drift + FRB metadata) and S0-04 audio probe (FRB -> Rust WASAPI engine)."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ^3.14.4
@@ -12,8 +12,12 @@ dependencies:
     sdk: flutter
   flutter_rust_bridge: 2.13.0
   material_ui: ^1.1.0
+  path: ^1.9.1
+  pc_core:
+    path: ../../services/pc_core
   pm_bridge:
     path: rust_builder
+  sqlite3_flutter_libs: 0.5.42
 
 dev_dependencies:
   flutter_test:

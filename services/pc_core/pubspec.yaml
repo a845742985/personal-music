@@ -1,5 +1,5 @@
 name: pc_core
-description: Minimal personal-music PC core HTTP service for the S0-06 LAN pairing and byte-range streaming probe.
+description: "personal-music PC core service: S0-06 LAN pairing/Range probe plus S1-01 library storage and scanning."
 version: 0.0.1-s0.6
 publish_to: none
 
@@ -9,11 +9,16 @@ environment:
 dependencies:
   args: ^2.7.0
   crypto: ^3.0.6
+  drift: 2.31.0
+  path: ^1.9.1
   pm_contract:
     path: ../../packages/pm_contract
   shelf: ^1.4.2
   shelf_router: ^1.1.4
+  sqlite3: 2.9.4
 
 dev_dependencies:
+  build_runner: 2.15.1
+  drift_dev: 2.31.0
   lints: ^6.0.0
-  test: ^1.26.0
+  test: 1.30.0

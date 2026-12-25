@@ -22,7 +22,8 @@ $vs = 'D:\toolchains\vs2022-buildtools'
 $cmake = Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin'
 $ninja = Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja'
 $frb = 'D:\toolchains\flutter_rust_bridge_codegen\v2.13.0'
-$env:Path = "$env:FLUTTER_ROOT\bin;D:\toolchains\dart-sdk\dart-sdk\bin;D:\toolchains\rust\cargo\bin;$frb;$cmake;$ninja;$env:JAVA_HOME\bin;$env:ANDROID_HOME\cmdline-tools\latest\bin;$env:ANDROID_HOME\platform-tools;D:\nodeJs;D:\git\Git\cmd;$env:Path"
+$sqlite = 'D:\toolchains\cache\sqlite3'
+$env:Path = "$env:FLUTTER_ROOT\bin;D:\toolchains\dart-sdk\dart-sdk\bin;D:\toolchains\rust\cargo\bin;$frb;$sqlite;$cmake;$ninja;$env:JAVA_HOME\bin;$env:ANDROID_HOME\cmdline-tools\latest\bin;$env:ANDROID_HOME\platform-tools;D:\nodeJs;D:\git\Git\cmd;$env:Path"
 # MSVC is the product toolchain. Never leak GNU linker flags into MSVC/cargokit builds.
 Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue
 $env:RUSTUP_TOOLCHAIN = 'stable-x86_64-pc-windows-msvc'

@@ -4,13 +4,13 @@
 
 | 字段 | 当前值 |
 | --- | --- |
-| 当前切片 | **S0 骨架与声音**（计划 29.5–45 人日） |
-| 本轮开发 | 2026-12-25（Asia/Shanghai）09:34 起，约 1h40m 墙钟（多角色并行） |
+| 当前切片 | **PC-first P1（S1 PC 日常核心，PC1/PC3–PC8）**；原始 S0 仍未通过 |
+| 本轮开发 | 2026-12-25（Asia/Shanghai）09:34 起首轮；后续 PC-first 轮 12:17–14:00 进行中（多角色） |
 | 统筹/判定 | 主会话 `lead`（用户授权决定第一阶段做到什么程度） |
-| 本轮状态 | **已收束；S0 未通过**（有真实可复核探针/骨架与证据，硬退出门未闭合） |
-| 下一个决策点 | 解除 MSVC/CMake、Android 真机、明文方案等所有者条件后，再按 S0 退出门重评审 |
+| 本轮状态 | **PC-first P0 通过（带限制）；S1-01 完成（带素材限制）**；S1/P1 未完成；原始 S0 未通过 |
+| 下一个决策点 | 继续 S1-02..S1-07；S1 退出点再按真实 100+ 曲库使用 1 天/所有者决定是否继续 |
 | 当前工作流（2026-12-25 后续） | **PC-first**：所有者指示 App 测试延后，先完成 PC 端开发；见 §9 与 [PC 优先开发计划](PC优先开发计划.md) |
-| 当前待办 | **P0 已通过（PC-first，2026-12-25，带限制）**；下一步 **P1（S1）**：扫描/SQLite/稳定 track_id、所有歌曲/排序、队列/四模式、输出设备、歌单/412、播放页等 |
+| 当前待办 | **P1（S1）进行中**：S1-01 曲库扫描/身份/SQLite 完成（带素材限制，见 §11）；下一步 **S1-02 所有歌曲/搜索/分页/排序/编辑顺序/定位与基本专辑**，随后 S1-03..07 |
 
 ## 1. 本轮范围判定（主会话）
 
@@ -34,6 +34,7 @@
 | S0-05 | Android 真机音频 | 阻塞（设备） | Media3 `PlaybackService`（唯一真源、无 headless）与 MethodChannel 探针、controller allowlist、通知权限状态/清理已实现；arm64 debug APK 构建/签名/16KB 对齐验证通过；Kotlin 12 tests；**adb 为空，所有真机行为未验证** |
 | S0-06 | 最小 LAN 配对与流式 | 服务端探针完成；端到端未验证 | Dart **106 tests（14+92）**通过；真实 CLI HTTP 冒烟通过（PIN 一次性/TTL/锁定、Bearer 401、Range 206/416、错路径 404、删除文件 JSON 404 且无路径/栈泄漏、日志脱敏）；HEAD 句柄泄漏修复并补 3 个测试；**无 Android 客户端/无 LAN 真机/无防火墙验证** |
 | S0-07 | 实测与重估 | 部分完成（不校准周期估算） | 角色投入/墙钟/测试/阻塞已记录；缺少单人有效工时数据，S0 未关闭，不能据多人并行会话重算 S1–S5 人日/日历；见 §5 与 [技术决策](技术决策-S0.md) |
+| S1-01 | PC 曲库扫描与身份 | **已完成（带素材/身份限制）** | Rust lofty 元数据/封面 + FRB（46 Rust tests）；drift 2.31.0 pc_core 曲库（`library_roots`/`tracks`/`scan_runs`，117 tests 含 S0 92 + 新增 25）；`LibraryStore` 手动添加/重扫、稳定 UUID（按 root+relative_path）、缺失保留/重现、嵌套根拒绝、封面内容寻址；Flutter `LibraryPage` 真实 UI + FRB adapter；`sqlite3_flutter_libs 0.5.42` 打包 DLL；Windows 集成 6 项通过，120 文件扫描（added=120、errors=1、80 封面；重扫 unchanged=120 ID 稳定；缺失/恢复；嵌套拒绝）。**限制**：素材为 4 段 Windows 系统音频派生 120 文件（非用户真实曲库）；身份非 FileID，改名/移动/大小写会产生新 ID；无 watcher/排序/搜索/队列/播放接入（后续 S1） |
 
 ## 3. 角色分工与主会话判定
 
@@ -115,6 +116,7 @@
 | 2026-12-25 | v0.8 | 所有者决定 App 测试延后、PC 端优先；建立 PC 优先开发计划与 P0–P3 工作流；下载 VS Build Tools 引导器、备好 UAC 安装/请求脚本，等待提权 |
 | 2026-12-25 | v0.9 | PC-first：用户授权 UAC；安装 VS Build Tools/MSVC/CMake/Ninja，切换 Rust MSVC，接入 FRB 2.13；Windows demo 构建成功；真实音频引擎/UI 待做 |
 | 2026-12-25 | v1.0 | P0 音频探针通过（带限制）：线程化 AudioEngine + FRB 音频 API + 探针 UI；e2e 通过；真实录音 44.1→48→96→44.1；新引擎 30 分钟长稳 0 流错误；真实 3–5 文件/seek/pause 验证；证据归档；下一步 P1/S1 |
+| 2026-12-25 | v1.1 | S1-01 曲库扫描/身份/SQLite 完成（带素材限制）：lofty 元数据/封面 + FRB；drift 曲库与库存储；LibraryPage；sqlite3 DLL 打包；Rust 46 / pc_core 117 / Flutter 集成 6（含 120 文件稳定 ID、缺失恢复）；下一步 S1-02 |
 
 ## 9. 第 2 次开发：PC-first 调整（2026-12-25 后续）
 
@@ -136,3 +138,16 @@
 - **判定与限制**：lead 判定 **PC-first P0 通过**，进入 P1。限制：30 分钟用合成夹具；真实 96k 是离线派生，不是原生 96k 录音；物理扬声器可闻性没有回环/人耳独立确认（WASAPI 流成功、位置/曲目推进、无错误、UI/FRB e2e 为证）；未做热插拔/多端点/独占模式；探针 UI 非完整曲库。原始 S0 的 Android 真机与 LAN 端到端仍按所有者决定延后，因此原始三项链路全通过的 S0 仍未成立。
 - **证据**：[PC 音频探针验证](../evidence/2026-12-25-pc-audio-probe.md)、[PC 工具链与 FRB 接入验证](../evidence/2026-12-25-pc-toolchain.md)。代码提交 `8ef01d1`（引擎/API/UI）及本轮测试/文档收尾提交。
 - **下一片 P1（S1）**：先做 S1-01 曲库扫描与 SQLite schema/稳定 track_id（100+ 真实曲目、重扫不换 ID、手动重扫、无自动监听），再 S1-02 所有歌曲/排序/定位，S1-03 队列/四模式/持久化，S1-04 输出设备，S1-05 歌单并发，S1-06 播放页/心形/加号。
+
+## 11. P1 / S1-01 曲库扫描与身份（2026-12-25 后续，约 13:05–14:00）
+
+- **分工**：`rust-audio-dev` 实现 lofty 元数据/封面 + FRB 契约与单测（`native/rust_core/src/metadata.rs`、`apps/pc/rust/src/api/metadata.rs`、生成 Dart）；`dart-dev` 实现 `services/pc_core` drift 曲库/扫描/封面缓存与 25 项新测试；lead 实现 Flutter 曲库页、FRB→pc_core 适配、SQLite 打包验证、集成测试/大库素材/CI/文档与最终判定。
+- **Rust/FRB**：lofty 0.26.0；`TrackMetadata`/`AudioFileMetadata` 字段 title/artist/album/albumArtist/genre/year/trackNumber/discNumber/durationMs/sampleRate/channels/bitDepth/coverBytes/coverMime；错误仅含文件名；`include_cover` 控制封面解码；`cargo test` 46 passed（新增 6）。
+- **Dart 曲库**：drift 2.31.0 + sqlite3 2.9.4；`library_roots`/`tracks`/`scan_runs` schema v1（FK 以 raw customConstraints 保留，测试用 `PRAGMA foreign_key_list` 验证）；`LibraryStore` 接口：open/openInMemory/close/addRoot/listRoots/rescanRoot/rescanAll/listTracks/getTrack/listScanRuns/coverFilePath；`AudioMetadataReader` 由应用层注入；错误码 invalidRootPath/duplicateRoot/nestedRoot/rootNotFound/rootUnavailable/scanFailed。语义：手动扫描、递归 mp3/flac/wav（大小写不敏感、不跟链接）、未变跳过 reader、新/变更读元数据、封面 sha256 内容寻址、UUID 稳定 ID（按 root_id+relative_path）、缺失保留/重现、嵌套双向拒绝、错误不中止但计入 errors、扫描在事务内、无自动监听。`dart test` **117 passed**（S0 既有 92 + 新增 25）。
+- **Flutter 应用**：`main.dart` 主页面改为 `LibraryPage`（S1-01 曲库探针）；添加文件夹（原生目录选择器）、重新扫描全部/单根、扫描摘要与历史、曲目列表（封面缩略图/标题/艺人/专辑/时长/缺失标记）、AppBar 进入音频探针。`pc_metadata_reader.dart` 用 FRB `audioReadMetadata` → `AudioMetadata`。DB 默认 `%LOCALAPPDATA%\personal-music\library.sqlite`，封面 `covers/`；`PM_PC_DATA_DIR` 可测试覆盖。`flutter analyze` 0 issue；Flutter 单元 1 passed；Windows 集成 **6 tests passed**（`audio_bridge_smoke`、`audio_probe` 回归、`library_scan`、`library_ui`、`library_default_store`、`library_big_scan`）。
+- **SQLite 原生库**：`sqlite3_flutter_libs 0.6.0+eol` 是空包（不打包任何东西），改用 **0.5.42**（从 pub 解析）实际构建并打包 `sqlite3.dll` 到 `runner/Debug`；清空 PATH 中的 D 缓存 SQLite 后默认持久库测试仍通过。首次插件构建 189.1 s（下载/编译 SQLite），后续 23.8 s。纯 Dart 测试经 `test/support/sqlite_test_setup.dart` 使用官方 sqlite3.dll（`PM_SQLITE3_DLL` 优先；D 缓存默认；CI 需下载）。
+- **测试素材**：`scripts/gen-pc-test-library.ps1`（UTF-8 BOM；自动用 dev FFmpeg 造封面；Windows PS 5.1 会按 ANSI 读取无 BOM 脚本，BOM 必须保留）生成 120 个有效文件（40 MP3/40 FLAC/40 WAV，来自 4 段 Windows Media 系统录音，合成标签/80 个嵌入封面）+ corrupt/ogg/txt/jpg，共 124 文件 16,550,730 B，缓存 D（不入库、不分发）。**这是真实录音派生文件，不是 120 首不同商业曲目，也不是用户真实曲库**；S1-07 仍需真实曲库日常使用。
+- **120 文件结果**：首扫 `added=120, errors=1, tracks=120, covers=80, uniqueIds=120`；重扫 `unchanged=120` 且 120 个 ID 全部不变；隐藏 1 个文件 → `missing=1, unchanged=119`，行/元数据/ID 保留；恢复 → `missing=0, unchanged=120` 且 ID 不变；嵌套 root 被拒；4 条扫描历史；中文标签正确（如“曲目 1/测试艺人/中文专辑”）。WAV 批量素材 track 号未读出（FFmpeg 写入限制；专用夹具已验证 track=5）。
+- **局限**：身份仅 root+relative_path（非 FileID；改名/移动/大小写变更待 S2/S4）；符号链接/junction 根未 realpath；无 NFC、无封面 GC、无 WAL/跨进程锁；无进度回调；`rescanAll` 遇 fatal root 错误中止后续根；目录选择器未做 UI 自动化；无搜索/分页/排序/队列/播放接入（S1-02/03）；仅本地验证，CI 未远端执行。
+- **判定**：**S1-01 通过（带素材与身份限制）**；S1/P1 未完成。证据：[PC 曲库 S1-01 验证](../evidence/2026-12-25-pc-library-s1-01.md)、[pc_core README](../../services/pc_core/README.md)、[夹具说明](../../native/rust_core/tests/fixtures/README.md)。
+- **下一步 S1-02**：为所有歌曲补查询层（分页/搜索/排序/索引/排序键），并做“所有歌曲”规范页（搜索、分页、排序、编辑顺序草稿/取消/离开确认、当前曲高亮/定位、基本专辑入口）；保持 S1-01 语义与 117 tests 回归。

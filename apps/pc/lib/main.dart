@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:personal_music_pc/audio_probe_page.dart';
+import 'package:personal_music_pc/library_page.dart';
 import 'package:personal_music_pc/src/rust/frb_generated.dart';
 
 Future<void> main() async {
@@ -19,7 +19,7 @@ class PersonalMusicPcApp extends StatelessWidget {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2F6B5F)),
       ),
-      home: const PcAudioProbePage(),
+      home: const LibraryPage(),
     );
   }
 }

@@ -13,5 +13,6 @@ pub mod cli;
 pub mod decode;
 pub mod engine;
 pub mod logging;
+pub mod metadata;
 pub mod output;
 pub mod playback;

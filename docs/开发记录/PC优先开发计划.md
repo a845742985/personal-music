@@ -33,7 +33,19 @@
 - [x] 新引擎 30 分钟长稳：1,800.1 s、exit 0、1,197 次起播、897 次重建（avg gap 7.583 ms，max 50.994 ms）、299 次复用、0 流错误；CPU 17.92 s（≈0.995% 单核），Working Set 15.8–20.0 MB；使用合成夹具 + 0.01 安静增益。
 - [x] P0 退出门 / 30 分钟复核 / 文档证据完成；**lead 判定 PC-first P0 通过**（带物理可闻性未独立确认、30 分钟用合成夹具、96k 真实文件为离线派生等限制）。可进入 P1；这不等于原始三项链路的 S0 通过。
 
-证据：[PC 工具链与 FRB 接入验证](../evidence/2026-12-25-pc-toolchain.md)、[PC 音频探针验证](../evidence/2026-12-25-pc-audio-probe.md)。本机构建入口：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\pc-build.ps1`（可加 `-Clean`/`-Release`）；CI/ASCII 路径不需要 subst。下一步：P1（S1）PC 曲库/扫描/SQLite/队列/歌单等。
+证据：[PC 工具链与 FRB 接入验证](../evidence/2026-12-25-pc-toolchain.md)、[PC 音频探针验证](../evidence/2026-12-25-pc-audio-probe.md)。本机构建入口：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\pc-build.ps1`（可加 `-Clean`/`-Release`）；CI/ASCII 路径不需要 subst。
+
+## 3.1 P1（S1）进度（2026-12-25 后续）
+
+- [x] **S1-01 曲库扫描与身份——功能通过（带素材/身份限制）**：lofty 0.26.0 元数据/封面 + FRB；drift 2.31.0 `pc_core` 曲库（`library_roots`/`tracks`/`scan_runs`、稳定 UUID、手动重扫、缺失保留/恢复、嵌套根拒绝、封面内容寻址）；Flutter 音乐库页（添加文件夹/重扫/根与曲目列表/封面/缺失标记）；`sqlite3_flutter_libs 0.5.42` 打包 SQLite DLL。测试：Rust 46、pc_core 117（S0 92+新增 25）、Flutter 单元 1、Windows 集成 6；120 文件扫描（来自 4 段 Windows 系统音频的派生文件）added=120 / errors=1 / covers=80，重扫 unchanged=120 且 ID 不变，缺失/恢复保留 ID，嵌套 root 拒绝，默认持久库（含不依赖 D 缓存 DLL）通过。**限制**：素材非用户真实曲库；身份仅 `(root_id, relative_path)`（FileID/移动/大小写改名待 S2/S4）；无 watcher；WAV 批量素材 track 号缺失；目录选择器未自动化；未接搜索/排序/队列/播放。证据：[PC 曲库 S1-01 验证](../evidence/2026-12-25-pc-library-s1-01.md)。
+- [ ] S1-02 所有歌曲/搜索/分页/排序/编辑顺序/当前曲定位/基本专辑。
+- [ ] S1-03 队列/四模式/持久化与重启恢复，接入真实播放。
+- [ ] S1-04 输出设备（默认跟随/显式/掉线回插）。
+- [ ] S1-05 歌单与并发/412/请求去重。
+- [ ] S1-06 播放页、心形（本地收藏）与＋号加歌单。
+- [ ] S1-07 真实曲库日常使用验收、补测试、更新估算；S1 退出门评审（真实 100+ 首曲库使用 1 天、PC1/3–8 证据、CI 绿）。
+
+当前主线：**S1-02**（在 `LibraryStore` 上补查询/排序/分页索引与“所有歌曲”规范页）。
 
 ## 4. 立即要做的 P0 动作（原始清单）
 
@@ -46,5 +58,6 @@
 ## 5. 当前不做/未验证（截至本计划建立时）
 
 - ~~尚未安装 MSVC/CMake~~（已解除）；~~真实音频引擎/UI/30 分钟~~已按 P0 证据完成（带限制）。
+- PC-first P1 仍在进行：S1-01 完成（带限制）；S1-02..S1-07 未完成；真实个人 100+ 曲库日常使用未验证。
 - Android 真机、LAN 手机端、防火墙与 CI 远端仍按之前记录未验证；APK/骨架只作为已保留的阶段性资产。
 - GitHub 远端推送仍阻塞；PC 开发可继续在本地提交，推送与远端 CI 属所有者解锁项。
