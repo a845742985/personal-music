@@ -2,7 +2,14 @@
 
 Windows 桌面端 + Android App 的本地优先音乐库/播放器：PC 管理本地曲库并作为唯一数据源，Android 通过自己的局域网连接 PC，播放远程曲库、管理歌单、播放本机音乐并从 PC 写回标签。项目无账号、无云同步、无项目服务器、无遥测。
 
-> 当前阶段：**S0 骨架与声音（进行中）**。仓库尚无正式发布物；任何未完成的能力都以[开发记录](docs/开发记录/README.md)为准，不把原型或编译通过当作真实验收。
+> 当前阶段：**S0 骨架与声音（进行中，S0 未通过）**。仓库尚无正式发布物；任何未完成的能力都以[开发记录](docs/开发记录/README.md)为准，不把原型或编译通过当作真实验收。
+
+## 当前进展（2026-12-25）
+
+- 本地基线、MIT License、计划/PRD/开发记录已入库；远端推送因认证与网络阻塞，未完成。
+- 工具链：Flutter 3.50.4 / Dart 3.14.4、JDK 17、Android SDK 36、Rust 1.101 GNU 探针工具链已落 D 盘；**无 MSVC/CMake、无 Android 真机**。
+- 可复核探针：Dart LAN 配对/Range 服务（102 项测试）、Rust 解码/WASAPI 输出（40 项测试，默认端点真实输出、混合采样率切歌）；Android 骨架产出 arm64 debug APK，但未在真机运行。
+- 未关闭：Windows Flutter/FRB 构建与真实音频 UI、Android 真机全部链路、手机端 LAN 流式、防火墙、远端 CI。完整边界见[开发记录](docs/开发记录/README.md)。
 
 ## 文档入口
 
@@ -16,6 +23,13 @@ Windows 桌面端 + Android App 的本地优先音乐库/播放器：PC 管理�
 - Windows：Flutter UI + Dart/shelf 本地服务 + Rust 音频核心（Symphonia、cpal、FRB）。
 - Android：Flutter UI + Kotlin `MediaSessionService` + Media3 ExoPlayer；播放状态以原生服务为唯一真源。
 - 共享：纯 Dart 契约/领域规则、DSP 规格与测试向量；不共享 PC 数据库 schema。
+
+## 本地验证入口
+
+- Dart 契约/服务：见 [pm_contract](packages/pm_contract/README.md) 与 [pc_core](services/pc_core/README.md)（`dart pub get && dart analyze && dart test`）。
+- Rust 音频探针：见 [native/rust_core/README.md](native/rust_core/README.md)（需本机探针工具链配置，证据在 `evidence/`）。
+- Android 构建/插件：见 [apps/app/README.md](apps/app/README.md) 与 [plugins/android_media/README.md](plugins/android_media/README.md)。
+- CI：`.github/workflows/ci.yml` 已建立但**未在远端执行**；Windows 构建 job 未在本机验证。
 
 ## 开发约束（摘要）
 

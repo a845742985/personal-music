@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 明文 HTTP 在 release 明确禁止。按私网 IP 动态放行仍是待解决问题（见 debug 清单注释）。 -->
+    <application android:usesCleartextTraffic="false" />
+</manifest>

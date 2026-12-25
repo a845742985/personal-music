@@ -1,0 +1,50 @@
+# S0 环境快照（2026-12-25）
+
+> 采集时间：2026-12-25 上午（Asia/Shanghai）。这是本轮实际安装与验证的结果，不是计划中的目标环境。
+
+## 已安装并验证
+
+| 组件 | 版本 | 本机路径 | 证据 |
+| --- | --- | --- | --- |
+| Flutter | 3.50.4 stable（2026-12-18） | `D:\toolchains\flutter\flutter` | `flutter --version`；`flutter doctor -v`：Flutter ✓ |
+| Dart | 3.14.4 stable | `D:\toolchains\flutter\flutter\bin\dart.exe`（独立 SDK 在 `D:\toolchains\dart-sdk\dart-sdk`） | `dart --version` |
+| Rust | 1.101.0 GNU 目标 | `D:\toolchains\rust` | `rustc --version`、`cargo --version`、`rustup show active-toolchain` |
+| Rust 链接器 | sysroot 自带 rust-lld | `D:\toolchains\rust\rustup\toolchains\stable-x86_64-pc-windows-gnu\lib\rustlib\x86_64-pc-windows-gnu\bin\rust-lld.exe` | 用 `-C linker=...rust-lld.exe` 编译并运行 hello 成功（exit=0） |
+| JDK | Microsoft OpenJDK 17.0.21.1 | `D:\toolchains\jdk17\jdk-17.0.21.1+2` | `java -version` |
+| Android SDK | platform android-36、build-tools 36.0.0、platform-tools 37.0.3、NDK 28.2.13676358（Flutter 构建时自动下载） | `D:\toolchains\android-sdk` | `sdkmanager --list_installed`；licenses 已全部接受；S0 源码不使用 NDK |
+| Rust 组件 | rustfmt、clippy（GNU 目标） | rustup 组件 | 从 `static.rust-lang.org` 安装成功；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过 |
+| 构建期 binutils | MSYS2 mingw-w64-x86_64-binutils 2.47-5 及依赖（仅 GNU raw-dylib 需要） | `D:\toolchains\cache\msys2-dlltool\root\mingw64\bin` | `as.exe --version`、`dlltool.exe --version` 可用；不是产品依赖 |
+| adb | 37.0.3（系统另有旧版 37.0.1 在 D:\android） | `D:\toolchains\android-sdk\platform-tools\adb.exe` | `adb devices -l` 返回空列表 |
+| 开发用 FFmpeg | 2018 旧构建 N-92722（仅夹具编码，不发布） | `D:\toolchains\ffmpeg-dev\node_modules\@ffmpeg-installer\win32-x64\ffmpeg.exe` | `ffmpeg -version`；不是产品 sidecar |
+| Git / Node | 2.54.0 / 24.15.0 | D:\git / D:\nodeJs | `git --version`、`node --version` |
+
+## 当前缺口（阻塞或部分阻塞）
+
+- **无管理员权限**：未安装 Visual Studio / MSVC C++ 工具链 / Windows SDK / CMake。`flutter doctor -v` 明确：`Visual Studio not installed`，无法构建 Flutter Windows 桌面应用。
+- **Rust 使用 GNU + rust-lld 探针工具链**，不是计划锁定的 Windows MSVC 工具链；只用于本轮控制台音频可行性探针。
+- **adb 无连接真机**：无法完成 S0-05 的真机安装、通知/锁屏/媒体键、后台/熄屏 5 分钟、Activity 被杀后服务存活验证。
+- **网络**：`flutter doctor` 的 Network resources 对 maven.google.com、github.com 检查超时；Gradle/Media3 依赖下载可能阻塞。直接访问 github.com 443 不通，git fetch 走 `gh-proxy.com` 镜像。
+- **Windows 防火墙入站放行/首次提示**尚未实测（无管理员，还需真实手机）。
+- **CMake/Ninja**未安装；即使有 MSVC，也需要继续补齐。 NDK 28.2 已由 Flutter 3.50.4 构建自动下载（约 2.1GB 解压后），但 Flutter Windows 仍需要 MSVC + CMake。
+
+## 磁盘余量（采集时）
+
+| 盘 | 余量 | 说明 |
+| --- | --- | --- |
+| C: | 22.6 GB | 系统盘，未安装 VS/SDK |
+| D: | 70.0 GB | 工具链落点 |
+| E: | 16.2 GB | 仓库所在盘，仅放小型源码/文档 |
+| F: | 72.9 GB | 未使用 |
+
+工具链下载缓存 `D:\toolchains\downloads` 中 Flutter 1.87 GB、Dart 231 MB、JDK 188 MB、Android cmdline-tools 143 MB；用完可清理。没有完整 MinGW/GCC；只安装了 MSYS2 binutils 2.47-5 作为 Rust GNU raw-dylib 的构建期 `dlltool/as` 工具（`D:\toolchains\cache\msys2-dlltool\root\mingw64\bin`），不是产品依赖。Gradle 9.5、AGP 9.3.1、Kotlin 2.4.20、Media3 1.11.2 与 Flutter arm64 引擎缓存均在 `D:\toolchains\cache`。
+
+## 如何复现当前会话环境
+
+```powershell
+. .\scripts\env.ps1
+flutter --version
+cargo --version
+adb devices -l
+```
+
+注意：该脚本中的路径是本机专用；CI 应用锁定版本而不是复用本机绝对路径。

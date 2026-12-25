@@ -1,0 +1,21 @@
+[package]
+name = "pm-audio"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "S0-04 minimal audio probe for personal-music (decode -> f32 -> gain -> cpal WASAPI shared output)"
+publish = false
+
+[lib]
+name = "pm_audio"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pm-audio"
+path = "src/main.rs"
+
+[dependencies]
+cpal = "=0.18.2"
+symphonia = { version = "=0.6.1", default-features = false, features = ["mp3", "flac", "wav", "pcm", "id3v1", "id3v2"] }
+anyhow = "=1.0.105"
+serde_json = "=1.0.157"

@@ -1,0 +1,110 @@
+﻿{
+    "generated_at_utc":  "2026-12-25T01:52:52Z",
+    "generator":  "scripts/gen-audio-fixtures.ps1",
+    "description":  "Synthetic 440 Hz sine fixtures for the S0-04 Rust audio probe. ffmpeg is a development-only fixture encoder, not a product dependency/sidecar.",
+    "seconds":  1.5,
+    "ffmpeg_used":  true,
+    "ffmpeg_version":  "ffmpeg version N-92722-gf22fcd4483 Copyright (c) 2000-2018 the FFmpeg developers",
+    "ffmpeg_path":  "D:\\toolchains\\ffmpeg-dev\\node_modules\\@ffmpeg-installer\\win32-x64\\ffmpeg.exe",
+    "files":  [
+                  {
+                      "file":  "tone_44100_stereo.wav",
+                      "format":  "wav",
+                      "sample_rate":  44100,
+                      "channels":  2,
+                      "bits":  16,
+                      "seconds":  1.5,
+                      "bytes":  264644,
+                      "sha256":  "656bfc5aa761a743d01ede1024ed696a7af90178d5d78504afd81d2a1787814c",
+                      "producer":  "scripts/gen-audio-fixtures.ps1 (pure PowerShell 440 Hz sine, 16-bit PCM, 10 ms fade)"
+                  },
+                  {
+                      "file":  "tone_48000_stereo.wav",
+                      "format":  "wav",
+                      "sample_rate":  48000,
+                      "channels":  2,
+                      "bits":  16,
+                      "seconds":  1.5,
+                      "bytes":  288044,
+                      "sha256":  "64cf7ee518aa475be79f42e0b40c35e21ebe924fcd8906cba7642d38ddb2a312",
+                      "producer":  "scripts/gen-audio-fixtures.ps1 (pure PowerShell 440 Hz sine, 16-bit PCM, 10 ms fade)"
+                  },
+                  {
+                      "file":  "tone_96000_stereo.wav",
+                      "format":  "wav",
+                      "sample_rate":  96000,
+                      "channels":  2,
+                      "bits":  16,
+                      "seconds":  1.5,
+                      "bytes":  576044,
+                      "sha256":  "5cae53024acee75a7b3104902e5d9d232ab328e6c237c59169e4017b5386db63",
+                      "producer":  "scripts/gen-audio-fixtures.ps1 (pure PowerShell 440 Hz sine, 16-bit PCM, 10 ms fade)"
+                  },
+                  {
+                      "file":  "tone_44100_mono.wav",
+                      "format":  "wav",
+                      "sample_rate":  44100,
+                      "channels":  1,
+                      "bits":  16,
+                      "seconds":  1.5,
+                      "bytes":  132344,
+                      "sha256":  "6a08924242adf19347ee1a77c340ceca1745a623cd797eae99a922ea8c5c9405",
+                      "producer":  "scripts/gen-audio-fixtures.ps1 (pure PowerShell 440 Hz sine, 16-bit PCM, 10 ms fade)"
+                  },
+                  {
+                      "file":  "tone_44100_stereo.flac",
+                      "format":  "flac",
+                      "sample_rate":  44100,
+                      "channels":  2,
+                      "bits":  16,
+                      "seconds":  1.5,
+                      "bytes":  30720,
+                      "sha256":  "ca2def8721f9499f286813fa9732579d46dbbcdd60d53ba5ad0a1e440252aedf",
+                      "producer":  "ffmpeg (ffmpeg version N-92722-gf22fcd4483 Copyright (c) 2000-2018 the FFmpeg developers) -c:a flac -compression_level 5, from pure-PowerShell WAV"
+                  },
+                  {
+                      "file":  "tone_48000_stereo.flac",
+                      "format":  "flac",
+                      "sample_rate":  48000,
+                      "channels":  2,
+                      "bits":  16,
+                      "seconds":  1.5,
+                      "bytes":  35091,
+                      "sha256":  "a16fdba1d6866ad0380863359690ff3c1c70b3ff76d882e30bc6765061116ff6",
+                      "producer":  "ffmpeg (ffmpeg version N-92722-gf22fcd4483 Copyright (c) 2000-2018 the FFmpeg developers) -c:a flac -compression_level 5, from pure-PowerShell WAV"
+                  },
+                  {
+                      "file":  "tone_96000_stereo.flac",
+                      "format":  "flac",
+                      "sample_rate":  96000,
+                      "channels":  2,
+                      "bits":  16,
+                      "seconds":  1.5,
+                      "bytes":  52195,
+                      "sha256":  "33e95405da5499e140a013547d5ff9eb0201e36c91ef8025fcd745695fc1b1a7",
+                      "producer":  "ffmpeg (ffmpeg version N-92722-gf22fcd4483 Copyright (c) 2000-2018 the FFmpeg developers) -c:a flac -compression_level 5, from pure-PowerShell WAV"
+                  },
+                  {
+                      "file":  "tone_44100_stereo.mp3",
+                      "format":  "mp3",
+                      "sample_rate":  44100,
+                      "channels":  2,
+                      "bits":  16,
+                      "seconds":  1.5,
+                      "bytes":  37660,
+                      "sha256":  "c362978e788e9bd621115a2e20d1807d41309c13adba12008a0e160e18cca2ab",
+                      "producer":  "ffmpeg (ffmpeg version N-92722-gf22fcd4483 Copyright (c) 2000-2018 the FFmpeg developers) -c:a libmp3lame -b:a 192k, from pure-PowerShell WAV"
+                  },
+                  {
+                      "file":  "tone_48000_stereo.mp3",
+                      "format":  "mp3",
+                      "sample_rate":  48000,
+                      "channels":  2,
+                      "bits":  16,
+                      "seconds":  1.5,
+                      "bytes":  37485,
+                      "sha256":  "edb14f52af7dd3fdb43caa998cc169c779f86e179192beb68619d4512d9db7b4",
+                      "producer":  "ffmpeg (ffmpeg version N-92722-gf22fcd4483 Copyright (c) 2000-2018 the FFmpeg developers) -c:a libmp3lame -b:a 192k, from pure-PowerShell WAV"
+                  }
+              ]
+}

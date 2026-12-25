@@ -1,0 +1,25 @@
+name: android_media
+description: "S0 Android Media3 playback service bridge for personal-music (local files only)."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.4
+  flutter: '>=3.3.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+# S0：只支持 Android 本机播放，不提供 iOS/桌面实现。
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.personalmusic.android_media
+        pluginClass: AndroidMediaPlugin

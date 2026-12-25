@@ -1,0 +1,4 @@
+# S0-04 探针使用 GNU 目标 + sysroot 自带 rust-lld 链接（本机无 MSVC / MinGW GCC）。
+# 这不是计划锁定的 Windows MSVC 工具链，仅用于本轮可复核探针。
+[target.x86_64-pc-windows-gnu]
+linker = "rust-lld"

@@ -1,0 +1,59 @@
+   Compiling pm-audio v0.1.0 (E:\AI内容\GitHub项目\personal-music\native\rust_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.88s
+     Running unittests src\lib.rs (D:\toolchains\cache\cargo-target\debug\build\pm-audio/f9417942901b4921\out\pm_audio-f9417942901b4921.exe)
+
+running 40 tests
+test cli::tests::empty_args_shows_help ... ok
+test cli::tests::devices_command ... ok
+test cli::tests::probe_command ... ok
+test cli::tests::unknown_subcommand_is_an_error ... ok
+test cli::tests::play_defaults ... ok
+test decode::tests::decoded_track_frames_duration ... ok
+test cli::tests::play_rejects_invalid_values ... ok
+test cli::tests::play_accepts_inline_values_and_flags_after_files ... ok
+test cli::tests::play_full_options ... ok
+test output::tests::cpal_format_names_are_stable ... ok
+test playback::tests::channel_mode_pairs ... ok
+test playback::tests::decode_duration_is_frames_over_rate ... ok
+test playback::tests::command_parsing ... ok
+test playback::tests::default_gain_is_0_2 ... ok
+test playback::tests::frames_and_duration_math ... ok
+test playback::tests::gain_validation_rejects_invalid_values ... ok
+test playback::tests::gain_zero_produces_silence_but_advances ... ok
+test playback::tests::load_track_resets_position_and_finished ... ok
+test playback::tests::non_finite_source_samples_become_silence ... ok
+test playback::tests::output_sample_encoding_clips_without_wrapping ... ok
+test playback::tests::plan_stream_channel_fallback ... ok
+test playback::tests::paused_and_muted_render_silence_without_advancing ... ok
+test playback::tests::plan_stream_empty_ranges_is_an_error ... ok
+test playback::tests::plan_stream_errors_instead_of_resampling ... ok
+test playback::tests::plan_stream_honours_requested_format_and_falls_back_in_order ... ok
+test playback::tests::plan_stream_prefers_source_channels_and_f32 ... ok
+test playback::tests::queue_order_without_loop_and_with_loop ... ok
+test playback::tests::render_applies_gain_and_clipping_protection ... ok
+test playback::tests::render_finishes_at_end_and_outputs_silence ... ok
+test playback::tests::render_maps_channels ... ok
+test playback::tests::scripted_demo_detects_movement_while_paused ... ok
+test playback::tests::scripted_demo_geometry ... ok
+test playback::tests::scripted_demo_runs_pause_seek_resume ... ok
+test playback::tests::scripted_demo_start_scales_with_rate ... ok
+test playback::tests::scripted_demo_skips_when_track_is_past_or_finished ... ok
+test playback::tests::seek_clamps_and_rejects_invalid ... ok
+test decode::tests::decoding_a_missing_or_garbage_file_is_an_error_without_path ... ok
+test decode::tests::mp3_fixtures_decode_at_their_source_rates ... ok
+test decode::tests::flac_fixtures_decode_at_their_source_rates ... ok
+test decode::tests::wav_fixtures_decode_at_their_source_rates ... ok
+
+test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running unittests src\main.rs (D:\toolchains\cache\cargo-target\debug\build\pm-audio/56ccd017790004a8\out\pm_audio-56ccd017790004a8.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests pm_audio
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

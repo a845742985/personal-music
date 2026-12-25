@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+        PlaybackService 的 <service> 声明放在 app 清单
+        (apps/app/android/app/src/main/AndroidManifest.xml)，
+        便于把 targetSdk 36 的服务类型、权限和 intent-filter 放在同一处审计。
+    -->
+</manifest>

@@ -1,0 +1,9 @@
+{"channels":1,"decode_ms":7.63,"duration_ms":1500.0,"event":"probe","file":"tone_44100_mono.wav","frames":66150,"ok":true,"peak":0.8,"sample_rate":44100,"samples":66150,"skipped_packets":0}
+{"channels":2,"decode_ms":16.429,"duration_ms":1500.0,"event":"probe","file":"tone_44100_stereo.flac","frames":66150,"ok":true,"peak":0.8,"sample_rate":44100,"samples":132300,"skipped_packets":0}
+{"channels":2,"decode_ms":24.086,"duration_ms":1500.0,"event":"probe","file":"tone_44100_stereo.mp3","frames":66150,"ok":true,"peak":0.7762,"sample_rate":44100,"samples":132300,"skipped_packets":0}
+{"channels":2,"decode_ms":12.209,"duration_ms":1500.0,"event":"probe","file":"tone_44100_stereo.wav","frames":66150,"ok":true,"peak":0.8,"sample_rate":44100,"samples":132300,"skipped_packets":0}
+{"channels":2,"decode_ms":17.223,"duration_ms":1500.0,"event":"probe","file":"tone_48000_stereo.flac","frames":72000,"ok":true,"peak":0.8,"sample_rate":48000,"samples":144000,"skipped_packets":0}
+{"channels":2,"decode_ms":25.196,"duration_ms":1500.0,"event":"probe","file":"tone_48000_stereo.mp3","frames":72000,"ok":true,"peak":0.7762,"sample_rate":48000,"samples":144000,"skipped_packets":0}
+{"channels":2,"decode_ms":13.444,"duration_ms":1500.0,"event":"probe","file":"tone_48000_stereo.wav","frames":72000,"ok":true,"peak":0.8,"sample_rate":48000,"samples":144000,"skipped_packets":0}
+{"channels":2,"decode_ms":32.127,"duration_ms":1500.0,"event":"probe","file":"tone_96000_stereo.flac","frames":144000,"ok":true,"peak":0.8,"sample_rate":96000,"samples":288000,"skipped_packets":0}
+{"channels":2,"decode_ms":28.369,"duration_ms":1500.0,"event":"probe","file":"tone_96000_stereo.wav","frames":144000,"ok":true,"peak":0.8,"sample_rate":96000,"samples":288000,"skipped_packets":0}

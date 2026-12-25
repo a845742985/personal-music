@@ -1,0 +1,13 @@
+t=718ms stdin> pause
+t=1231ms stdin> status
+t=1431ms stdin> seek 1.0
+t=1695ms stdin> status
+t=1955ms stdin> resume
+t=2561ms stdin> status
+t=2766ms stdin> next
+t=3279ms stdin> status
+t=3390ms stdin> next
+t=3796ms stdin> status
+t=5419ms stdin> status
+t=5746ms stdin> quit
+exit=0 wallMs=5752

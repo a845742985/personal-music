@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+        待解决问题（S0-06 / S3）：release 需要访问局域网 PC 的明文 HTTP 服务，
+        但 Android networkSecurityConfig 只能按域名/IP 字面量配置，无法按私网 CIDR 动态限定。
+        因此 S0 仅在 debug 构建显式放开 cleartext（android:usesCleartextTraffic="true"）；
+        release 在 src/release/AndroidManifest.xml 明确设为 false，不全局放开。
+        debug 下的 INTERNET 权限已在 main 清单声明，这里不再重复。
+    -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>

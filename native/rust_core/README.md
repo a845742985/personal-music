@@ -1,0 +1,195 @@
+# pm-audio — S0-04 最小音频探针（Rust）
+
+> **定位声明**：本目录是 S0-04 的可复核**探针**，不是完整的产品 `rust_core`，也不构成 S0 验收结论。
+> 本轮编译使用 **Rust 1.101.0 GNU 目标（x86_64-pc-windows-gnu）+ sysroot 自带的 rust-lld**，只是因为本机没有 MSVC/MinGW 工具链而做的探针级自救；**它不是计划锁定的 Windows MSVC 工具链**，不得据此声称工具链验收通过或 S0 通过。
+> 未包含 Flutter UI、FRB、EQ/DSP（仅有基础增益）、元数据读写、lofty、设备热插拔监听、SQLite、HTTP 等非 S0-04 范围内容。
+
+实现内容：Symphonia 解码 MP3/FLAC/WAV 到 f32 PCM → 基础线性增益 + 硬削波保护 → cpal 0.18.2 WASAPI 共享输出；按曲目**源采样率**开流，采样率/声道/输出格式变化时重建流；44.1/48/96 kHz 混采切实测；交互 stdin 控制与 `--scripted` 自动演示。
+
+## 实测结论摘要（2026-12-25，本机）
+
+| 项 | 结果 | 证据 |
+| --- | --- | --- |
+| `cargo test` | **40 passed / 0 failed / 0 ignored**，0 warning（另有 main 0 项、doc-tests 0 项） | `evidence/cargo-test.log` |
+| `cargo build` | exit 0（dev profile） | `evidence/cargo-build.log` |
+| `devices` | 6 个 WASAPI 输出设备；默认 `扬声器 (USBAudio2.0)`（序号 4，is_default=true），默认混音 2ch/f32/48000 Hz | `evidence/devices.log` |
+| `probe` | 9/9 夹具解码成功：WAV/FLAC/MP3 × 44.1/48/96 kHz，帧数 66150/72000/144000，时长 1500.0 ms，`skipped_packets=0` | `evidence/probe.log` |
+| `play --scripted`（44.1 WAV→48 FLAC→96 FLAC→44.1 MP3） | exit 0，墙钟 6033 ms；4 次开流、**3 次重建**：gap 5.969 / 6.955 / 5.704 ms（合计 18.629 ms，build 合计 15.719 ms）；脚本 pause→seek→resume 全部成功（暂停期间位置增量 0 帧）；queue_end；stream_errors=0 | `evidence/play-scripted.log` |
+| 交互 stdin（4 首，`pause/status/seek/resume/next/status…`） | exit 0，墙钟 5752 ms；pause 后 24850 帧保持不变；seek 1.0 s 应用到 44100 帧；44.1→48 重建 6.866 ms；同 (48 kHz, 2ch, f32) 换曲复用流 gap 0.013 ms；48→96 重建 5.602 ms；queue_end；stream_errors=0 | `evidence/play-interactive.log` |
+| 削波保护（`--gain 2.0`，44100 WAV） | exit 0；peak_abs=1.6；clipped_samples=74732（按输出样本计）；输出被硬削到 ±1.0、无回绕 | `evidence/play-clip-f32-gain2.log` |
+| `--format i16` 输出 | i16 @ 48000 流真实打开并播完两首（第二首同格式复用流，不重建）；exit 0 | `evidence/play-i16-reuse.log` |
+| `--loop --seconds 3.6` | 列表循环：44.1→48→44.1 共 3 次开流、2 次重建（11.627 / 8.063 ms），到时限正常停止（seconds_limit），exit 0 | `evidence/play-loop-seconds.log` |
+| `--format u16` | **如实失败** exit 1：`u16: not advertised by device`；未开流、未回退其它格式 | `evidence/play-u16-96k.log` |
+| `--device USBAudio2.0` / `--device 99` | 名称子串选中默认设备并正常播完 / 越界错误并列出 6 个设备，exit 1 | `evidence/play-device-name.log` / `play-device-invalid.log` |
+| 解码失败文件 | 跳过坏文件、其余正常播放，但因存在失败文件退出码为 1 | `evidence/play-decode-failure.log` |
+
+完整日志、命令与未覆盖项见 [`evidence/README.md`](evidence/README.md)。
+
+## 工具链与依赖版本
+
+- OS：Windows 11 专业版 10.0.26300（AMD Ryzen 5 7500F，6 核）。
+- Rust：`rustc 1.101.0 (4fe83d837 2026-12-22)`，`cargo 1.101.0 (6b5fa479c 2026-12-16)`；host `x86_64-pc-windows-gnu`；sysroot `D:\toolchains\rust\rustup\toolchains\stable-x86_64-pc-windows-gnu`。
+- 直接依赖（`Cargo.toml` 精确锁定）：
+  - `cpal = "=0.18.2"`（默认 features；Windows 上即 WASAPI 后端）
+  - `symphonia = { version = "=0.6.1", default-features = false, features = ["mp3", "flac", "wav", "pcm", "id3v1", "id3v2"] }`（未启用 ogg/vorbis/aac/isomp4 等）
+  - `anyhow = "=1.0.105"`，`serde_json = "=1.0.157"`（日志输出；`serde 1.0.230` 仅作为 serde_json 的传递依赖被 Cargo.lock 锁定，未直接使用）
+- 关键传递依赖（`Cargo.lock` 锁定）：`windows 0.62.2`、`windows-core 0.62.2`、`windows-link 0.2.1 / 0.100.0`、`windows-threading 0.2.1`、`windows-result 0.4.1`、`windows-strings 0.5.1`、`dasp_sample 0.11.0`、`symphonia-* 0.6.1`、`bitflags 2.13.2`、`lazy_static 1.5.1`。
+- 链接器配置：`.cargo/config.toml` 写 `[target.x86_64-pc-windows-gnu] linker = "rust-lld"`，使用 sysroot `...\x86_64-pc-windows-gnu\bin\rust-lld.exe`（需在 PATH 中）。
+- **构建期额外工具（重要）**：cpal 0.18.2 依赖 `windows` → `windows-link`，在 windows-gnu 上使用 `#[link(kind = "raw-dylib")]`。rustc 生成 import library 时需要调用 `dlltool.exe`，而 `dlltool` 又需要 `as.exe`。本机 `D:\toolchains\mingw64` 为空、`D:\toolchains\downloads\mingw64.zip` 是截断的 22 MB 文件；sysroot 自带的 `bin\self-contained\dlltool.exe`（GNU Binutils 2.44）单独运行会报 `CreateProcess` 失败（缺 `as.exe`）。
+  解决：2026-12-25 从 `https://repo.msys2.org/mingw/mingw64/` 下载并解压到 `D:\toolchains\cache\msys2-dlltool\root\`（**仅构建工具，不入库、不是产品依赖**）：
+  `mingw-w64-x86_64-binutils-2.47-5`（提供 `as.exe`、`dlltool.exe` 等；该包解压到 `dllwrap.exe` 处有截断告警，但 `as.exe --version` / `dlltool.exe --version` 正常且整个构建/测试通过）、`libiconv-1.19.1-1`、`gettext-runtime-1.0-1`、`zlib-1.4-3`、`zstd-1.6.0-1`、`libwinpthread-14.0.0.r98`、`gcc-libs-16.2.0-8`。
+  把 `D:\toolchains\cache\msys2-dlltool\root\mingw64\bin` 放到 PATH 最前即可（任何可用的 MinGW `dlltool.exe`+`as.exe` 组合原理相同）。
+- 目标目录：`CARGO_TARGET_DIR=D:\toolchains\cache\cargo-target`（**target 不在仓库内**，也不入库）。
+
+## 目录结构
+
+```
+native/rust_core/
+├── .cargo/config.toml        # linker = "rust-lld"
+├── Cargo.toml / Cargo.lock   # 精确版本锁定
+├── src/
+│   ├── main.rs               # CLI 入口（devices | probe | play | help）
+│   ├── lib.rs                # 模块声明
+│   ├── cli.rs                # 参数解析（纯逻辑 + 单测）
+│   ├── decode.rs             # Symphonia 解码 MP3/FLAC/WAV → f32（+ 夹具解码单测）
+│   ├── playback.rs           # 增益/削波/格式转换/通道映射/seek/队列/命令/脚本演示（纯逻辑 + 单测）
+│   ├── output.rs             # cpal 设备枚举/选择、开流（+ 小单测）
+│   ├── app.rs                # devices/probe/play 引擎与控制循环
+│   └── logging.rs            # JSON Lines 日志（只输出文件名）
+├── evidence/                 # 本次实测日志 + 说明（evidence/README.md）
+└── README.md
+```
+
+夹具与生成脚本在仓库其他位置：`fixtures/audio/`（9 个夹具 + `manifest.json` + `README.md`）、`scripts/gen-audio-fixtures.ps1`。
+
+## 构建、测试与运行（可复现命令）
+
+```powershell
+$env:RUSTUP_HOME     = 'D:\toolchains\rust\rustup'
+$env:CARGO_HOME      = 'D:\toolchains\rust\cargo'
+$env:CARGO_TARGET_DIR = 'D:\toolchains\cache\cargo-target'
+# 顺序重要：MSYS2 构建期 dlltool/as → cargo → sysroot bin（rust-lld）
+$env:PATH = 'D:\toolchains\cache\msys2-dlltool\root\mingw64\bin;' +
+            'D:\toolchains\rust\cargo\bin;' +
+            'D:\toolchains\rust\rustup\toolchains\stable-x86_64-pc-windows-gnu\lib\rustlib\x86_64-pc-windows-gnu\bin;' +
+            $env:PATH
+
+Set-Location native\rust_core
+cargo test          # 需要 fixtures/audio 已生成（缺失时相关单测给出明确失败信息）
+cargo build
+
+$exe = 'D:\toolchains\cache\cargo-target\debug\pm-audio.exe'
+Set-Location ..\..
+& $exe devices
+& $exe probe (Get-ChildItem fixtures\audio -File | Where-Object { $_.Extension -in '.wav','.flac','.mp3' } | ForEach-Object FullName)
+
+# 混合采样率实测（44.1 WAV → 48 FLAC → 96 FLAC → 44.1 MP3）+ 自动演示
+& $exe play fixtures\audio\tone_44100_stereo.wav fixtures\audio\tone_48000_stereo.flac `
+         fixtures\audio\tone_96000_stereo.flac fixtures\audio\tone_44100_stereo.mp3 --scripted --seconds 12
+
+# 削波保护
+& $exe play fixtures\audio\tone_44100_stereo.wav --gain 2.0 --seconds 4
+```
+
+夹具重新生成（PowerShell 执行策略禁止直接跑 .ps1，需 Bypass；详见 `fixtures/audio/README.md`）：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\gen-audio-fixtures.ps1
+```
+
+## 命令说明
+
+```text
+pm-audio devices
+pm-audio probe <文件...>
+pm-audio play <文件...> [--loop] [--gain <线性增益>] [--seconds <秒>] [--scripted]
+                           [--device <名称|序号|id>] [--format <f32|i16|u16>]
+pm-audio help
+```
+
+- `devices`：输出 `{"event":"devices",...}` 与每个输出设备的 `{"event":"device",...}`（1 起始序号、名称、id、是否默认、默认格式、支持的格式/采样率/声道）。仅列 WASAPI 输出端点（不含纯采集端点）。
+- `probe <文件...>`：只解码到内存，不开设备；输出源采样率、声道、帧数、样本数、时长、跳过包数、解码耗时、peak。任一文件失败则退出码 1。
+- `play <文件...>`：
+  - 先把所有文件解码进内存（夹具很短；失败的文件记录 `track_decode_failed` 并跳过；全部失败则退出 1）。
+  - 默认使用 WASAPI 默认输出设备；`--device` 可用 `devices` 的 1 起始序号、`wasapi:...` 设备 id、或名称（忽略大小写，先精确后子串）。
+  - `--gain` 默认 **0.2**，允许 0.0..=16.0（非有限值/负值/超界在 CLI 层拒绝）。增益在渲染时线性乘到源样本上。
+  - `--seconds N` 从第一首开始播放起最多运行 N 秒，到时限以 `stop_reason=seconds_limit` 正常停止（exit 0）。
+  - `--loop` 循环**整个曲目列表**（不是单曲循环；单曲列表即单曲循环），通常与 `--seconds` 或交互 `quit` 搭配。`--scripted` 与 `--loop` 同用时必须给 `--seconds`（CLI 拒绝无限脚本运行）。
+  - `--scripted`：不读 stdin；在第 1 首播放到 25% 时长（上限 0.25 s）时自动 pause，保持 250 ms，seek 到 50% 时长，再等 150 ms，然后 resume，随后继续正常播放到队尾（或 `--seconds`）。若第 1 首在触发前已结束/被跳过/切歌，则记 `script_skipped` 并继续正常播放。
+  - `--format f32|i16|u16`：指定输出流样本格式；默认按 f32 → i16 → u16 选择设备声明的第一个。
+  - **交互命令**（stdin 每行一条，大小写不敏感；`--scripted` 时不读）：
+    - `pause` / `resume`：置`RenderState.paused`并调用 cpal `Stream::pause()` / `play()`；暂停期间回调不推进位置。
+    - `seek <秒>`：绝对位置（秒），按当前源采样率四舍五入到帧并夹在 `[0, 总帧数]`；负数/NaN/Infinity 拒绝并记 `command_rejected`。越界 seek 会立即结束（或由队列循环）。
+    - `next`：切到队列下一首（`--loop` 时末首回卷到第 1 首；否则末首的 next 以 `next_at_end` 结束，exit 0）。
+    - `status`：输出当前曲目、暂停/结束状态、位置帧/毫秒、本曲/全会话已播帧数、重建次数、削波计数、peak。
+    - `quit`：停止并输出 summary，exit 0。
+    - stdin EOF 不会停止播放（日志 `stdin_closed`），继续到队尾/时限。
+- 退出码：`0` 正常结束（queue_end / seconds_limit / quit / next_at_end）；`1` fatal、无曲目可播、任一请求文件解码失败、任一曲目起播失败、或出现 cpal 流错误；`2` CLI 用法错误（参数/子命令）。
+- 日志：stdout 为 UTF-8 JSON Lines（每行一个对象，含 `event` 字段）；只包含文件名（不含完整路径）；错误回调里的流错误文本也不含路径。CLI 用法错误写到 stderr。
+
+## 开流、重建与计数语义
+
+- **解码**：Symphonia 0.6.1，`decode_file` 全量解码到 `Arc<[f32]>`（交错、-1..1）。单包 `DecodeError`/`IoError` 跳过并计入 `skipped_packets`；其它错误失败。解码中若采样率/声道变化则报错（探针不支持）。源采样率/声道/帧数完全保留，不做重采样或声道合并。
+- **流参数规划**（`playback::plan_stream`，纯函数）：
+  - 采样率：**始终等于当前曲目源采样率**；设备 `supported_output_configs()` 未声明该 (格式, 声道, 采样率) 组合时**报错**（`track_start_failed`），绝不重采样、绝不静默改到设备率。
+  - 声道：优先源声道数；若设备未声明该声道数，则用设备默认输出配置的声道数开流，并在渲染器里做基础映射（`direct / mono_to_all / downmix_to_mono / take_front / pad_silence`，单测覆盖）。日志字段 `channel_mode`、`used_device_default_channels` 记录实际选择。
+  - 输出格式：优先 f32，其次 i16，再次 u16（只考虑 cpal 声明的 F32/I16/U16；WASAPI 0.18.2 实际声明 u8/i16/i24/i32/i64/f32/f64，**没有 u16**）。`--format` 强制时若设备未声明则报错。
+  - 设备侧采样率转换：cpal 0.18.2 的 WASAPI 输出流在 `build_output_stream_raw_inner` 中以 `AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY` 初始化（见 cargo registry 中 `cpal-0.18.2/src/host/wasapi/device.rs` 约 971–982 行），即由 Windows 音频引擎把流格式转换到端点混音格式；**应用/探针不做 SRC**。这不是应用级重采样。
+- **重建条件 / 流键**：`(sample_rate, channels, format)`。切歌时键不同 → 新建 cpal 流；键相同 → 复用现有流（`stream_reused`，不重建）。
+- **切歌顺序**（`app::Player::start_track`）：先置 `muted=true`（旧流只会输出静音）→ 按新曲目规划并 `load_track` → 不同键则 `build_output_stream` 新建流并 `play()` → `drop` 旧流 → 解除静音。同键则 `play()`（暂停后换曲时需要）并解除静音。任何一步失败都会保持静音，记录 `track_start_failed` 并尝试队列中的下一首（最多尝试 `曲目数` 次，循环队列也不会死循环）。
+- **重建耗时/间隙口径**（避免夸大）：
+  - `build_ms`：`build_output_stream` 调用耗时（含 WASAPI 客户端初始化；不含之前的规划）。
+  - `play_ms`：新流 `Stream::play()` 调用耗时。
+  - `drop_old_ms`：`drop` 旧流的耗时。
+  - `gap_ms`：从控制循环决定切歌起（主循环观察到上一首结束/收到 next 命令后进入 `start_track`）到新流已 `play()`、旧流已 `drop`、渲染器解除静音为止的墙钟时间。
+  - 这是**控制侧测得的间隙**，不是声学/设备级测量：不包含 WASAPI 缓冲与端点延迟，也未对默认输出做回环录音；日志 `gap_ms` 用于同一机器上的相对比较。
+- **渲染与回调**：cpal 回调里只做 `state.lock()` + `RenderState::render_typed`（不分配、不做 I/O、不打日志）；每帧做通道映射、乘增益、峰值统计、削波计数与格式转换。f32/i16/u16 的转换均为显式实现：
+  - f32：`clamp(-1.0, 1.0)`；i16：`(clamp(v,-1,1) * 32767).round()`；u16：`((clamp(v,-1,1) * 0.5 + 0.5) * 65535).round()`（0 → 32768）。非有限源样本按 0（静音）处理。
+  - `clipped_samples` 按**输出样本**计数（立体声 1 帧最多计 2 次）；|源样本×增益| > 1.0 即计数并削到满刻度，无回绕；`peak_abs` 是削波前的 `|源样本×增益|` 最大值。
+  - `frames_rendered_session` / `frames_rendered_current_track` 是**实际渲染送往设备的帧数**（暂停、静音重建、seek 跳过、队列结束后都不计）。所以 seek 后会话帧数会小于各曲目总帧数（`play-scripted` 中 326404 = 348300 − 21896）。
+- **暂停/恢复**：`paused` 与 cpal `Stream::pause()/play()` 同时使用；恢复先清 `paused` 再 `play()`。重建/换曲会重置暂停状态（新曲目从暂停状态换曲后会开始播放）。
+- **seek**：只读改变内存解码缓冲的读取位置；不重新解码、不重建流。
+- **循环**：`RenderState` 不自行循环单曲；单曲/列表循环都由 `Queue` 在曲目结束时推进（`--loop` 时末首回到第 0 首），同键复用流、异键重建。单曲循环在曲尾有队列轮询间隔（约 3–5 ms）与 `load_track` 开销，不做无缝拼接保证。
+
+## 已验证（本次，均有证据日志）
+
+1. 单测/解码/纯逻辑：`cargo test` 40 项全过（见下节“测试覆盖”）。
+2. 设备枚举：6 个 WASAPI 输出设备与默认设备（`扬声器 (USBAudio2.0)`，2ch/f32/48000）。
+3. `probe`：9 个夹具（WAV/FLAC 44.1/48/96 kHz、MP3 44.1/48 kHz、额外 mono WAV 44.1 kHz），帧数 66150/72000/144000，时长 1500.0 ms，`skipped_packets=0`；MP3 解码帧数与源长度一致（gapless）。
+4. 真实输出（WASAPI 共享，默认设备）：`--scripted` 4 首混采样率（44.1 WAV → 48 FLAC → 96 FLAC → 44.1 MP3）完整播放，3 次重建，间隙 5.969/6.955/5.704 ms；脚本 pause/seek/resume 成功、暂停期间 0 帧推进；queue_end，exit 0，stream_errors=0。
+5. 交互 stdin：pause/status/seek/status/resume/status/next/status/next/status/status 全程正常；混合采样率与同格式复用（gap 0.013 ms）均按预期；exit 0。
+6. 列表循环（44.1↔48 kHz，--seconds 3.6）：2 次重建（11.627/8.063 ms），到时限停止 exit 0。
+7. 削波保护：`--gain 2.0` → peak 1.6、74732 个输出样本被削波，硬限幅无回绕。
+8. 输出格式：f32 与 i16 在真实设备上打开并播完；i16 流在 cpal 中真实工作。
+9. 设备选择：名称子串（`USBAudio2.0`）选中默认端点并播放；非法序号/不存在文件给出明确错误与退出码。
+10. stdin EOF 继续播放、播放中 `quit`（exit 0, stop_reason=quit）。
+
+## 测试覆盖（`cargo test` 40 项）
+
+- `playback.rs`：增益校验、默认增益 0.2、帧/时长换算、f32/i16/u16 编码与硬削波（含 ±2.0 不回绕）、默认增益渲染、gain=0 仍推进、曲尾静音与 finished、暂停/静音不推进、通道映射（mono↔stereo、pad、take_front）、非有限源样本、seek 夹取/拒绝/重新打开已结束曲目、`load_track` 重置、队列顺序/循环/单曲/空队列、stdin 命令解析、脚本演示（几何、pause→seek→resume、暂停期间位移检测、跳过条件、采样率缩放）、`plan_stream`（源率不变、格式优先级/强制/不可用报错、无重采样、声道回退、空配置报错）。
+- `decode.rs`：解码 9 个真实夹具（WAV 含 mono、FLAC 44.1/48/96、MP3 44.1/48）校验采样率/声道/帧数/peak/无跳过包；缺失文件与垃圾文件的错误信息只含文件名、不含目录。
+- `cli.rs`：子命令、默认值、完整选项、内联 `--flag=value`、参数顺序、非法值/未知选项拒绝、`--scripted --loop` 必须配 `--seconds`。
+- `output.rs`：cpal 格式名与 f32/i16/u16 映射小单测。
+
+## 未验证、限制与偏离（如实列出）
+
+- **未做 30 分钟稳定性/长稳、CPU/内存采样**（按约定由 lead 执行）；本次最长单次运行为 `play --scripted --seconds 12` 实际约 6 s。
+- **未做声学/回环录音或人耳听音核验**：“真实输出”指 WASAPI 共享流成功打开、cpal 回调按实时节奏渲染并消费了预期帧数、无流错误、退出码 0。默认设备是 USB 音频端点，但本探针没有测量物理扬声器是否发声或音量。
+- **u16 输出在真实设备上不可用**：cpal 0.18.2 的 WASAPI 后端只声明 u8/i16/i24/i32/i64/f32/f64（`devices` 可见），不声明 u16；`--format u16` 以清晰错误失败（exit 1），没有静默回退。u16 转换/削波只有单测覆盖。
+- **只实测了默认设备**（及用名字/序号选中的同一端点）；其余 5 个端点（HDMI/Steam 虚拟设备等）未起流验证；未测试默认设备切换、热插拔、流无效/设备丢失后的恢复（cpal 流错误仅记录并计入退出码，不自动重建）。
+- **未在真实设备播放 mono 源**：设备声明声道只有 2，因此 mono 会走“设备默认声道 + mono_to_all”路径；该映射仅单测。4 声道等其它通道组合也未在真实设备验证（无对应夹具）。
+- **仅支持 MP3 / FLAC / WAV(PCM)**（symphonia features 仅启用 mp3/flac/wav/pcm/id3v1/id3v2）；其它容器/编码不在本轮范围（例如 M4A/OGG/Opus/AAC/APE）。96 kHz MP3 夹具不存在（MP3 格式不支持 96 kHz 源率）。
+- **不提供应用级重采样**；设备若对某采样率/格式不声明支持则起播失败（本次设备声明到 384 kHz，44.1/48/96 均被声明；未构造设备不支持的采样率夹具来实测“拒绝”路径，该路径由 `plan_stream` 单测覆盖）。
+- **全部曲目预先解码进内存**；大文件/超长曲目未测试，探针不做流式解码或磁盘缓存。
+- **暂停/恢复依赖 cpal WASAPI 的 `Stream::pause()/play()` 与状态标志双保险**；本次实测两者均 ok。未测试长时间暂停（>30 s）或暂停期间设备变化。
+- **seek 仅在内存缓冲中跳转**；未对 MP3 做帧精确 seek 重新解码（因为已全量解码，seek 由帧索引决定）；seek 到末尾/负数/NaN 仅单测，未逐一在真实设备验证。
+- **`--scripted` 只在第 1 首触发一次**；`--loop` 与 `--scripted` 同用时的完整循环演示未单独跑（仅验证了无 scripted 的循环 3.6 s）；脚本演示依赖曲目足够长（1.5 s 夹具在 0.25 s 触发）。
+- **构建依赖外部 MSYS2 binutils（dlltool/as）**：这是 windows-gnu + raw-dylib 的构建期补丁，不属于产品依赖；MSVC 工具链构建未验证。Rust GNU + rust-lld 工具链**不是**计划锁定工具链，本 README 与证据不得被引用为工具链验收通过或 S0 通过。
+- **证据日志中的设备名含中文**（UTF-8）；在 Windows PowerShell 5.1 下查看请用 `Get-Content -Encoding UTF8`，否则可能显示乱码。
+- 其他说明：根 `.gitignore` 忽略 `*.log`；`evidence/.gitignore` 用 `!*.log` 让本目录证据日志可入库（target 始终在仓库外 `D:\toolchains\cache\cargo-target`）。
+
+## 证据
+
+- 日志与说明：[`evidence/README.md`](evidence/README.md)
+- 夹具与 manifest：[`../../fixtures/audio/README.md`](../../fixtures/audio/README.md)
+- 生成脚本：[`../../scripts/gen-audio-fixtures.ps1`](../../scripts/gen-audio-fixtures.ps1)

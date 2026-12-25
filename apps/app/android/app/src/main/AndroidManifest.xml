@@ -1,0 +1,67 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+        S0 最小权限集（不申请相机、外部存储管理、定位等无关权限）：
+        - INTERNET：为 S0-06 局域网流预留；S0 本机播放本身不使用网络。
+        - POST_NOTIFICATIONS：Android 13+ 媒体通知运行时权限。
+        - FOREGROUND_SERVICE / FOREGROUND_SERVICE_MEDIA_PLAYBACK：媒体播放前台服务。
+        - READ_MEDIA_AUDIO：Android 13+ 读取音频；S0 尚未在 UI 申请，留给 S4 本机曲库。
+        - READ_EXTERNAL_STORAGE 仅限 API <= 32：与 READ_MEDIA_AUDIO 按版本对应。
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
+    <application
+        android:label="personal-music"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+              android:name="io.flutter.embedding.android.NormalTheme"
+              android:resource="@style/NormalTheme"
+              />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+
+        <!--
+            播放真源：android_media 插件的 PlaybackService（MediaSessionService + ExoPlayer）。
+            通知、前台服务与 MediaSession 由 Media3 管理；exported=true 是 Media3 文档要求，
+            让系统媒体控件/外部控制器可以发现该 MediaSessionService。
+        -->
+        <service
+            android:name="com.personalmusic.android_media.PlaybackService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
+        <!-- Don't delete the meta-data below. This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+    </application>
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+    </queries>
+</manifest>
