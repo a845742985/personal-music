@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:pc_core/pc_core.dart';
+import 'package:pm_domain/pm_domain.dart';
 import 'package:personal_music_pc/playback/output_device.dart';
 
 /// Default sort for All Songs; custom order is the canonical library order.
@@ -16,10 +17,11 @@ SortDirection defaultDirectionForField(TrackSortField field) {
       : SortDirection.asc;
 }
 
-/// Small JSON file store for PC-local view preferences: sort order and the
-/// PC output-device selection (`state.pc.output`; Settings and future EQ read
-/// the same persisted value). Not part of the library database; failures fall
-/// back safely and unknown keys are preserved when saving.
+/// Small JSON file store for PC-local view preferences: sort order, the PC
+/// output-device selection (`state.pc.output`), and the shared EQ state
+/// (`state.eq`). Settings and the EQ dialog read the same persisted output
+/// value. Not part of the library database; failures fall back safely and
+/// unknown keys are preserved when saving.
 class LibraryPrefsStore {
   LibraryPrefsStore(this.file);
 
@@ -138,6 +140,20 @@ class LibraryPrefsStore {
       } else {
         map['output'] = <String, String>{'mode': 'follow'};
       }
+    });
+  }
+
+  /// Loads shared EQ state (`state.eq`). Missing/malformed values fall back to
+  /// the flat default; the output and sort keys are never touched by EQ.
+  Future<EqSettings> loadEqSettings() async {
+    final map = await _readMap();
+    return EqSettings.tryFromJson(map?['eq']) ?? EqSettings.flat();
+  }
+
+  /// Saves EQ state without touching sort/output or unknown keys.
+  Future<void> saveEqSettings(EqSettings settings) {
+    return _mutate((map) {
+      map['eq'] = settings.toJson();
     });
   }
 }

@@ -40,6 +40,15 @@ abstract interface class AudioBackend {
   Future<void> seekMs(int ms);
   Future<void> stop();
   Future<void> setGain(double gain);
+
+  /// Applies the shared EQ chain without reopening or restarting the current
+  /// stream. [bandGains] has exactly 10 values (31.25 Hz..16 kHz) and
+  /// [preampDb] the already-resolved preamp; validation stays in the backend.
+  Future<void> setEq({
+    required bool enabled,
+    required List<double> bandGains,
+    required double preampDb,
+  });
   PlaybackAudioSnapshot snapshot();
 }
 
@@ -63,6 +72,17 @@ class FrbAudioBackend implements AudioBackend {
 
   @override
   Future<void> setGain(double gain) => rust_audio.audioSetGain(gain: gain);
+
+  @override
+  Future<void> setEq({
+    required bool enabled,
+    required List<double> bandGains,
+    required double preampDb,
+  }) => rust_audio.audioSetEq(
+    enabled: enabled,
+    bandGains: bandGains,
+    preampDb: preampDb,
+  );
 
   @override
   PlaybackAudioSnapshot snapshot() {

@@ -30,6 +30,7 @@ class PlaybackController extends ChangeNotifier {
     this.pollInterval = const Duration(milliseconds: 200),
     this.outputMonitor,
     this.outputPrefs,
+    this.eqPrefs,
     this.outputPollInterval = const Duration(milliseconds: 250),
   });
 
@@ -40,6 +41,9 @@ class PlaybackController extends ChangeNotifier {
   final Duration pollInterval;
   final OutputMonitor? outputMonitor;
   final LibraryPrefsStore? outputPrefs;
+
+  /// Shared `state.eq` preference store; null in legacy controller tests.
+  final LibraryPrefsStore? eqPrefs;
   final Duration outputPollInterval;
   void Function(String message)? onNotice;
 
@@ -68,6 +72,8 @@ class PlaybackController extends ChangeNotifier {
   int _positionMs = 0;
   int _engineDurationMs = 0;
   double _volume = 1.0;
+  EqSettings _eqSettings = EqSettings.flat();
+  String? _eqError;
   String? _lastError;
   DateTime _lastPersistTick = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -92,6 +98,14 @@ class PlaybackController extends ChangeNotifier {
   int get positionMs => _positionMs;
   double get volume => _volume;
   String? get lastError => _lastError;
+  EqSettings get eqSettings => _eqSettings;
+  String? get eqError => _eqError;
+  String get eqPresetName {
+    final id = _eqSettings.presetId;
+    if (id == null) return '自定义';
+    return eqPresetById(id)?.name ?? '自定义';
+  }
+
   bool get canClear => _queue.canClear;
   bool get canPrevious => _queue.canPrevious(isPlayable: _isPlayable);
   bool get canNext => _queue.canNext(isPlayable: _isPlayable);
@@ -297,6 +311,25 @@ class PlaybackController extends ChangeNotifier {
         if (!_disposed) _outputSnapshot = snapshot;
       } catch (_) {
         _outputSnapshot = OutputSnapshot.empty;
+      }
+    }
+    if (!_disposed) {
+      try {
+        _eqSettings = eqPrefs == null
+            ? EqSettings.flat()
+            : await eqPrefs!.loadEqSettings();
+      } catch (_) {
+        _eqSettings = EqSettings.flat();
+      }
+      try {
+        await backend.setEq(
+          enabled: _eqSettings.enabled,
+          bandGains: _eqSettings.bandGains,
+          preampDb: _eqSettings.preampDb,
+        );
+        _eqError = null;
+      } catch (_) {
+        _eqError = '均衡器初始化失败，请调整设置后重试。';
       }
     }
     _initialized = true;
@@ -841,6 +874,94 @@ class PlaybackController extends ChangeNotifier {
     _notify();
     await _persist();
   });
+
+  // ---------------------------------------------------------------------
+  // Shared EQ (S2-02): settings/engine/prefs are separate from output and
+  // playback transport. Preset/toggle/slider changes never reopen the stream.
+  // ---------------------------------------------------------------------
+  Future<bool> _pushEqToEngine(EqSettings next) async {
+    try {
+      await backend.setEq(
+        enabled: next.enabled,
+        bandGains: next.bandGains,
+        preampDb: next.preampDb,
+      );
+      _eqError = null;
+      return true;
+    } catch (_) {
+      _eqError = '均衡器设置失败，请重试。';
+      _lastError = _eqError;
+      _notify();
+      return false;
+    }
+  }
+
+  Future<void> _saveEq() async {
+    try {
+      await eqPrefs?.saveEqSettings(_eqSettings);
+    } catch (_) {
+      // Preferences are best-effort, like sort/output; the engine already
+      // applied the value and the in-memory state stays usable.
+    }
+  }
+
+  Future<void> _commitEq(EqSettings next, {required bool persist}) async {
+    if (next == _eqSettings) {
+      if (persist) await _saveEq();
+      return;
+    }
+    if (!await _pushEqToEngine(next)) return;
+    _eqSettings = next;
+    _notify();
+    if (persist) await _saveEq();
+  }
+
+  Future<void> setEqEnabled(bool enabled) => _enqueue(
+    () => _commitEq(_eqSettings.withEnabled(enabled), persist: true),
+  );
+
+  Future<void> applyEqPreset(String presetId) => _enqueue(() async {
+    if (eqPresetById(presetId) == null) return;
+    await _commitEq(_eqSettings.withPreset(presetId), persist: true);
+  });
+
+  Future<void> resetEq() =>
+      _enqueue(() => _commitEq(EqSettings.flat(), persist: true));
+
+  /// [persist] is false while dragging (real-time engine/UI updates); the
+  /// slider's onChangeEnd calls again with persist=true to write prefs.
+  Future<void> setEqBandGain(int index, double gain, {bool persist = true}) =>
+      _enqueue(() async {
+        if (index < 0 || index >= eqBandCount || !gain.isFinite) return;
+        final clamped = ((gain / eqBandGainStepDb).round() * eqBandGainStepDb)
+            .clamp(eqMinBandGainDb, eqMaxBandGainDb)
+            .toDouble();
+        if ((_eqSettings.bandGains[index] - clamped).abs() < 1e-9) {
+          if (persist) await _saveEq();
+          return;
+        }
+        await _commitEq(
+          _eqSettings.withBandGain(index, clamped),
+          persist: persist,
+        );
+      });
+
+  Future<void> setEqPreampDb(double db, {bool persist = true}) =>
+      _enqueue(() async {
+        if (!db.isFinite) return;
+        final clamped = ((db / eqPreampStepDb).round() * eqPreampStepDb)
+            .clamp(eqMinPreampDb, eqMaxPreampDb)
+            .toDouble();
+        if ((_eqSettings.preampDb - clamped).abs() < 1e-9 &&
+            !_eqSettings.preampAuto) {
+          if (persist) await _saveEq();
+          return;
+        }
+        await _commitEq(_eqSettings.withPreampDb(clamped), persist: persist);
+      });
+
+  Future<void> setEqPreampAuto() =>
+      _enqueue(() => _commitEq(_eqSettings.withPreampAuto(), persist: true));
 
   // ---------------------------------------------------------------------
   // Queue editing

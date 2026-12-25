@@ -161,6 +161,7 @@ class _HomeShellState extends State<HomeShell> {
         random: widget.playbackRandom,
         outputMonitor: widget.outputMonitor,
         outputPrefs: widget.outputMonitor == null ? null : prefs,
+        eqPrefs: prefs,
         onNotice: _showNotice,
       );
       await controller.initialize();

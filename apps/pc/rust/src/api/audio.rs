@@ -67,6 +67,9 @@ pub struct AudioSnapshot {
     pub looping: bool,
     /// Current engine-level linear gain (0.0..=1.0); survives idle/stop.
     pub gain: f32,
+    /// True while the shared 10-band EQ + preamp is enabled and not flat;
+    /// survives idle/stop like `gain`.
+    pub eq_active: bool,
     pub rebuild_count: u32,
     pub stream_open_count: u32,
     pub stream_reuse_count: u32,
@@ -94,6 +97,7 @@ impl AudioSnapshot {
             finished: false,
             looping: false,
             gain: 1.0,
+            eq_active: false,
             rebuild_count: 0,
             stream_open_count: 0,
             stream_reuse_count: 0,
@@ -121,6 +125,7 @@ impl AudioSnapshot {
             finished: snapshot.finished,
             looping: snapshot.looping,
             gain: snapshot.gain,
+            eq_active: snapshot.eq_active,
             rebuild_count: snapshot.rebuild_count,
             stream_open_count: snapshot.stream_open_count,
             stream_reuse_count: snapshot.stream_reuse_count,
@@ -224,6 +229,18 @@ pub fn audio_stop() -> Result<()> {
 /// rebuilding its stream, and is retained for later play sessions.
 pub fn audio_set_gain(gain: f32) -> Result<()> {
     with_engine(|engine| engine.set_gain(gain).map_err(anyhow::Error::msg))
+}
+
+/// Apply the shared 10-band EQ + preamp (finite band gains in -12..=12 dB,
+/// preamp in -24..=12 dB, both in 0.5 dB steps, exactly ten bands). The active
+/// session applies it on its next audio buffer without reopening or rebuilding
+/// the output stream, and later play sessions retain it until changed again.
+pub fn audio_set_eq(enabled: bool, band_gains: Vec<f64>, preamp_db: f64) -> Result<()> {
+    with_engine(|engine| {
+        engine
+            .set_eq(enabled, band_gains, preamp_db)
+            .map_err(anyhow::Error::msg)
+    })
 }
 
 /// Cheap synchronous snapshot for a UI poll timer. If the engine has not been

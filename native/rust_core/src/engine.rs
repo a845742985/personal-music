@@ -18,6 +18,7 @@ use cpal::traits::StreamTrait;
 
 use crate::app::{LoadedTrack, Player};
 use crate::decode::decode_file;
+use crate::dsp::EqSettings;
 use crate::logging::display_name;
 use crate::output::select_output_device;
 use crate::playback::{OutputFormat, Queue, RenderState};
@@ -60,6 +61,8 @@ pub struct EngineSnapshot {
     pub looping: bool,
     /// Current engine-level linear gain (also retained while idle).
     pub gain: f32,
+    /// True when the shared EQ is enabled and not flat (also retained while idle).
+    pub eq_active: bool,
     pub rebuild_count: u32,
     pub stream_open_count: u32,
     pub stream_reuse_count: u32,
@@ -87,6 +90,7 @@ impl EngineSnapshot {
             finished: false,
             looping: false,
             gain: PROBE_GAIN,
+            eq_active: false,
             rebuild_count: 0,
             stream_open_count: 0,
             stream_reuse_count: 0,
@@ -98,6 +102,13 @@ impl EngineSnapshot {
     fn idle_with_gain(gain: f32) -> Self {
         let mut snap = Self::idle();
         snap.gain = gain;
+        snap
+    }
+
+    /// Idle snapshot retaining both worker-level engine settings (gain + EQ).
+    fn idle_with_engine_state(gain: f32, eq_active: bool) -> Self {
+        let mut snap = Self::idle_with_gain(gain);
+        snap.eq_active = eq_active;
         snap
     }
 }
@@ -126,6 +137,12 @@ enum EngineCommand {
         gain: f32,
         reply: mpsc::SyncSender<Result<(), String>>,
     },
+    SetEq {
+        enabled: bool,
+        band_gains: Vec<f64>,
+        preamp_db: f64,
+        reply: mpsc::SyncSender<Result<(), String>>,
+    },
     Shutdown,
 }
 
@@ -152,7 +169,7 @@ impl AudioEngine {
         let thread_snapshot = snapshot.clone();
         let worker = thread::Builder::new()
             .name("pm-audio-engine".to_string())
-            .spawn(move || engine_loop(receiver, thread_snapshot, gain))
+            .spawn(move || engine_loop(receiver, thread_snapshot, gain, EqSettings::flat()))
             .expect("failed to spawn audio engine thread");
         Self {
             commands,
@@ -213,6 +230,26 @@ impl AudioEngine {
         self.request(|reply| EngineCommand::SetGain { gain, reply })
     }
 
+    /// Set the shared 10-band EQ + preamp. Validates with [`EqSettings::new`]
+    /// before sending: exactly ten finite band gains within -12..=12 dB and a
+    /// finite preamp within -24..=12 dB, both in 0.5 dB steps. An active session
+    /// picks the settings up on its next audio buffer without reopening or
+    /// rebuilding its stream; later `play` sessions retain them until changed.
+    pub fn set_eq(
+        &self,
+        enabled: bool,
+        band_gains: Vec<f64>,
+        preamp_db: f64,
+    ) -> Result<(), String> {
+        let settings = EqSettings::new(enabled, band_gains, preamp_db)?;
+        self.request(|reply| EngineCommand::SetEq {
+            enabled: settings.enabled,
+            band_gains: settings.band_gains.to_vec(),
+            preamp_db: settings.preamp_db,
+            reply,
+        })
+    }
+
     fn request(
         &self,
         make: impl FnOnce(mpsc::SyncSender<Result<(), String>>) -> EngineCommand,
@@ -250,6 +287,7 @@ fn engine_loop(
     receiver: mpsc::Receiver<EngineCommand>,
     snapshot: Arc<Mutex<EngineSnapshot>>,
     mut gain: f32,
+    mut eq_settings: EqSettings,
 ) {
     let mut session: Option<Session> = None;
     loop {
@@ -269,13 +307,14 @@ fn engine_loop(
                 // Drop any previous stream before opening a new one: WASAPI
                 // shared output should not hold two streams from one probe.
                 session = None;
+                let eq_active = eq_settings.dsp_active();
                 set_snapshot(&snapshot, |snap| {
-                    *snap = EngineSnapshot::idle_with_gain(gain);
+                    *snap = EngineSnapshot::idle_with_engine_state(gain, eq_active);
                     snap.state = "loading".to_string();
                     snap.track_count = paths.len() as u32;
                     snap.looping = looping;
                 });
-                match build_session(paths, device, looping, gain) {
+                match build_session(paths, device, looping, gain, eq_settings.clone()) {
                     Ok(new_session) => {
                         update_snapshot(&snapshot, &new_session);
                         session = Some(new_session);
@@ -283,7 +322,7 @@ fn engine_loop(
                     }
                     Err(message) => {
                         set_snapshot(&snapshot, |snap| {
-                            *snap = EngineSnapshot::idle_with_gain(gain);
+                            *snap = EngineSnapshot::idle_with_engine_state(gain, eq_active);
                             snap.state = "error".to_string();
                             snap.error = message.clone();
                         });
@@ -325,8 +364,9 @@ fn engine_loop(
             }
             Ok(EngineCommand::Stop { reply }) => {
                 session = None;
+                let eq_active = eq_settings.dsp_active();
                 set_snapshot(&snapshot, |snap| {
-                    *snap = EngineSnapshot::idle_with_gain(gain)
+                    *snap = EngineSnapshot::idle_with_engine_state(gain, eq_active)
                 });
                 let _ = reply.send(Ok(()));
             }
@@ -342,6 +382,29 @@ fn engine_loop(
                 set_snapshot(&snapshot, |snap| snap.gain = new_gain);
                 let _ = reply.send(Ok(()));
             }
+            Ok(EngineCommand::SetEq {
+                enabled,
+                band_gains,
+                preamp_db,
+                reply,
+            }) => match EqSettings::new(enabled, band_gains, preamp_db) {
+                Ok(settings) => {
+                    if let Some(s) = session.as_ref() {
+                        apply_session_eq(&s.player.state, settings.clone());
+                    }
+                    eq_settings = settings;
+                    match session.as_ref() {
+                        Some(s) => update_snapshot(&snapshot, s),
+                        None => set_snapshot(&snapshot, |snap| {
+                            snap.eq_active = eq_settings.dsp_active();
+                        }),
+                    }
+                    let _ = reply.send(Ok(()));
+                }
+                Err(message) => {
+                    let _ = reply.send(Err(message));
+                }
+            },
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
@@ -379,11 +442,19 @@ fn apply_session_gain(player_gain: &mut f32, state: &Arc<Mutex<RenderState>>, ga
     lock_state(state).gain = gain;
 }
 
+/// Apply validated EQ settings to the active session's render state. Position,
+/// pause/finished flags, gain and stream counters are untouched; filter history
+/// is reset by `set_eq` so preset/band changes never carry stale ringing.
+fn apply_session_eq(state: &Arc<Mutex<RenderState>>, settings: EqSettings) {
+    lock_state(state).set_eq(settings);
+}
+
 fn build_session(
     paths: Vec<PathBuf>,
     device: Option<String>,
     looping: bool,
     gain: f32,
+    eq_settings: EqSettings,
 ) -> Result<Session, String> {
     if paths.is_empty() {
         return Err("没有选择音频文件".to_string());
@@ -402,6 +473,9 @@ fn build_session(
     let selected = select_output_device(device.as_deref())
         .map_err(|err| format!("无法选择输出设备：{err:#}"))?;
     let state = Arc::new(Mutex::new(RenderState::new(gain)));
+    // Install the engine-level EQ before the first track starts so it applies
+    // to the first track too (load_track prepares it for the track's format).
+    lock_state(&state).set_eq(eq_settings);
     let stream_errors: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let requested_format: Option<OutputFormat> = None;
     let mut player = Player {
@@ -556,6 +630,7 @@ fn update_snapshot(snapshot: &Arc<Mutex<EngineSnapshot>>, session: &Session) {
         stream_channels,
         played_frames,
         gain,
+        eq_active,
     ) = {
         let state = lock_state(&session.player.state);
         (
@@ -568,6 +643,7 @@ fn update_snapshot(snapshot: &Arc<Mutex<EngineSnapshot>>, session: &Session) {
             state.stream_channels,
             state.track_played_frames,
             state.gain,
+            state.eq.dsp_active(),
         )
     };
     let (format, stream_rate) = match session.player.stream.as_ref() {
@@ -612,6 +688,7 @@ fn update_snapshot(snapshot: &Arc<Mutex<EngineSnapshot>>, session: &Session) {
         snap.finished = finished;
         snap.looping = session.looping;
         snap.gain = gain;
+        snap.eq_active = eq_active;
         snap.rebuild_count = session.player.rebuilds;
         snap.stream_open_count = session.player.builds;
         snap.stream_reuse_count = session.player.reuses;
@@ -804,5 +881,154 @@ mod tests {
         let mut out = [0.0f32; 2];
         next.render(&mut out);
         assert!((out[0] - 0.4).abs() < 1e-6 && (out[1] - 0.4).abs() < 1e-6);
+    }
+
+    #[test]
+    fn set_eq_updates_idle_snapshot_and_survives_stop_and_play_error() {
+        let engine = AudioEngine::start();
+        assert!(!engine.snapshot().eq_active, "fresh engine starts bypassed");
+        let flat = vec![0.0; 10];
+        engine.set_eq(true, flat.clone(), 0.0).unwrap();
+        assert!(!engine.snapshot().eq_active, "flat is bypass");
+        engine.set_eq(true, flat.clone(), -3.0).unwrap();
+        assert!(engine.snapshot().eq_active, "non-zero preamp activates DSP");
+        assert_eq!(engine.snapshot().state, "idle");
+        engine.set_eq(false, vec![6.0; 10], 0.0).unwrap();
+        assert!(!engine.snapshot().eq_active, "disabled bypasses DSP");
+        let mut bands = vec![0.0; 10];
+        bands[5] = 6.0;
+        engine.set_eq(true, bands, -6.0).unwrap();
+        assert!(engine.snapshot().eq_active);
+        engine.stop().unwrap();
+        let snap = engine.snapshot();
+        assert_eq!(snap.state, "idle");
+        assert!(snap.eq_active, "eq_active is retained while idle");
+        assert_eq!(snap.gain, 1.0);
+        // A Play that fails before opening a stream (empty paths) still resets
+        // to an idle/error snapshot retaining the worker's EQ state.
+        assert!(engine.play(Vec::new(), None, false).is_err());
+        let snap = engine.snapshot();
+        assert_eq!(snap.state, "error");
+        assert!(
+            snap.eq_active,
+            "eq_active survives Play loading/error idle snapshots"
+        );
+        assert_eq!(snap.gain, 1.0);
+        engine.set_eq(true, flat, 0.0).unwrap();
+        assert!(!engine.snapshot().eq_active);
+        assert_eq!(engine.snapshot().gain, 1.0);
+    }
+
+    #[test]
+    fn set_eq_invalid_values_are_rejected_without_changing_snapshot() {
+        let engine = AudioEngine::start();
+        let mut bands = vec![0.0; 10];
+        bands[5] = 6.0;
+        engine.set_eq(true, bands.clone(), -6.0).unwrap();
+        let before = engine.snapshot();
+        assert!(before.eq_active);
+        let mut nan_bands = bands.clone();
+        nan_bands[0] = f64::NAN;
+        let mut inf_bands = bands.clone();
+        inf_bands[1] = f64::INFINITY;
+        let mut high_bands = bands.clone();
+        high_bands[2] = 12.5;
+        let mut low_bands = bands.clone();
+        low_bands[3] = -12.5;
+        let mut step_bands = bands.clone();
+        step_bands[4] = 0.3;
+        let invalid_calls = vec![
+            (true, vec![0.0; 9], 0.0),
+            (true, vec![0.0; 11], 0.0),
+            (true, nan_bands, -6.0),
+            (true, inf_bands, -6.0),
+            (true, high_bands, -6.0),
+            (true, low_bands, -6.0),
+            (true, step_bands, -6.0),
+            (true, bands.clone(), f64::NAN),
+            (true, bands.clone(), f64::INFINITY),
+            (true, bands.clone(), 12.5),
+            (true, bands.clone(), -24.5),
+            (true, bands.clone(), 0.3),
+        ];
+        for (enabled, candidate, preamp) in invalid_calls {
+            let err = engine.set_eq(enabled, candidate, preamp).unwrap_err();
+            assert!(!err.is_empty(), "validation error must be descriptive");
+            let after = engine.snapshot();
+            assert_eq!(after.eq_active, before.eq_active);
+            assert_eq!(after.state, before.state);
+            assert_eq!(after.gain, before.gain);
+            assert_eq!(after.error, before.error);
+            assert_eq!(after.track_count, before.track_count);
+        }
+    }
+
+    #[test]
+    fn apply_session_eq_updates_active_session_without_touching_transport() {
+        use crate::dsp::EqProcessor;
+        let state = Arc::new(Mutex::new(RenderState::new(1.0)));
+        {
+            let mut st = lock_state(&state);
+            st.load_track(
+                Arc::from(vec![0.0f32, 0.0, 0.5, 0.0, 0.0, 0.0]),
+                48_000,
+                1,
+                1,
+            );
+            st.muted = false;
+            let mut out = [9.0f32; 2];
+            st.render(&mut out); // two silent frames before the impulse
+            assert_eq!(out, [0.0, 0.0]);
+        }
+        let transport = |st: &RenderState| {
+            (
+                st.position,
+                st.paused,
+                st.muted,
+                st.finished,
+                st.track_played_frames,
+                st.session_played_frames,
+                st.clipped_samples,
+                st.peak_abs,
+                st.sample_rate,
+                st.stream_channels,
+                st.gain,
+            )
+        };
+        let before = transport(&lock_state(&state));
+        let mut bands = vec![0.0; 10];
+        bands[5] = 6.0;
+        let settings = EqSettings::new(true, bands, 0.0).unwrap();
+        apply_session_eq(&state, settings.clone());
+        {
+            let st = lock_state(&state);
+            assert!(st.eq.is_active());
+            assert_eq!(
+                transport(&st),
+                before,
+                "apply_session_eq must only change EQ, not transport/gain"
+            );
+        }
+        let mut out = [0.0f32; 2];
+        lock_state(&state).render(&mut out);
+        let mut reference = EqProcessor::default();
+        reference.prepare(48_000, 1).unwrap();
+        reference.set_settings(settings);
+        let expected = [reference.process(0, 0.5), reference.process(0, 0.0)];
+        assert_eq!(
+            out, expected,
+            "active session picks up EQ on the next render"
+        );
+        assert_ne!(out[0], 0.5);
+        assert_eq!(lock_state(&state).gain, 1.0, "gain is untouched by EQ");
+
+        // Bound values are accepted through the validating command API.
+        let engine = AudioEngine::start();
+        engine.set_eq(true, vec![-12.0; 10], -24.0).unwrap();
+        assert!(engine.snapshot().eq_active);
+        engine.set_eq(true, vec![12.0; 10], 12.0).unwrap();
+        assert!(engine.snapshot().eq_active);
+        engine.set_eq(false, vec![12.0; 10], 12.0).unwrap();
+        assert!(!engine.snapshot().eq_active);
     }
 }

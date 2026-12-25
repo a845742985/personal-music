@@ -70,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 476580351;
+  int get rustContentHash => -1743498865;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -100,6 +100,12 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<void> crateApiAudioAudioSeekMs({required double ms});
+
+  Future<void> crateApiAudioAudioSetEq({
+    required bool enabled,
+    required List<double> bandGains,
+    required double preampDb,
+  });
 
   Future<void> crateApiAudioAudioSetGain({required double gain});
 
@@ -301,6 +307,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "audio_seek_ms", argNames: ["ms"]);
 
   @override
+  Future<void> crateApiAudioAudioSetEq({
+    required bool enabled,
+    required List<double> bandGains,
+    required double preampDb,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_bool(enabled, serializer);
+          sse_encode_list_prim_f_64_loose(bandGains, serializer);
+          sse_encode_f_64(preampDb, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiAudioAudioSetEqConstMeta,
+        argValues: [enabled, bandGains, preampDb],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAudioAudioSetEqConstMeta => const TaskConstMeta(
+    debugName: "audio_set_eq",
+    argNames: ["enabled", "bandGains", "preampDb"],
+  );
+
+  @override
   Future<void> crateApiAudioAudioSetGain({required double gain}) {
     return handler.executeNormal(
       NormalTask(
@@ -310,7 +352,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 8,
             port: port_,
           );
         },
@@ -334,7 +376,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_audio_snapshot,
@@ -359,7 +401,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 10,
             port: port_,
           );
         },
@@ -386,7 +428,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 11,
             port: port_,
           );
         },
@@ -413,7 +455,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 12,
             port: port_,
           );
         },
@@ -519,8 +561,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AudioSnapshot dco_decode_audio_snapshot(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 22)
-      throw Exception('unexpected arr length: expect 22 but see ${arr.length}');
+    if (arr.length != 23)
+      throw Exception('unexpected arr length: expect 23 but see ${arr.length}');
     return AudioSnapshot(
       state: dco_decode_String(arr[0]),
       trackIndex: dco_decode_u_32(arr[1]),
@@ -539,11 +581,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       finished: dco_decode_bool(arr[14]),
       looping: dco_decode_bool(arr[15]),
       gain: dco_decode_f_32(arr[16]),
-      rebuildCount: dco_decode_u_32(arr[17]),
-      streamOpenCount: dco_decode_u_32(arr[18]),
-      streamReuseCount: dco_decode_u_32(arr[19]),
-      streamErrors: dco_decode_u_32(arr[20]),
-      error: dco_decode_String(arr[21]),
+      eqActive: dco_decode_bool(arr[17]),
+      rebuildCount: dco_decode_u_32(arr[18]),
+      streamOpenCount: dco_decode_u_32(arr[19]),
+      streamReuseCount: dco_decode_u_32(arr[20]),
+      streamErrors: dco_decode_u_32(arr[21]),
+      error: dco_decode_String(arr[22]),
     );
   }
 
@@ -595,6 +638,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return (raw as List<dynamic>)
         .map(dco_decode_audio_output_endpoint)
         .toList();
+  }
+
+  @protected
+  List<double> dco_decode_list_prim_f_64_loose(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as List<double>;
+  }
+
+  @protected
+  Float64List dco_decode_list_prim_f_64_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as Float64List;
   }
 
   @protected
@@ -797,6 +852,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_finished = sse_decode_bool(deserializer);
     var var_looping = sse_decode_bool(deserializer);
     var var_gain = sse_decode_f_32(deserializer);
+    var var_eqActive = sse_decode_bool(deserializer);
     var var_rebuildCount = sse_decode_u_32(deserializer);
     var var_streamOpenCount = sse_decode_u_32(deserializer);
     var var_streamReuseCount = sse_decode_u_32(deserializer);
@@ -820,6 +876,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       finished: var_finished,
       looping: var_looping,
       gain: var_gain,
+      eqActive: var_eqActive,
       rebuildCount: var_rebuildCount,
       streamOpenCount: var_streamOpenCount,
       streamReuseCount: var_streamReuseCount,
@@ -896,6 +953,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       ans_.add(sse_decode_audio_output_endpoint(deserializer));
     }
     return ans_;
+  }
+
+  @protected
+  List<double> sse_decode_list_prim_f_64_loose(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getFloat64List(len_);
+  }
+
+  @protected
+  Float64List sse_decode_list_prim_f_64_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getFloat64List(len_);
   }
 
   @protected
@@ -1090,6 +1161,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.finished, serializer);
     sse_encode_bool(self.looping, serializer);
     sse_encode_f_32(self.gain, serializer);
+    sse_encode_bool(self.eqActive, serializer);
     sse_encode_u_32(self.rebuildCount, serializer);
     sse_encode_u_32(self.streamOpenCount, serializer);
     sse_encode_u_32(self.streamReuseCount, serializer);
@@ -1158,6 +1230,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     for (final item in self) {
       sse_encode_audio_output_endpoint(item, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_list_prim_f_64_loose(
+    List<double> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putFloat64List(
+      self is Float64List ? self : Float64List.fromList(self),
+    );
+  }
+
+  @protected
+  void sse_encode_list_prim_f_64_strict(
+    Float64List self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putFloat64List(self);
   }
 
   @protected

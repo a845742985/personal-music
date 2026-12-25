@@ -9,6 +9,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::dsp::{EqProcessor, EqSettings};
+
 /// Output sample formats supported by the probe (f32 / i16 / u16).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputFormat {
@@ -317,6 +319,9 @@ pub struct RenderState {
     /// the track when the playlist is looping).
     pub finished: bool,
     pub gain: f32,
+    /// Shared 10-band EQ + preamp processor. Defaults to flat (bypassed) and is
+    /// configured per engine; its settings survive track changes within a session.
+    pub eq: EqProcessor,
     /// Frames rendered for the current track (reset by `load_track`).
     pub track_played_frames: u64,
     /// Frames rendered since the engine started.
@@ -340,11 +345,19 @@ impl RenderState {
             muted: true,
             finished: true,
             gain: validate_gain(gain).unwrap_or(DEFAULT_GAIN),
+            eq: EqProcessor::default(),
             track_played_frames: 0,
             session_played_frames: 0,
             clipped_samples: 0,
             peak_abs: 0.0,
         }
+    }
+
+    /// Install new shared EQ settings. Recomputes coefficients for the current
+    /// sample rate/channel count and clears all filter history without touching
+    /// the transport position, gain or counters. Takes effect on the next render.
+    pub fn set_eq(&mut self, settings: EqSettings) {
+        self.eq.set_settings(settings);
     }
 
     /// Install a decoded track for playback. Does not touch `muted`; the caller
@@ -363,6 +376,9 @@ impl RenderState {
         let frames = samples.len() / channels;
         self.samples = samples;
         self.sample_rate = sample_rate;
+        // Recompute EQ coefficients for this track's stream format and clear the
+        // filter history so the new track starts from a clean state.
+        let _ = self.eq.prepare(sample_rate, self.stream_channels as usize);
         self.total_frames = frames as u64;
         self.position = 0;
         self.finished = frames == 0;
@@ -388,6 +404,9 @@ impl RenderState {
         if seconds < 0.0 {
             return Err(format!("seek seconds must be >= 0 (got {seconds})"));
         }
+        // A successful seek clears the EQ filter history (failed seeks leave it
+        // untouched so the rejected call has no audible side effect).
+        self.eq.reset();
         let requested = seconds_to_frames(seconds, self.sample_rate);
         let frame = requested.min(self.total_frames);
         self.position = frame;
@@ -435,8 +454,11 @@ impl RenderState {
             };
             for out_ch in 0..out_channels {
                 let raw = map_channel(source, out_ch, out_channels, in_channels);
-                let scaled = if raw.is_finite() {
-                    raw * self.gain
+                // Shared EQ runs before the gain stage and clipping statistics;
+                // bypass returns `raw` unchanged, preserving the old output.
+                let filtered = self.eq.process(out_ch, raw);
+                let scaled = if filtered.is_finite() {
+                    filtered * self.gain
                 } else {
                     0.0
                 };
@@ -1377,5 +1399,258 @@ mod tests {
     fn plan_stream_empty_ranges_is_an_error() {
         let err = plan_stream(&[], 44_100, 2, 2, None).unwrap_err();
         assert!(err.contains("not advertised"));
+    }
+
+    #[test]
+    fn eq_render_applies_before_gain_and_clip_stats() {
+        use crate::dsp::EqProcessor;
+        let settings = EqSettings::new(
+            true,
+            vec![0.0, 0.0, 0.0, 0.0, 0.0, 6.0, 0.0, 0.0, 0.0, 0.0],
+            0.0,
+        )
+        .unwrap();
+        let rate = 48_000u32;
+        let samples: Vec<f32> = (0..64)
+            .map(|i| {
+                (2.0 * std::f64::consts::PI * 1000.0 * i as f64 / rate as f64).sin() as f32 * 0.5
+            })
+            .collect();
+        let mut st = track_state(&samples, rate, 1, 1, 2.0);
+        st.set_eq(settings.clone());
+        assert!(st.eq.is_active());
+        let mut out = vec![0.0f32; samples.len()];
+        st.render(&mut out);
+
+        let mut reference = EqProcessor::default();
+        reference.prepare(rate, 1).unwrap();
+        reference.set_settings(settings);
+        let mut expected = Vec::with_capacity(samples.len());
+        let mut expected_peak = 0.0f32;
+        let mut expected_clipped = 0u64;
+        for &sample in &samples {
+            let scaled = reference.process(0, sample) * 2.0;
+            expected_peak = expected_peak.max(scaled.abs());
+            if scaled.abs() > 1.0 {
+                expected_clipped += 1;
+            }
+            expected.push(scaled.clamp(-1.0, 1.0));
+        }
+        assert_eq!(out, expected, "EQ output feeds gain then hard clipping");
+        assert_eq!(st.clipped_samples, expected_clipped);
+        assert!(
+            expected_clipped > 3,
+            "test should exercise clipping after EQ"
+        );
+        assert_eq!(
+            st.peak_abs, expected_peak,
+            "peak is measured after EQ and gain"
+        );
+        assert_eq!(st.position, samples.len() as u64);
+    }
+
+    #[test]
+    fn eq_bypass_preserves_render_bit_exactly() {
+        let samples = [0.5f32, -0.5, 0.8, -0.8, 0.123_456_79, -0.000_1, 0.0, 1.0];
+        let mut st = track_state(&samples, 48_000, 2, 2, 1.0);
+        assert!(st.eq.bypass());
+        assert!(!st.eq.is_active());
+        assert!(st.eq.settings().bypass());
+        let mut out = [0.0f32; 8];
+        st.render(&mut out);
+        assert_eq!(out, samples, "default flat EQ must be a transparent bypass");
+        assert_eq!(st.peak_abs, 1.0);
+        assert_eq!(st.clipped_samples, 0);
+
+        // Explicit flat settings are equally transparent.
+        let mut st = track_state(&samples, 48_000, 2, 2, 1.0);
+        st.set_eq(EqSettings::flat());
+        assert!(st.eq.bypass());
+        let mut out = [0.0f32; 8];
+        st.render(&mut out);
+        assert_eq!(out, samples);
+
+        // Disabled non-flat settings bypass the whole chain.
+        let mut st = track_state(&samples, 48_000, 2, 2, 1.0);
+        st.set_eq(EqSettings::new(false, vec![12.0; 10], 12.0).unwrap());
+        assert!(st.eq.bypass());
+        assert!(!st.eq.is_active());
+        let mut out = [0.0f32; 8];
+        st.render(&mut out);
+        assert_eq!(out, samples);
+    }
+
+    #[test]
+    fn eq_settings_set_before_load_track_apply_to_first_track() {
+        use crate::dsp::EqProcessor;
+        let settings = EqSettings::new(
+            true,
+            vec![0.0, 0.0, 0.0, 0.0, 0.0, 6.0, 0.0, 0.0, 0.0, 0.0],
+            0.0,
+        )
+        .unwrap();
+        let rate = 48_000u32;
+        let samples: Vec<f32> = (0..32)
+            .map(|i| {
+                (2.0 * std::f64::consts::PI * 1000.0 * i as f64 / rate as f64).sin() as f32 * 0.25
+            })
+            .collect();
+        let mut st = RenderState::new(1.0);
+        st.set_eq(settings.clone());
+        assert!(st.eq.is_active());
+        st.load_track(Arc::from(samples.clone()), rate, 1, 1);
+        st.muted = false;
+        assert!(st.eq.is_active());
+        let mut out = vec![0.0f32; samples.len()];
+        st.render(&mut out);
+        let mut reference = EqProcessor::default();
+        reference.prepare(rate, 1).unwrap();
+        reference.set_settings(settings);
+        for (i, &sample) in samples.iter().enumerate() {
+            assert_eq!(out[i], reference.process(0, sample), "frame {i}");
+        }
+        assert_ne!(out, samples, "active EQ must alter the signal at 1 kHz");
+    }
+
+    #[test]
+    fn eq_seek_resets_filter_state_and_failed_seek_does_not() {
+        let settings = EqSettings::new(
+            true,
+            vec![0.0, 0.0, 0.0, 0.0, 0.0, 6.0, 0.0, 0.0, 0.0, 0.0],
+            0.0,
+        )
+        .unwrap();
+        let rate = 48_000u32;
+        let samples = [1.0f32, 0.0, 0.5, -0.25, 0.0, 0.0, 0.0, 0.0];
+        // Reference: uninterrupted playback for the first 4 frames.
+        let mut full = track_state(&samples, rate, 1, 1, 1.0);
+        full.set_eq(settings.clone());
+        let mut full_out = [0.0f32; 4];
+        full.render(&mut full_out);
+
+        // First 2 frames, successful seek back to 0, same 2 frames again.
+        let mut st = track_state(&samples, rate, 1, 1, 1.0);
+        st.set_eq(settings.clone());
+        let mut first = [0.0f32; 2];
+        st.render(&mut first);
+        st.seek_to_seconds(0.0).unwrap();
+        let mut again = [0.0f32; 2];
+        st.render(&mut again);
+        assert_eq!(first.as_slice(), &full_out[..2]);
+        assert_eq!(again, first, "successful seek must clear EQ history");
+
+        // Failed seeks leave the filter history untouched.
+        let mut st = track_state(&samples, rate, 1, 1, 1.0);
+        st.set_eq(settings);
+        let mut first_two = [0.0f32; 2];
+        st.render(&mut first_two);
+        assert!(st.seek_to_seconds(-0.1).is_err());
+        assert!(st.seek_to_seconds(f64::NAN).is_err());
+        let mut next_two = [0.0f32; 2];
+        st.render(&mut next_two);
+        assert_eq!(
+            next_two.as_slice(),
+            &full_out[2..4],
+            "failed seek must not reset EQ state"
+        );
+    }
+
+    #[test]
+    fn eq_load_track_resets_history_and_recomputes_at_new_rate() {
+        use crate::dsp::EqProcessor;
+        let settings = EqSettings::new(
+            true,
+            vec![0.0, 0.0, 0.0, 0.0, 0.0, 6.0, 0.0, 0.0, 0.0, 0.0],
+            0.0,
+        )
+        .unwrap();
+        let samples = [0.5f32, 0.0, 0.5, -0.25];
+        let mut st = track_state(&samples, 48_000, 1, 1, 1.0);
+        st.set_eq(settings.clone());
+        let mut warmup = [0.0f32; 4];
+        st.render(&mut warmup);
+        st.load_track(Arc::from(samples.to_vec()), 96_000, 1, 1);
+        st.muted = false;
+        let mut at_96k = [0.0f32; 2];
+        st.render(&mut at_96k);
+        let mut reference = EqProcessor::default();
+        reference.prepare(96_000, 1).unwrap();
+        reference.set_settings(settings.clone());
+        let expected = [
+            reference.process(0, samples[0]),
+            reference.process(0, samples[1]),
+        ];
+        assert_eq!(
+            at_96k, expected,
+            "load_track must prepare/recompute/reset the EQ"
+        );
+        let mut reference_48k = EqProcessor::default();
+        reference_48k.prepare(48_000, 1).unwrap();
+        reference_48k.set_settings(settings);
+        assert_ne!(
+            at_96k[0],
+            reference_48k.process(0, samples[0]),
+            "coefficients must follow the new sample rate"
+        );
+    }
+
+    #[test]
+    fn eq_set_eq_resets_history_at_current_sample_rate() {
+        use crate::dsp::EqProcessor;
+        let settings = EqSettings::new(
+            true,
+            vec![0.0, 0.0, 0.0, 0.0, 0.0, 6.0, 0.0, 0.0, 0.0, 0.0],
+            0.0,
+        )
+        .unwrap();
+        let rate = 48_000u32;
+        let samples = [0.0f32, 1.0, 0.5, -0.25, 0.0, 0.0, 0.0, 0.0];
+        let mut st = track_state(&samples, rate, 1, 1, 1.0);
+        st.set_eq(settings.clone());
+        let mut warmup = [0.0f32; 2];
+        st.render(&mut warmup);
+        // Re-applying settings clears the history: frames 2..4 must equal a
+        // fresh chain fed samples[2..4].
+        st.set_eq(settings.clone());
+        let mut rest = [0.0f32; 2];
+        st.render(&mut rest);
+        let mut reference = EqProcessor::default();
+        reference.prepare(rate, 1).unwrap();
+        reference.set_settings(settings);
+        let expected = [
+            reference.process(0, samples[2]),
+            reference.process(0, samples[3]),
+        ];
+        assert_eq!(rest, expected, "set_eq must reset filter history");
+        assert_eq!(st.position, 4);
+        assert_eq!(st.sample_rate, rate);
+        assert_eq!(st.stream_channels, 1);
+        assert_eq!(st.gain, 1.0);
+    }
+
+    #[test]
+    fn eq_render_keeps_channels_independent() {
+        let settings = EqSettings::new(
+            true,
+            vec![0.0, 0.0, 0.0, 0.0, 0.0, 6.0, 0.0, 0.0, 0.0, 0.0],
+            0.0,
+        )
+        .unwrap();
+        // Stereo: left impulse at frame 0, right always silent. The impulse
+        // stays below full scale so the +6 dB boost does not hit output clipping.
+        let samples = [0.5f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+        let mut st = track_state(&samples, 48_000, 2, 2, 1.0);
+        st.set_eq(settings);
+        let mut out = [0.0f32; 8];
+        st.render(&mut out);
+        assert_ne!(out[0], 0.5, "left channel must be filtered");
+        for frame in 0..4 {
+            assert_eq!(
+                out[frame * 2 + 1],
+                0.0,
+                "right channel must stay silent (independent state)"
+            );
+        }
+        assert_ne!(out[2], 0.0, "left channel filter rings into the next frame");
     }
 }

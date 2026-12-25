@@ -199,6 +199,17 @@ class FakeAudioBackend implements AudioBackend {
   final Map<String, int> durationByPath;
   final List<String> calls = <String>[];
 
+  /// EQ commands are logged separately from transport commands so S1-03..06
+  /// call-sequence assertions stay focused on playback while S2-02 can assert
+  /// the exact chain sent to the engine.
+  final List<String> eqCalls = <String>[];
+  bool eqEnabled = true;
+  List<double> eqBandGains = List<double>.filled(10, 0.0);
+  double eqPreampDb = 0.0;
+
+  /// If true, the next `setEq` call throws without applying; consumed once.
+  bool failNextEq = false;
+
   /// Device selector passed to each play call (null = follow/default).
   final List<String?> playDevices = <String?>[];
   String state = 'idle';
@@ -286,6 +297,24 @@ class FakeAudioBackend implements AudioBackend {
     }
     calls.add('gain:${value.toStringAsFixed(2)}');
     gain = value;
+  }
+
+  @override
+  Future<void> setEq({
+    required bool enabled,
+    required List<double> bandGains,
+    required double preampDb,
+  }) async {
+    eqCalls.add(
+      'eq:${enabled ? 1 : 0}:${bandGains.map((g) => g.toStringAsFixed(1)).join(',')}:${preampDb.toStringAsFixed(1)}',
+    );
+    if (failNextEq) {
+      failNextEq = false;
+      throw StateError('模拟均衡器失败');
+    }
+    eqEnabled = enabled;
+    eqBandGains = List<double>.of(bandGains);
+    eqPreampDb = preampDb;
   }
 
   @override

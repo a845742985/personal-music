@@ -3,17 +3,17 @@
 本目录是 Windows PC 端 Flutter 应用。所有者已决定 **App 测试延后、先完成 PC 端开发**。
 
 **当前状态（2026-12-25 后续，v0.4.0+4）**
-- **P0 音频探针通过（带限制）**；**S1-01** 曲库扫描/身份/SQLite、**S1-02** 所有歌曲/排序/搜索/分页/定位/改序/基本专辑、**S1-03** 队列/四模式/持久化/重启恢复/基础播放页、**S1-04** 输出设备（PC1）、**S1-05** 歌单（PC7/PC8）、**S1-06** 播放页/心形（本地收藏）/＋号加歌单（PC6）均已关闭（带范围限制）。
-- 下一步 **S1-07 真实 100+ 曲库日常验收与估算更新**；**P1/S1 整体未完成**；原始 S0 的 Android 真机/LAN 端到端仍未验收。
+- **P0 音频探针通过（带限制）**；**S1-01** 曲库扫描/身份/SQLite、**S1-02** 所有歌曲/排序/搜索/分页/定位/改序/基本专辑、**S1-03** 队列/四模式/持久化/重启恢复/基础播放页、**S1-04** 输出设备（PC1）、**S1-05** 歌单（PC7/PC8）、**S1-06** 播放页/心形（本地收藏）/＋号加歌单（PC6）均已关闭（带范围限制）；**S2-02 基础 EQ（共享规格+PC）** 已完成（带范围限制）。
+- **S1-07 未关闭**（外部条件：真实个人 100+ 曲库使用 1 天、远端 CI 绿；见 [S1-07 状态](../../docs/evidence/2026-12-25-pc-s1-07-status.md)）；**P1/S1、P2 整体未完成**；下一步 P2 剩余 S2-01/03/04/05 与 S1-07 外部门；原始 S0 的 Android 真机/LAN 端到端仍未验收。
 
 ## 页面与数据
 
 - `lib/main.dart`：`RustLib.init()` 后进入 `HomeShell(outputMonitor: const FrbOutputMonitor())`（生产启用真实输出监控）。
-- `lib/home_shell.dart`：主壳。侧栏“音乐库 / 所有歌曲(N) / 歌单组 / 设置”+ 调试入口“音频探针”；歌单行菜单（`…` 始终在 DOM/Tab 可聚焦，hover/focus-within 显示）编辑/删除；顶部共享“专辑 / 歌曲”页签（同一 AllSongsPage、唯一选中）；歌单视图旁路该页签，记录进入前视图用于删除回退；底部 `PlayerBar`；右侧可开 `QueuePanel`；离开编辑顺序仍有 guard。主页持有 store、prefs、`PlaybackController`；没有第二份播放状态；注入 `outputMonitor` 时（生产经 main、测试可注入 fake）把同一 prefs 传给 `outputPrefs`，否则保持 S1-03 旧行为。设置页（`settings_page.dart`）只读 Controller 的输出投影并写回同一 prefs。S1-05 增加歌单列表加载/重载、`PlaylistPage` 路由、队列“存为歌单”弹窗与 Toast“查看”、当前歌单删除回退、重选刷新 nonce、离开时关闭歌单 SnackBar。S1-06 `_open` 创建并 await `FavoritesController.load()`、dispose 释放；把同一 favorites 注入 `PlayerBar`/`AllSongsPage`/`PlaylistPage`/`NowPlayingPage`；NowPlaying 的 `onPlaylistsChanged` → `_reloadPlaylists()`（加入歌单后刷新侧栏/歌单页摘要，不改播放）。
+- `lib/home_shell.dart`：主壳。侧栏“音乐库 / 所有歌曲(N) / 歌单组 / 设置”+ 调试入口“音频探针”；歌单行菜单（`…` 始终在 DOM/Tab 可聚焦，hover/focus-within 显示）编辑/删除；顶部共享“专辑 / 歌曲”页签（同一 AllSongsPage、唯一选中）；歌单视图旁路该页签，记录进入前视图用于删除回退；底部 `PlayerBar`；右侧可开 `QueuePanel`；离开编辑顺序仍有 guard。主页持有 store、prefs、`PlaybackController`；没有第二份播放状态；注入 `outputMonitor` 时（生产经 main、测试可注入 fake）把同一 prefs 传给 `outputPrefs`，否则保持 S1-03 旧行为；S2-02 起把同一 prefs 传给 `eqPrefs`。设置页（`settings_page.dart`）只读 Controller 的输出/EQ 投影并写回同一 prefs（EQ 弹层也读写 PC1 同一输出设置）。S1-05 增加歌单列表加载/重载、`PlaylistPage` 路由、队列“存为歌单”弹窗与 Toast“查看”、当前歌单删除回退、重选刷新 nonce、离开时关闭歌单 SnackBar。S1-06 `_open` 创建并 await `FavoritesController.load()`、dispose 释放；把同一 favorites 注入 `PlayerBar`/`AllSongsPage`/`PlaylistPage`/`NowPlayingPage`；NowPlaying 的 `onPlaylistsChanged` → `_reloadPlaylists()`（加入歌单后刷新侧栏/歌单页摘要，不改播放）。
 - `lib/playback/`（S1-03）：
-  - `audio_backend.dart`：`AudioBackend` 接缝 + `FrbAudioBackend`（`audioPlay(path,{device})` 选择器、暂停、seek、stop、`audioSetGain`、同步快照；快照含 `deviceName`/`outputFormat`）。
+  - `audio_backend.dart`：`AudioBackend` 接缝 + `FrbAudioBackend`（`audioPlay(path,{device})` 选择器、暂停、seek、stop、`audioSetGain`、`audioSetEq`、同步快照；快照含 `deviceName`/`outputFormat`）。
   - `output_device.dart`：`OutputMode`/`OutputSelection`（follow 不保存 ID；explicit ID+名称+容器）、`OutputEndpoint`/`OutputSnapshot`、`OutputMonitor`+`FrbOutputMonitor`（`audioOutputSnapshot`）、端点标签与同名消歧（container/id）。
-  - `playback_controller.dart`：Dart 侧播放编排。`QueueStateMachine`（`packages/pm_domain`）负责队列/四模式/随机历史/首尾/不可用跳过；pc_core v4 持久化队列/当前/进度/模式/音量（v3 表结构沿用）；200ms 轮询引擎快照驱动进度更新、自然播完与自动前进；命令串行化；显示层面通过 `ChangeNotifier` 与 `currentInfo` 投影。S1-04 增加输出状态机：250ms 轮询输出快照（COM revision 只观测）、启动读选择/不建流、follow 默认变化/无默认暂停与不自动续播、显式切换 busy/失败回滚、显式掉线暂停/不 fallback、同 ID 回插仅恢复绑定、同名不同 ID 不绑定、启动不可用阻止播放；输出切换期间暂停进度 poll，失败/成功清除错误。
+  - `playback_controller.dart`：Dart 侧播放编排。`QueueStateMachine`（`packages/pm_domain`）负责队列/四模式/随机历史/首尾/不可用跳过；pc_core v4 持久化队列/当前/进度/模式/音量（v3 表结构沿用）；200ms 轮询引擎快照驱动进度更新、自然播完与自动前进；命令串行化；显示层面通过 `ChangeNotifier` 与 `currentInfo` 投影。S1-04 增加输出状态机：250ms 轮询输出快照（COM revision 只观测）、启动读选择/不建流、follow 默认变化/无默认暂停与不自动续播、显式切换 busy/失败回滚、显式掉线暂停/不 fallback、同 ID 回插仅恢复绑定、同名不同 ID 不绑定、启动不可用阻止播放；输出切换期间暂停进度 poll，失败/成功清除错误。S2-02 增加共享 EQ：`initialize` 读 `eqPrefs`（`state.eq`，缺失/损坏回退 flat）并 `backend.setEq`；`eqSettings`/`eqPresetName`/`eqError`；`setEqEnabled`/`applyEqPreset`/`setEqBandGain`（滑块实时 persist=false、释放 persist=true）/`setEqPreampDb`/`setEqPreampAuto`/`resetEq`；写入串行 `_opChain`，失败保留旧状态并 inline `均衡器设置失败，请重试。`，不重开流/不改队列；初始化 `setEq` 失败仅记 `eqError`。
   - `player_bar.dart`：当前曲信息/打开正在播放、心形（当前曲本地收藏，空队列占位禁用）、唯一的模式按钮（四选一菜单）、上一首/播放暂停/下一首、进度条与时间、队列开关、静音与音量滑块。空队列显示“队列为空 · 未在播放”并禁用 transport/进度（模式菜单仍可用）。
   - `queue_panel.dart`：队列面板（`存为歌单` 空队列禁用，非空打开 PC7 表单：队列快照按首次出现去重、摘要/重复提示、取消/Esc/遮罩不创建、失败留输入重试、保存中防重复、成功 Toast“查看”；`清空` 保留当前且 ≤1 首/空禁用以 tooltip 说明；≥1 首时显示行，支持拖拽/上移/下移/移除/点击播放；空态与单曲说明；打开时显式取焦，Esc 关闭并回焦保存按钮）。
   - `playback_widgets.dart` / `now_playing_page.dart`：模式菜单（四项单选+文案+当前已选+空/单曲说明+Esc 关闭+回焦）、进度/音量滑块、封面占位、S1-06 沉浸“正在播放”页（渐变背景/顶部说明/大封面/标题/艺术家/**心形+添加到歌单**/一个模式按钮/transport/进度/音量；一次性 220ms 入场淡入位移，心形/弹层不重建页面；**无歌词**）。
@@ -30,10 +30,10 @@
   - `lib/all_songs_page.dart`：S1-02 规范页（搜索/分页/排序/改序/定位/跟随）。进入时当前曲来自 `PlaybackController.currentInfo`；点行通过 `HomeShell` 调 `PlaybackController.playFromLibrary`，按**全库手动顺序**建立队列（与当前排序/搜索视图无关）并从被点曲目开始；S1-06 行尾心形，点击不触发行播放。
   - 旧 `lib/library_page.dart` 是 S1-01 旧界面，主程序已不导航到它；仍由旧集成测试作回归（过渡技术债）。
 - `lib/library_home_view.dart`：音乐库页；保留 S1-01 添加/重扫/根管理与扫描摘要 + 基本专辑网格（点专辑→按专辑名搜索进入 All Songs）。
-- `lib/library_prefs.dart`：偏好 JSON `library_view.json`（`sortField`/`sortDirection` + `output`：`{"mode":"follow"}` 或 `{"mode":"explicit","id","name","container"}`）；读写同一 store 串行化、保留未知键、temp+rename；缺失/损坏回退 follow；空名称显式选择按 id 回显并保持绑定；默认 `%LOCALAPPDATA%\personal-music\library_view.json`，`PM_PC_DATA_DIR` 可覆盖。
-- `lib/settings_page.dart`：侧栏“设置”→“播放与音效→输出设备”；说明 `WASAPI 共享模式 · 仅影响这台电脑的播放`，当前值/不可用 warning/inline error（role=alert）/busy（禁用+liveRegion）/snapshot error；弹窗首项不可用、跟随动态默认/无设备、活动端点 `name · adapter` + 默认后缀（同名 container/id）、选中语义、Esc/关闭/选择后回焦；busy 时弹窗选项禁用。
+- `lib/library_prefs.dart`：偏好 JSON `library_view.json`（`sortField`/`sortDirection` + `output`：`{"mode":"follow"}` 或 `{"mode":"explicit","id","name","container"}` + S2-02 `eq`：`specVersion:1,enabled,bandGains[10],preampDb,preampAuto,presetId`）；读写同一 store 串行化、保留未知键、temp+rename；缺失/损坏回退 follow；空名称显式选择按 id 回显并保持绑定；默认 `%LOCALAPPDATA%\personal-music\library_view.json`，`PM_PC_DATA_DIR` 可覆盖。
+- `lib/settings_page.dart`：侧栏“设置”→“播放与音效→输出设备”；说明 `WASAPI 共享模式 · 仅影响这台电脑的播放`，当前值/不可用 warning/inline error（role=alert）/busy（禁用+liveRegion）/snapshot error；弹窗首项不可用、跟随动态默认/无设备、活动端点 `name · adapter` + 默认后缀（同名 container/id）、选中语义、Esc/关闭/选择后回焦；busy 时弹窗选项禁用。S2-02 增加“音效”区（当前预设名 + `调整音效`）与 `_EqDialog`（`eq-dialog`：8 个 `ChoiceChip` 预设、EQ 开关、10 段 ±12 dB/0.5 步进 Slider、preamp −24..+12/0.5 + 自动 chip、恢复默认/完成/关闭、Esc 关闭并回焦、初始焦点开关、标题 `Semantics(namesRoute,label)`、inline `eq-error`、输出设备行打开与设置页相同的 PC1 弹窗并写同一 prefs；滑块拖动实时送引擎、释放落盘；`EqSettings` 纯逻辑来自 `pm_domain`）。
 - 曲库/持久化（`services/pc_core`）：schema **v5**；`library_roots`/`tracks`/`scan_runs`/`library_state` + `playback_state`（单行：queue_json/current_index/position_ms/play_mode/volume/updated_at）+ `playlists`/`playlist_items`（名称/描述 trim 校验、version、create_request_id UNIQUE 幂等、成员 position/track_id、FK playlist→items CASCADE、无 tracks FK 以保留缺失/库外 ID）+ `favorite_tracks`（track_id PK、created_at UTC 秒精度，无 FK，可保留失效 ID）；默认 `%LOCALAPPDATA%\personal-music\library.sqlite`，封面 `covers/`。v1–v4→v5 迁移保留所有旧表；8 个歌单 Store API + `listFavoriteTrackIds`/`setTrackFavorite`/`playlistIdsContainingTrack`（详见 pc_core README）。
-- `packages/pm_domain`：纯 Dart `QueueStateMachine`/`PlaybackMode`/`QueueMove`/`QueueEditResult`（无 Flutter/IO 依赖），111 个单测；web/Android 后续可复用语义与测试向量。
+- `packages/pm_domain`：纯 Dart `QueueStateMachine`/`PlaybackMode`/`QueueMove`/`QueueEditResult`（无 Flutter/IO 依赖）；S2-02 增加共享 EQ DSP 规格 v1（10 段 RBJ peaking、preamp、8 预设、bypass、参考实现/系数/处理函数；`testdata/dsp/v1/{spec,presets,vectors,manifest}.json`，19 个黄金向量）；共 **281 个单测**（原 111 + EQ 170）；web/Android 后续可复用语义与测试向量；无 Flutter/IO 运行时依赖（`crypto` 仅 dev 用于 manifest 校验）。
 - 测试专用依赖：`apps/pc` dev_dependency `sqlite3 2.9.4` 仅用于集成测试另开 SQLite 连接、以触发器注入写失败（收藏 `favorite_tracks` INSERT/DELETE；歌单 `playlists` UPDATE/INSERT）与临时改名成员表模拟加载失败（产品运行期依赖不变，pc_core 已传递依赖同一版本）。
 - Rust：`native/rust_core/src/engine.rs` 线程化 `AudioEngine`（每首单文件播放、暂停/seek/stop、引擎级运行时 gain 在暂停/切歌/新 session 保留）；`metadata.rs` lofty 0.26.0；`endpoints.rs` COM 活动渲染端点/监听（`output_snapshot`；独立 MTA listener 只递增 revision；`wasapi:<raw>` 与 cpal 对齐）；CLI `outputs`/`output-watch`；FRB `audioOutputSnapshot()`/`AudioOutputEndpoint`/`AudioOutputSnapshot` 与已有 API；生成 Dart API。`audio_play` 的 `device` 选择器用于输出选择。
 - SQLite：`sqlite3_flutter_libs 0.5.42` 打包 `sqlite3.dll`；首次/clean 构建需网络约 3 分钟，增量约 20 秒以内。
@@ -55,10 +55,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\pc-build.ps1 -Clean 
 
 ```powershell
 # 先 . .\scripts\env.ps1（PowerShell 5.1 加 -ExecutionPolicy Bypass）
-dart test        # services/pc_core：209；packages/pm_domain：111；各自目录运行
+dart test        # services/pc_core：209；packages/pm_domain：281；各自目录运行
 flutter analyze --no-pub     # apps/pc：No issues found
-flutter test --no-pub        # 15 passed（format 1 + output_device 4 + playlist_helpers 4 + favorites_controller 4 + add_to_playlist_helpers 2）
-flutter test integration_test -d windows --no-pub   # 57 passed + 2 skipped(opt-in soak + opt-in real default switch)；逐文件重编，本机最终 7m05s；audio 项会短暂发声
+flutter test --no-pub        # 17 passed（format 1 + output_device 4 + playlist_helpers 4 + favorites_controller 4 + add_to_playlist_helpers 2 + eq_prefs 2）
+flutter test integration_test -d windows --no-pub   # 62 passed + 2 skipped(opt-in soak + opt-in real default switch)；逐文件重编，约 9 分钟；audio 项会短暂发声
 
 # 30 分钟队列长稳（真实引擎、静音 WAV、repeatAll；默认跳过）：
 $env:PM_PLAYBACK_SOAK_SECONDS='1800'
@@ -70,7 +70,7 @@ flutter test integration_test\output_real_default_switch_test.dart -d windows --
 ```
 
 - 集成测试使用的环境变量：`PM_PC_DATA_DIR`（`library_default_store_test`）、`PM_BIG_LIBRARY_ROOT`（`library_big_scan_test`、`all_songs_big_library_test`）、`PM_OUTPUT_REAL_DEFAULT_SWITCH=1`（仅 `output_real_default_switch_test`，默认跳过）；本机：`P:\apps\pc\build\pm-test-tmp\default-ui`、`P:\apps\pc\build\pm-big-library`（120 文件派生库复制件）。
-- 集成测试（S1-06 最终 **57 passed + 2 skipped**）：S0 `audio_bridge_smoke`/`audio_probe`；S1-01 `library_scan`/`library_ui`/`library_default_store`/`library_big_scan`；S1-02 `all_songs_ui`/`all_songs_follow_edit`(2)/`all_songs_big_library`/`all_songs_playback`；S1-03 `playback_queue_modes_test`(9)/`playback_real_audio_test`(2)；S1-04 `output_device_test`(10)/`output_real_audio_test`(1)；S1-05 `playlist_queue_save_test`(3)/`playlist_edit_add_test`(2)/`playlist_remove_delete_test`(5)/`playlist_edge_persistence_test`(7)；S1-06 `now_playing_favorites_test`(3)/`add_to_playlist_test`(4)。opt-in 跳过 2：`playback_soak_test`、`output_real_default_switch_test`（后者以 `PM_OUTPUT_REAL_DEFAULT_SWITCH=1` 单独运行 1 passed，S1-04 证据）。
+- 集成测试（S2-02 最终 **62 passed + 2 skipped**）：S0 `audio_bridge_smoke`/`audio_probe`；S1-01 `library_scan`/`library_ui`/`library_default_store`/`library_big_scan`；S1-02 `all_songs_ui`/`all_songs_follow_edit`(2)/`all_songs_big_library`/`all_songs_playback`；S1-03 `playback_queue_modes_test`(9)/`playback_real_audio_test`(2)；S1-04 `output_device_test`(10)/`output_real_audio_test`(1)；S1-05 `playlist_queue_save_test`(3)/`playlist_edit_add_test`(2)/`playlist_remove_delete_test`(5)/`playlist_edge_persistence_test`(7)；S1-06 `now_playing_favorites_test`(3)/`add_to_playlist_test`(4)；S2-02 `eq_settings_test`(4)/`eq_real_audio_test`(1)。opt-in 跳过 2：`playback_soak_test`、`output_real_default_switch_test`（后者以 `PM_OUTPUT_REAL_DEFAULT_SWITCH=1` 单独运行 1 passed，S1-04 证据）。
 - S1-03 测试覆盖：
   - `playback_queue_modes_test`（假 audio backend + 静音 WAV 库）：空队列/单曲队列与模式菜单空/单曲说明/已选状态/回焦；repeatOne 自动重播；sequential 播完停住保留当前、再按播放从 0 重播；全库手动顺序队列、队列上移/下移/移除/清空保留当前/清空禁用；暂停/恢复/seek/音量/静音；多曲模式切换不调用引擎、不改队列/当前/进度；自然结束后 keep queue 前进；shuffle 不改队列；重启（store 关闭重开）恢复队列/当前/进度/模式/音量且保持暂停；基础正在播放页单模式按钮/transport/Esc 回焦；缺失曲目跳过 Toast；无可播放队列停止提示；pending 自动结束不跳过多余曲目（慢命令+手动下一首竞态回归）；恢复时过滤未知 ID 且孤儿进度归零。
   - `playback_real_audio_test`（真实 FRB 引擎 + 静音 WAV，fake metadata + 真实 SQLite）：自然播完自动切到下一首；暂停/恢复；手动下一首/上一首；运行时音量 `audioSetGain`；重启后保持暂停（不自动出声）、按保存进度续播、模式/队列/进度恢复。
@@ -90,8 +90,17 @@ flutter test integration_test\output_real_default_switch_test.dart -d windows --
   - `add_to_playlist_test`（4）：无歌单空态/主按钮初始焦点/无搜索框；新建表单标题/预填 `我的歌单`/名称焦点/空名校验/创建含当前曲/Toast `已创建“我的歌单”并添加这首歌`/回焦＋号/页面 State 与引擎不变；重开已添加禁用+`已添加`、新建预填 `我的歌单 2`、Esc 新建回列表、Esc 列表关闭回焦；已有歌单搜索/无结果/清除搜索/已添加禁用/新建返回保留搜索/点选 p2 加入并 Toast/版本与顺序/重开 p2 已添加/取消回焦；412 外部改名与外部加入当前曲→错误文案/inline/弹层保留/最新名称与 `已添加` 刷新/重试成功 Toast 最新名；`playlists` UPDATE/INSERT 触发器失败→inline `添加失败，请重试。`、保留列表/表单与输入、无部分/假成功、重试成功且只建一个。
   - 未自动化：Tab 循环陷阱、`toggled`/liveRegion 读屏语义、保存中“正在添加…”挂起窗口、动画帧计数；requestId 复用由代码+pc_core 幂等测试覆盖，UI 预提交 INSERT 失败不能从结果区分新旧 ID。
 
-## 已验证（2026-12-25 S1-06 摘要；S1-05/S1-04/S1-03 历史保留）
+- S2-02 测试覆盖（5 项 + 规格/引擎测试；真实 SQLite + 假后端/假输出 monitor；真实引擎见 opt-in 项）：
+  - `eq_settings_test`（4）：默认平直/开关/预设 chip/当前标签/初焦与 Esc 关闭回焦 `eq-open`/默认打开不重写 prefs；播放中切 pop/rock 与开关不改 `backend.calls`、仍 playing、位置不变，prefs 落盘且 UI 当前名更新；10 段 band 5 手动 +6 自动 preamp −6、手动 preamp −3 覆盖、自动恢复、恢复默认 flat、引擎失败保留旧状态并 inline `均衡器设置失败，请重试。`、重试成功清错；EQ 与 PC1 输出共用 prefs：从 EQ 弹层切换输出→设置页同一值、重启后 prefs 的 EQ(pop) 与输出(显式 B) 都恢复且引擎初始化收到 pop。
+  - `eq_real_audio_test`（1）：真实 Rust 引擎/FrbAudioBackend + 静音 WAV；播放中切 pop/rock/关闭/开启，`eqActive` 按预期、仍 playing/位置前进，`rebuildCount`/`streamOpenCount` 不变（不重开流）；结束时重置 EQ。
+  - `eq_prefs_test`（2，unit）：EQ 与 sort/output/unknown 键互不覆盖、roundtrip、自定义 preamp/预设 null；损坏 EQ（非 map/版本错/长度/越界/非 0.5 步长）回退 flat 且其余 prefs 可读。
+  - pm_domain（170 新）：spec/presets/manifest 哈希与常量一致；19 个黄金向量系数/输出容差、bypass 逐位、1k 手动提升 RMS；`EqSettings` 校验/自动 preamp/bypass/预设/JSON roundtrip/损坏/未知 preset；`eqBandCoefficients`/`eqProcessSamples` 参考；多声道独立状态；Nyquist guard。
+  - Rust（23 新）：`dsp.rs` 13（校验/系数/处理/bypass/极端/通道独立/状态重置/32k guard/1k RMS/黄金向量）；`playback.rs` 7（EQ 在增益前/默认旁通逐位/seek 重置/失败 seek 不清/声道/状态）；`engine.rs` 3（`set_eq` 快照/非法不改/后续会话保留/不重开流）。
+  - 未自动化：真实回环/人耳频响与“爆音”听感；立体声黄金向量；App 侧 EQ（S3）；M2 参数/夜听/三档。
 
+## 已验证（2026-12-25 S2-02 摘要；S1-06/S1-05/S1-04/S1-03 历史保留）
+
+- S2-02：`packages/pm_domain` format/analyze 0 / **281 passed**（+170，EQ 规格/预设/19 黄金向量/参考实现）；Rust `fmt`/`clippy` 0 / **84 passed**（+23：dsp 13、playback 7、engine 3；黄金向量系数 1e-6 相对/输出 1e-4 绝对、bypass 逐位、1k RMS 0.1442→0.2317）；`apps/pc/rust cargo check` 0（FRB codegen 后）；Flutter analyze 0 / unit **17 passed**（+2：eq_prefs）；Windows 集成 **62 passed + 2 skipped**（新增 5：eq_settings 4 + eq_real_audio 1；真实引擎预设/开关不重开流；skipped 为 opt-in soak/真实默认切换）；`scripts\pc-build.ps1` 构建 exit 0（产物/日志哈希见证据 §6）；S1-07 未关闭（真实用户曲库 1 天 + 远端 CI，见 [S1-07 状态](../../docs/evidence/2026-12-25-pc-s1-07-status.md)）。QA `qa-s202` 结果与限制见证据 §4/§5。测试素材：合成静音 WAV/真实 SQLite；无回环/听感验证；App EQ 未实现。
 - S1-06：`services/pc_core` format/analyze 0 / **209 passed**（+13，schema v5 本地收藏/成员查询/v1–v4→v5 迁移/隔离/并发串行）；Flutter analyze 0 / unit **15 passed**（+6：favorites_controller 4 + add_to_playlist_helpers 2）；Windows 集成 **57 passed + 2 skipped**（新增 7：now_playing_favorites 3 + add_to_playlist 4；skipped 为 opt-in soak 与真实默认切换）；`packages/pm_domain` 111、Rust 61 回归通过；`scripts\pc-build.ps1` 构建 exit 0（产物/日志哈希见证据 §6）。独立 QA `qa-s106` 初始 0 P0/P1、P2×5/P3×6；lead 修复 P2 文档/语义/412 空列表错误与 P3 SnackBar/帧级禁用/tooltip，并登记 load 失败/非原子读/并发同名/requestId UI 证据等限制（见证据 §4/§5）；修复后 QA 快速确认无新 P0/P1/P2（pc_core README 最终合并由 lead 自查）。测试用合成静音 WAV/假元数据/假后端/真实 SQLite；收藏/加歌单失败用触发器；412 为同 Store 外部写入模拟；未验证真实 HTTP/LAN/多端与用户真实曲库。
 - S1-05：`services/pc_core` format/analyze 0 / **196 passed**（+28，schema v4/迁移/请求幂等/version/事务/隔离）；Flutter analyze 0 / unit **9 passed**（+4）；Windows 集成 **50 passed + 2 skipped**（新增 17；skipped 为 opt-in 30 分钟 soak 与 opt-in 真实默认切换）；Rust 61 / pm_domain 111 回归通过。`qa-s105` 初始 0 P0/P1、P2×5/P3×5；lead 已修 P2-1..5（Undo 离开关闭、加歌 412 取消刷新、删除 412 展示最新版再确认/最新名 Toast、notFound 终止重试、加载失败重试与重置）与 P3-7/8/9（trim 计数、侧栏 hover/focus 菜单、成功重载清错误），修复后只读复核确认修复成立、无新 P0/P1/P2（剩余 P3 见限制与 S1-05 证据 §4）。
 - 真实输出：`output_real_audio_test`（真实 COM + 真实引擎）6 端点；显式选 HECATE GM500 并回 follow，engine deviceName 与进度（1132→1472ms）保持；`output_real_default_switch_test`（opt-in）真实 Windows 默认 USBAudio2.0→HECATE GM500→还原，COM revision 0→1→2，follow 引擎跟随/恢复且保持 1232ms 进度；helper `integration_test/support/set_default_output.ps1` 临时改系统默认（eConsole）并恢复（finally+外层），普通测试默认跳过。（S1-04 证据）
@@ -104,7 +113,9 @@ flutter test integration_test\output_real_default_switch_test.dart -d windows --
 
 - S1-03 归档：Rust 50 / pm_domain 111 / pc_core 168 / Flutter 集成 22 passed + 1 skipped（3m27s）；30 分钟 soak 1800 s、461 次自然切歌、0 streamErrors、最终 playing/队列 6 首（`maxNonPlayingStreak=1`；2 次外部 pointer-down 诊断已披露）；QA `qa-s103` P1/P2 已修或登记为限制。
 
-## 限制 / 未验证（S1-05、S1-04 新增 + S1-03 历史）
+## 限制 / 未验证（S2-02、S1-05、S1-04 新增 + S1-03 历史）
+
+- **S2-02 范围/未验证**：M1 仅 10 段 RBJ peaking + preamp + 8 预设 + bypass；不含 archive v1.3 的简单三音色、M2 参数 EQ/夜听/ReplayGain/三档 UI/立体声宽度/淡入淡出/自定义预设（spec.json scope.excludes 已记录）；App EQ 实现属 S3。无回环/人耳频响与“爆音”听感验证（仅黄金向量/样本级/Rust 状态与真实引擎不重开流/无 NaN）；黄金向量为 JSON 内联 64 帧单声道 f64 数组（无 WAV 文件输入输出、无立体声/静音向量；非 pop 预设仅 48k，pop 另覆盖 44.1/96k；与 archive v1.3 §4.9.1 草案格式不同，S2-02 冻结时的有意简化）；多声道独立状态由单测覆盖；系数按源/流采样率（当前引擎无重采样，source==stream）；f≥0.49×fs 段旁路、0 dB 段处理时跳过但系数仍按 RBJ；f64 参考与 f32 平台容差；EQ 在音量增益之前；默认 enabled=true+flat=bypass，`reset()` 会重新启用；prefs 写入为 best-effort（LibraryPrefsStore 吞写失败）；初始化 `backend.setEq` 失败只记 `eqError`（在 EQ 弹层显示，需用户再次操作触发重试；若磁盘设置与当前状态相同，点已选中的预设不会重推，需改值/开关，P3）；Rust 步长校验用 1e-9 容差而 Dart 精确整数判定、Rust `prepare(rate,0)` 接受直通而 Dart 拒绝 channels<=0（内部边界差异，P3；UI 已四舍五入/不传 0）；滑块拖动每个中间值都发引擎（串行），未做节流；无自定义预设/导入导出；真实引擎“不重开流”只测计数与状态，未做听感/回环；预设 tagline 沿用原型；未做 100+ 歌单/3k 性能。
 
 - **S1-06 范围/未验证**：无歌词/在线歌词匹配（R10 的歌词 scrollTop 不适用）；PC 收藏/最近页按计划留 S2-04；无 App ＋号/在线歌单；无真实 HTTP/LAN/多端 412（同 Store 外部写入模拟）；触发器失败注入仅 `favorite_tracks` INSERT/DELETE 与 `playlists` UPDATE/INSERT；收藏 load 失败静默空集、无提示/重试（库中旧收藏仍保留，加载失败本身不删；但用户误以为未收藏而反复点头形可能真实取消旧收藏；需重启/后续切片恢复）；新建默认名并发仍可能同名；收藏表允许失效 ID；`created_at` 秒精度+rowid 次序；`playlistIdsContainingTrack` 非前导列无单独索引、大库性能未测；412 重载先列表后成员两次读取非原子（单写者限制）；搜索同时匹配描述超出 PRD 最小字段；`requestId` 复用仅代码+pc_core 幂等重放覆盖，UI 预提交失败不能从结果区分；对话标题仅 `Semantics(namesRoute,label)` 无读屏实测；Tab 循环/心形 toggled+liveRegion/保存中挂起窗口/动画帧计数未自动化。
 - **S1-05 真实网络/多端 412 未验证**：所有 412/冲突/notFound 由同一 SQLite Store 的外部写入构造；无 HTTP 服务、If-Match/ETag 代理或第二设备，单进程单 `LibraryStore` 写者；真实用户 100+ 曲库、100+ 歌单/3k 曲目性能未测。
@@ -132,6 +143,8 @@ flutter test integration_test\output_real_default_switch_test.dart -d windows --
 - 未做：真实引擎/输出设备失败注入、3k 性能、用户真实 100+ 曲库日常、音频探针与主播放器的并发所有权（打开探针会先暂停并释放主播放器引擎会话；探针未联动输出设置）。
 - 旧 `LibraryPage` 仍保留（仅测试）；未推送远端，CI 未远端执行（已加 pm_domain 测试步骤）；Rust 生成绑定需提交；未做 release/安装包/签名/许可证归集。
 
-## 下一步（S1-07）
+## 下一步（S1-07 外部验收 + P2 剩余）
 
-S1-07：真实 100+ 曲库日常使用验收（添加/重扫/所有歌曲/播放/歌单/心形/添加歌单的日常路径）、补测试与估算更新、S1 退出门评审（真实曲库使用 1 天、PC1/3–8 证据、CI 绿）；S1-06 的歌词/在线匹配、收藏/最近页（S2-04）、真实 HTTP/LAN 多端 412、失败注入扩展、加载失败提示/重试等限制按后续切片处理；S1-05 真实网络/多端、Undo 暂停/未知 ID 与 S1-04 真实物理热插拔/同名多端点/S2-02 EQ 共享输出等限制继续有效。
+- **S1-07 保持未关闭**：真实 100+ 曲库日常使用 1 天、PC1/3–8 演示走查与问题清单、远端 CI 绿仍需所有者/外部条件；见 [S1-07 状态](../../docs/evidence/2026-12-25-pc-s1-07-status.md)，不把合成库/自动化当真实验收。
+- **P2 剩余**：S2-01 APE/Opus sidecar（FFmpeg LGPL-only 构建与材料）、S2-03 写回/身份探针、S2-04 PC 补齐与性能（封面缓存、收藏/最近页、3000 条性能基线）、S2-05 片末验收与 S3 共享契约冻结。
+- 已登记限制继续有效：S1-06 歌词/在线匹配、收藏/最近页、真实 HTTP/LAN 多端 412、失败注入扩展、加载失败提示；S1-05 真实网络/多端、Undo 暂停/未知 ID；S1-04 真实物理热插拔/同名多端点；S2-02 无回环听感/立体声向量/App EQ。

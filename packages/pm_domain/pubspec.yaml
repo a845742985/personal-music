@@ -1,11 +1,12 @@
 name: pm_domain
-description: Pure Dart playback queue and four-mode state machine for personal-music (S1-03).
-version: 0.0.1-s1.3
+description: Pure Dart playback queue, four-mode state machine and shared M1 EQ DSP spec with golden vectors for personal-music (S1-03, S2-02).
+version: 0.0.2-s2.02
 publish_to: none
 
 environment:
   sdk: ^3.8.0
 
 dev_dependencies:
+  crypto: ^3.0.8
   lints: ^6.0.0
   test: ^1.26.0

@@ -3,6 +3,7 @@ import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
+import 'package:pm_domain/pm_domain.dart';
 import 'package:personal_music_pc/playback/output_device.dart';
 import 'package:personal_music_pc/playback/playback_controller.dart';
 
@@ -17,13 +18,24 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   final FocusNode _outputButtonFocus = FocusNode(debugLabel: 'output-device');
+  final FocusNode _eqButtonFocus = FocusNode(debugLabel: 'eq-settings');
 
   PlaybackController get controller => widget.controller;
 
   @override
   void dispose() {
     _outputButtonFocus.dispose();
+    _eqButtonFocus.dispose();
     super.dispose();
+  }
+
+  Future<void> _openEqDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _EqDialog(controller: controller),
+    );
+    if (!mounted) return;
+    if (_eqButtonFocus.context != null) _eqButtonFocus.requestFocus();
   }
 
   Future<void> _openOutputDialog() async {
@@ -172,6 +184,65 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                     ),
                   ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              key: const Key('eq-section'),
+              decoration: BoxDecoration(
+                border: Border.all(color: const Color(0xFFD7E2DC)),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      const Icon(Icons.graphic_eq, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '音效',
+                          key: const Key('eq-section-label'),
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '当前：${controller.eqPresetName}',
+                    key: const Key('eq-settings-current'),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF71807A),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    '双端共用预设与参数；输出设备读写上方同一设置，不随 EQ 预设保存。',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF71807A)),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      key: const Key('eq-open'),
+                      focusNode: _eqButtonFocus,
+                      style: OutlinedButton.styleFrom(
+                        alignment: Alignment.centerLeft,
+                      ),
+                      onPressed: () => unawaited(_openEqDialog()),
+                      child: Row(
+                        children: <Widget>[
+                          const Expanded(child: Text('调整音效')),
+                          const Icon(Icons.expand_more, size: 20),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -371,6 +442,419 @@ class _OutputDeviceDialogState extends State<_OutputDeviceDialog> {
                 child: Text(label, style: TextStyle(color: color)),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+const List<String> _eqBandLabels = <String>[
+  '31.25',
+  '62.5',
+  '125',
+  '250',
+  '500',
+  '1k',
+  '2k',
+  '4k',
+  '8k',
+  '16k',
+];
+
+String _formatEqDb(double value) {
+  final text = value.toStringAsFixed(1);
+  return value > 0 ? '+$text dB' : '$text dB';
+}
+
+/// PC M1 EQ dialog: 8 shared presets, 10-band graphic EQ, preamp/headroom and
+/// the same output-device setting read/written by Settings (PC1). Preset/toggle
+/// changes call the engine without reopening its stream; slider drags update
+/// the engine live and persist on release.
+class _EqDialog extends StatefulWidget {
+  const _EqDialog({required this.controller});
+
+  final PlaybackController controller;
+
+  @override
+  State<_EqDialog> createState() => _EqDialogState();
+}
+
+class _EqDialogState extends State<_EqDialog> {
+  final FocusNode _enabledFocus = FocusNode(debugLabel: 'eq-enabled');
+  final FocusNode _outputFocus = FocusNode(debugLabel: 'eq-output');
+  final Map<int, double> _dragBands = <int, double>{};
+  double? _dragPreamp;
+
+  PlaybackController get controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _enabledFocus.canRequestFocus) {
+        _enabledFocus.requestFocus();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _enabledFocus.dispose();
+    _outputFocus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _changeOutput() async {
+    if (!controller.outputFeature || controller.outputSwitching) return;
+    final choice = await showDialog<_OutputChoice>(
+      context: context,
+      builder: (_) => _OutputDeviceDialog(controller: controller),
+    );
+    if (!mounted) return;
+    if (_outputFocus.context != null) _outputFocus.requestFocus();
+    if (choice == null) return;
+    if (choice.follow) {
+      await controller.selectOutputFollow();
+    } else {
+      await controller.selectOutputDevice(choice.endpointId!);
+    }
+    if (mounted && _outputFocus.context != null) _outputFocus.requestFocus();
+  }
+
+  void _selectPreset(String id) {
+    setState(() {
+      _dragBands.clear();
+      _dragPreamp = null;
+    });
+    unawaited(controller.applyEqPreset(id));
+  }
+
+  void _reset() {
+    setState(() {
+      _dragBands.clear();
+      _dragPreamp = null;
+    });
+    unawaited(controller.resetEq());
+  }
+
+  void _onBandChanged(int index, double value) {
+    setState(() => _dragBands[index] = value);
+    unawaited(controller.setEqBandGain(index, value, persist: false));
+  }
+
+  Future<void> _commitBand(int index, double value) async {
+    await controller.setEqBandGain(index, value, persist: true);
+    if (mounted && _dragBands[index] == value) {
+      setState(() => _dragBands.remove(index));
+    }
+  }
+
+  void _onPreampChanged(double value) {
+    setState(() => _dragPreamp = value);
+    unawaited(controller.setEqPreampDb(value, persist: false));
+  }
+
+  Future<void> _commitPreamp(double value) async {
+    await controller.setEqPreampDb(value, persist: true);
+    if (mounted && _dragPreamp == value) {
+      setState(() => _dragPreamp = null);
+    }
+  }
+
+  Widget _bandRow(BuildContext context, EqSettings settings, int index) {
+    final value = _dragBands[index] ?? settings.bandGains[index];
+    return SizedBox(
+      height: 48,
+      child: Row(
+        children: <Widget>[
+          SizedBox(
+            width: 52,
+            child: Text(
+              _eqBandLabels[index],
+              style: const TextStyle(fontSize: 12, color: Color(0xFF5D6B66)),
+            ),
+          ),
+          Expanded(
+            child: Slider(
+              key: ValueKey<String>('eq-band-$index'),
+              min: eqMinBandGainDb,
+              max: eqMaxBandGainDb,
+              divisions: 48,
+              value: value.clamp(eqMinBandGainDb, eqMaxBandGainDb).toDouble(),
+              label: _formatEqDb(value),
+              onChanged: (next) => _onBandChanged(index, next),
+              onChangeEnd: (next) => unawaited(_commitBand(index, next)),
+            ),
+          ),
+          SizedBox(
+            width: 68,
+            child: Text(
+              _formatEqDb(value),
+              key: ValueKey<String>('eq-band-value-$index'),
+              textAlign: TextAlign.right,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF5D6B66)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _content(BuildContext context) {
+    final settings = controller.eqSettings;
+    final theme = Theme.of(context);
+    final preamp = _dragPreamp ?? settings.preampDb;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 760, maxHeight: 780),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    '音效',
+                    key: const Key('eq-title'),
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                IconButton(
+                  key: const Key('eq-dialog-close'),
+                  tooltip: '关闭',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            const Text(
+              '同一套预设与参数，让 Windows 与 Android 听感一致；输出设备与设置页共用同一设置，不随 EQ 预设保存。',
+              style: TextStyle(fontSize: 12, color: Color(0xFF71807A)),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: <Widget>[
+                Text('均衡器', style: theme.textTheme.titleSmall),
+                const SizedBox(width: 10),
+                Text(
+                  settings.enabled ? '已开启' : '已关闭',
+                  key: const Key('eq-enabled-state'),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF71807A),
+                  ),
+                ),
+                const Spacer(),
+                Semantics(
+                  label: '均衡器开关',
+                  child: Switch(
+                    key: const Key('eq-enabled'),
+                    focusNode: _enabledFocus,
+                    value: settings.enabled,
+                    onChanged: (value) =>
+                        unawaited(controller.setEqEnabled(value)),
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: 14),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Text('预设', style: theme.textTheme.titleSmall),
+                        const Spacer(),
+                        Text(
+                          '当前：${controller.eqPresetName}',
+                          key: const Key('eq-dialog-current'),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF5D6B66),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: <Widget>[
+                        for (final preset in eqPresets)
+                          Tooltip(
+                            message: preset.tagline,
+                            child: ChoiceChip(
+                              key: ValueKey<String>('eq-preset-${preset.id}'),
+                              label: Text(preset.name),
+                              selected: settings.presetId == preset.id,
+                              showCheckmark: false,
+                              onSelected: (_) => _selectPreset(preset.id),
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (controller.eqError != null) ...<Widget>[
+                      const SizedBox(height: 8),
+                      Text(
+                        controller.eqError!,
+                        key: const Key('eq-error'),
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Text('均衡器（10 段）', style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 2),
+                    for (var i = 0; i < eqBandCount; i++)
+                      _bandRow(context, settings, i),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: <Widget>[
+                        Text('前置增益', style: theme.textTheme.titleSmall),
+                        const Spacer(),
+                        Tooltip(
+                          message: '自动前置增益 = −max(0, 各段最大增益)',
+                          child: ChoiceChip(
+                            key: const Key('eq-preamp-auto'),
+                            label: const Text('自动'),
+                            selected: settings.preampAuto,
+                            showCheckmark: false,
+                            onSelected: (selected) {
+                              if (!selected) return;
+                              setState(() => _dragPreamp = null);
+                              unawaited(controller.setEqPreampAuto());
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      children: <Widget>[
+                        const SizedBox(width: 52),
+                        Expanded(
+                          child: Slider(
+                            key: const Key('eq-preamp'),
+                            min: eqMinPreampDb,
+                            max: eqMaxPreampDb,
+                            divisions: 72,
+                            value: preamp
+                                .clamp(eqMinPreampDb, eqMaxPreampDb)
+                                .toDouble(),
+                            label: _formatEqDb(preamp),
+                            onChanged: _onPreampChanged,
+                            onChangeEnd: (value) =>
+                                unawaited(_commitPreamp(value)),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 68,
+                          child: Text(
+                            _formatEqDb(preamp),
+                            key: const Key('eq-preamp-value'),
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF5D6B66),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Text(
+                      '自动前置增益 = −max(0, 各段最大增益)；手动调节会覆盖自动值。',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF71807A)),
+                    ),
+                    const SizedBox(height: 14),
+                    const Divider(height: 1),
+                    const SizedBox(height: 10),
+                    Text('输出设备', style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 2),
+                    const Text(
+                      '与设置页读写同一输出设置，不随 EQ 预设保存。',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF71807A)),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      key: const Key('eq-output-open'),
+                      focusNode: _outputFocus,
+                      style: OutlinedButton.styleFrom(
+                        alignment: Alignment.centerLeft,
+                      ),
+                      onPressed:
+                          !controller.outputFeature ||
+                              controller.outputSwitching
+                          ? null
+                          : () => unawaited(_changeOutput()),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              controller.outputValueLabel,
+                              key: const Key('eq-output-value'),
+                            ),
+                          ),
+                          const Icon(Icons.expand_more, size: 20),
+                        ],
+                      ),
+                    ),
+                    if (controller.outputError != null) ...<Widget>[
+                      const SizedBox(height: 8),
+                      Text(
+                        controller.outputError!,
+                        key: const Key('eq-output-error'),
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const Divider(height: 14),
+            Row(
+              children: <Widget>[
+                TextButton.icon(
+                  key: const Key('eq-reset'),
+                  onPressed: _reset,
+                  icon: const Icon(Icons.restart_alt, size: 18),
+                  label: const Text('恢复默认'),
+                ),
+                const Spacer(),
+                FilledButton(
+                  key: const Key('eq-close'),
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  child: const Text('完成'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          Navigator.of(context).maybePop();
+        },
+      },
+      child: Dialog(
+        key: const Key('eq-dialog'),
+        insetPadding: const EdgeInsets.all(24),
+        child: Semantics(
+          namesRoute: true,
+          label: '音效',
+          container: true,
+          child: ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => _content(context),
           ),
         ),
       ),

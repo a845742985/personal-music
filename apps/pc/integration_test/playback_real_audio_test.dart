@@ -336,6 +336,19 @@ void main() {
           timeout: const Duration(seconds: 15),
           reason: 'resumed real playback at saved progress',
         );
+        // The engine snapshot can flip to playing a frame before the FRB call
+        // returns and the controller notifies the UI; wait for the button too.
+        await pumpUntil(
+          tester,
+          () =>
+              tester
+                  .widget<IconButton>(
+                    find.byKey(const Key('player-play-pause')),
+                  )
+                  .tooltip ==
+              '暂停',
+          reason: 'play button reflects resumed real playback',
+        );
         final resumed = rust_audio.audioSnapshot();
         expect(
           resumed.positionMs,

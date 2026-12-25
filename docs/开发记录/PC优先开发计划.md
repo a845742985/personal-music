@@ -43,9 +43,20 @@
 - [x] **S1-04 输出设备（PC1）——功能通过（带范围限制）**：Rust COM 活动渲染端点/监听（`wasapi:<raw>` 与 cpal 一致、name/adapter/container/isDefault、MTA `IMMNotificationClient` 只递增 revision、error 不 panic；61 Rust tests）、CLI `outputs`/`output-watch`、FRB `audioOutputSnapshot`；Dart `OutputSelection`（follow 无 ID / explicit ID+名称+容器）与 `library_view.json` 输出偏好合并；`PlaybackController` follow 默认变化/无默认、显式切换 busy/失败回滚、掉线暂停不 fallback、同 ID 回插仅恢复绑定、同名不同 ID 不绑定、启动不可用不建流、改选清除不可用但不自动播放；设置页（输出设备弹窗/默认后缀/不可用首项/role=alert/焦点/Esc/快照错误）；Flutter 集成 **33 passed + 2 skipped**（含 10 假输出测试、1 真实 COM/显式切换、opt-in 真实默认切换 1）、单元 5。**限制**：真实物理 USB/HDMI 掉线/回插、真实同名多端点、真实失败回滚、启动真实不可用、EQ 共享输出（S2-02）未验证；掉线逻辑为假 monitor；250ms 轮询（非推送）；默认切换 helper 为 opt-in 且用未公开 IPolicyConfig；设置页是唯一消费方（探针未联动）；语义无 aria-busy/radio role。证据：[PC 输出设备 S1-04 验证](../evidence/2026-12-25-pc-output-device-s1-04.md)。
 - [x] **S1-05 歌单与并发/412/请求去重——功能通过（带范围限制）**：pc_core schema v4 `playlists`/`playlist_items`（请求幂等、版本、事务、CASCADE、v1/v2/v3→v4，196 tests）；8 个 Store API（列表/详情/创建/改名描述/加歌/移除/原位恢复/删除）；队列“存为歌单”启用（默认名避重、去重顺序、重复提示、名称 1–60/描述 0–300、失败重试、保存中防重复、Toast 查看、不打断播放）；侧栏歌单组 + `PlaylistPage`（播放全部/行播放、添加歌曲搜索多选/已添加置灰/勾选顺序、编辑信息 412 面板/重新载入/重试/未保存确认、单曲原位 Undo/冲突、批量移除、删除二次确认/412 最新摘要/外部删除、空歌单/缺失文件/加载失败重试/持久化）；Flutter 单元 9、Windows 集成 **50 passed + 2 skipped**（新增 17）；`qa-s105` 初始 0 P0/P1、P2×5/P3×5，P2 与可落地 P3 已修（Undo 跨页、加歌 412 取消 stale、删除 412 显式最新版、notFound 终止重试、加载失败重试、计数口径、侧栏 hover 菜单、旧错误清除）。**限制**：真实 HTTP/LAN 412 与多端共享未验证（同 Store 外部写入模拟）；SQLite 触发器失败注入仅创建/编辑；Undo 无悬停/聚焦暂停且离开歌单关闭；未知队列 track ID 存歌单给通用失败；长度按 UTF-16；S1-06 心形/＋号未做。证据：[PC 歌单 S1-05 验证](../evidence/2026-12-25-pc-playlists-s1-05.md)。
 - [x] **S1-06 播放页、心形（本地收藏）与＋号加歌单——功能通过（带范围限制）**：pc_core schema v5 `favorite_tracks`（无 FK；`listFavoriteTrackIds`/`setTrackFavorite`/`playlistIdsContainingTrack`；`invalidFavorite`；v1–v4→v5 保留旧数据；pc_core **209 tests**，+13）；Flutter `FavoritesController`（乐观本地同步+串行写+最新失败回滚到最后持久化值）与 `TrackFavoriteButton`（Semantics toggled/button、局部重建、失败 live SnackBar）接入 NowPlaying/PlayerBar/AllSongs/Playlist 行并跨页/重启同步；沉浸 NowPlaying（渐变/大封面/220ms 一次性入场，无歌词）+心形/添加到歌单、单模式按钮/transport/进度/音量；`add_to_playlist_dialog`（顶部当前曲、搜索、名称+曲数、已添加禁用、无歌单引导+新建焦点、无结果/清除、同弹层新建与默认名 `我的歌单`/`我的歌单 N`、1–60 校验、requestId 重试、点选立即加入+Toast、412 重载名称/成员态并重试、失败内联不关闭、保存中禁用+正在添加、Esc 新建回列表保留搜索、取消回焦＋号、Tab closedLoop）；不改队列/当前/进度/引擎、不重建播放页（State 同一实例）；心形焦点保持。测试：unit **15**（+6）、Windows 集成新增 7（3 心形 + 4 加歌单）、独立 QA `qa-s106` 见证据 §4。**限制**：无歌词/在线歌词匹配；PC 收藏/最近页按计划留 S2-04；无 App ＋号；真实 HTTP/多端 412 未验证（同 Store 外部写入模拟）；触发器失败注入仅收藏 INSERT/DELETE 与歌单 UPDATE/INSERT；收藏 load 失败静默空集无重试；Tab 循环/保存中挂起/动画帧计数/读屏全量未自动化；素材为合成静音 WAV + 真实 SQLite。证据：[PC 播放页心形与＋号 S1-06 验证](../evidence/2026-12-25-pc-now-playing-s1-06.md)。
-- [ ] S1-07 真实曲库日常使用验收、补测试、更新估算；S1 退出门评审（真实 100+ 首曲库使用 1 天、PC1/3–8 证据、CI 绿）。
+- [ ] **S1-07 真实曲库日常使用验收、补测试、更新估算；S1 退出门评审（真实 100+ 首曲库使用 1 天、PC1/3–8 证据、CI 绿）——未关闭（外部条件）**：真实个人 100+ 曲库使用 1 天、真实曲库演示走查与问题清单、远端 CI 绿需所有者/外部环境；当前自动化/本地证据与缺口见 [S1-07 状态](../evidence/2026-12-25-pc-s1-07-status.md)。不把合成库/自动化当真实验收，不标记通过。
 
-当前主线：**S1-07**（真实 100+ 曲库日常验收与估算更新），随后 S1 退出门评审；S1-01..06 的 Rust 61、pm_domain 111、pc_core 209 tests、Flutter 单元 15、集成 57 passed + 2 skipped（含 S1-06 播放页/心形/＋号、S1-05 歌单与 S1-04 输出设备/真实默认切换 opt-in）、120 文件查询/30 分钟队列 soak 证据保留为回归基线。
+当前主线：**S1-07 外部门（真实用户曲库 1 天 + 远端 CI）未关闭**；为不空等外部条件，P2 已启动并完成 **S2-02 基础 EQ（共享规格+PC）**（见下）；下一步按计划处理 S2-01/03/04/05 与 S1-07 外部验收。
+
+## 3.2 P2（S2）进度（2026-12-25 后续）
+
+- [x] **S2-02 基础 EQ（共享规格+PC）——功能通过（带范围限制）**：`pm_domain` 冻结 EQ 规格 v1（10 段 RBJ peaking 31.25–16k/Q1.414/±12 dB/0.5 步进；preamp −24..+12/0.5 自动或手动；8 预设 flat/pop/rock/classical/jazz/electronic/vocal/bass；bypass/dspActive；0 dB 段处理跳过但系数保留、f≥0.49×fs 段恒等；参考 f64/容差 1e-6 系数/1e-4 输出），`testdata/dsp/v1/{spec,presets,vectors,manifest}.json` 19 个黄金向量（含 1k 手动 +6 RMS 可测、bypass 逐位、32k guard、96k）；**pm_domain 281 tests**（+170）。Rust `dsp.rs` + RenderState（EQ 在增益/削波前、load/成功 seek/set_eq 清状态、默认 bypass 逐位）、AudioEngine `set_eq`/`eq_active`（不重开流）、FRB `audioSetEq`/快照字段；**Rust 84 tests**（+23）、fmt/clippy 0、apps/pc/rust check 0。Flutter：`state.eq` prefs（保留 sort/output/unknown）、`PlaybackController` EQ 状态/串行应用/失败保留旧状态、设置页“音效”区与 `_EqDialog`（8 预设/10 段/自动或手动 preamp/恢复默认/开关/Esc 回焦/标题语义/输出设备读写 PC1 同一 prefs/失败 inline）；**unit 17**（+2）、Windows 集成 **62 passed + 2 skipped**（新增 5：eq_settings 4 + eq_real_audio 1）、`pc-build.ps1` exit 0；独立 QA `qa-s202` 见证据。**限制**：M1 范围不含简单三音色/M2 参数 EQ/夜听/ReplayGain/三档/自定义预设；App EQ 属 S3；无回环/听感“爆音”验证；黄金向量单声道；源=流采样率（无重采样）；EQ 在音量增益前；默认 enabled+flat=bypass、reset 会重新启用；prefs best-effort；初始化 setEq 失败只记 eqError 需再次操作；滑块每个中间值串行发引擎未节流。证据：[PC 基础 EQ S2-02 验证](../evidence/2026-12-25-pc-eq-s2-02.md)。
+- [ ] S2-01 APE/Opus（PC）：FFmpeg LGPL-only sidecar 构建/材料/路由/真实播放 seek 未做。
+- [ ] S2-03 写回/身份探针（ReplaceFile/FileID/journal 两检查点/不覆盖改名）未做。
+- [ ] S2-04 PC 补齐与性能（封面缓存失效、收藏/最近页、3,000 条性能基线）未做。
+- [ ] S2-05 片末验收与 S3 共享契约冻结未做。
+
+- 回归基线（S2-02 后）：Rust 84、pm_domain 281、pc_core 209、Flutter 单元 17、Windows 集成 62 passed + 2 skipped；120 文件查询/30 分钟队列 soak/真实输出证据保留。
+
 
 ## 4. 立即要做的 P0 动作（原始清单）
 
@@ -58,6 +69,6 @@
 ## 5. 当前不做/未验证（截至本计划建立时）
 
 - ~~尚未安装 MSVC/CMake~~（已解除）；~~真实音频引擎/UI/30 分钟~~已按 P0 证据完成（带限制）。
-- PC-first P1 仍在进行：S1-01..S1-06 完成（带限制）；S1-07 未完成；真实个人 100+ 曲库日常使用未验证；S1-04 真实物理掉线/回插与真实同名多端点未验证。
+- PC-first P1 仍在进行：S1-01..S1-06 完成（带限制）；S1-07 未关闭（真实个人 100+ 曲库日常使用/远端 CI 等外部条件）；S2-02 基础 EQ 已完成（带范围限制）；S2-01/03/04/05 未完成；S1-04 真实物理掉线/回插与真实同名多端点未验证。
 - Android 真机、LAN 手机端、防火墙与 CI 远端仍按之前记录未验证；APK/骨架只作为已保留的阶段性资产。
 - GitHub 远端推送仍阻塞；PC 开发可继续在本地提交，推送与远端 CI 属所有者解锁项。

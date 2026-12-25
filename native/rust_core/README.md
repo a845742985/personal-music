@@ -4,7 +4,7 @@
 > 本轮编译使用 **Rust 1.101.0 GNU 目标（x86_64-pc-windows-gnu）+ sysroot 自带的 rust-lld**，只是因为当时本机没有 MSVC/MinGW 工具链而做的探针级自救；**它不是计划锁定的 Windows MSVC 工具链**，不得据此声称工具链验收通过或 S0 通过。
 >
 > **2026-12-25 后续 PC-first 更新**：VS Build Tools 2022/MSVC 已安装，Rust 默认切换到 `stable-x86_64-pc-windows-msvc`，旧 GNU 工具链已卸载；同一源码在 MSVC 下 `cargo test` **40 passed**（后续真实听到/FRB/UI 由 `apps/pc` 接线）。下文的 GNU 构建步骤与证据是首轮 CLI 探针历史记录。**2026-12-25 后续**，线程化 `AudioEngine`（`src/engine.rs`）在 MSVC 下完成 30 分钟长稳（1,800.1 s、1,197 次起播、897 次重建、0 流错误）及真实系统音频序列测试，见 [PC 音频探针验证](../../docs/evidence/2026-12-25-pc-audio-probe.md)。
-> 未包含 Flutter UI/FRB（FRB 在 `apps/pc/rust`）、EQ/DSP（仅有基础增益）、元数据写入、设备热插拔监听、SQLite、HTTP 等非本 crate 范围内容。**S1-01 增补**：已只读接入 `lofty = "=0.26.0"`（详见下文“S1-01 元数据与封面”一节），不改变上面的 S0-04 定位声明与工具链结论。**S1-04 增补**：`src/endpoints.rs` 通过 COM 枚举活动 WASAPI 渲染端点并监听默认/设备变化，CLI 新增 `outputs`/`output-watch`，`cargo test` 当前 **61 passed**；见下文“S1-04 输出端点与监听”。
+> 未包含 Flutter UI/FRB（FRB 在 `apps/pc/rust`）、元数据写入、设备热插拔监听、SQLite、HTTP 等非本 crate 范围内容；**S2-02 增补**：已含基础 EQ DSP（10 段 RBJ peaking + preamp + bypass；集成到 RenderState/AudioEngine，FRB 在 `apps/pc/rust`）。**S1-01 增补**：已只读接入 `lofty = "=0.26.0"`（详见下文“S1-01 元数据与封面”一节），不改变上面的 S0-04 定位声明与工具链结论。**S1-04 增补**：`src/endpoints.rs` 通过 COM 枚举活动 WASAPI 渲染端点并监听默认/设备变化，CLI 新增 `outputs`/`output-watch`，`cargo test` 当前 **61 passed**；见下文“S1-04 输出端点与监听”。
 
 实现内容：Symphonia 解码 MP3/FLAC/WAV 到 f32 PCM → 基础线性增益 + 硬削波保护 → cpal 0.18.2 WASAPI 共享输出；按曲目**源采样率**开流，采样率/声道/输出格式变化时重建流；44.1/48/96 kHz 混采切实测；交互 stdin 控制与 `--scripted` 自动演示。
 
@@ -241,3 +241,11 @@ pm-audio help
 - 日志与说明：[`evidence/README.md`](evidence/README.md)
 - 夹具与 manifest：[`../../fixtures/audio/README.md`](../../fixtures/audio/README.md)
 - 生成脚本：[`../../scripts/gen-audio-fixtures.ps1`](../../scripts/gen-audio-fixtures.ps1)
+
+## S2-02 基础 EQ DSP（2026-12-25 后续）
+
+- **共享规格**：`packages/pm_domain/testdata/dsp/v1/{spec,presets,vectors,manifest}.json` 与 `packages/pm_domain/lib/src/dsp/eq_dsp.dart`（specVersion 1；10 段 31.25–16k Hz、Q=1.414、±12 dB/0.5 步进；preamp −24..+12 dB/0.5；8 个内置预设 flat/pop/rock/classical/jazz/electronic/vocal/bass；bypass/dspActive；自动 preamp = −max(0, 各段最大增益)）。M1 范围不含简单三音色/M2 参数 EQ/夜听/ReplayGain/三档 UI/自定义预设；夜听预设留 M2。
+- **Rust 实现**：`src/dsp.rs`（`EqSettings` 校验、RBJ peaking 系数 f64、`EqProcessor` 10 段串联+preamp+bypass；0 dB 段处理时跳过但系数仍按 RBJ；频点 ≥0.49×采样率时段系数恒等并跳过；每声道独立状态；Direct Form I）；`src/playback.rs` 的 `RenderState` 在映射声道后、增益/削波统计前应用 EQ（`load_track`/成功 `seek`/`set_eq` 清状态，失败 seek 不清）；默认 flat bypass 与原 S1-03 输出逐位一致。
+- **引擎/FRB**：`AudioEngine::set_eq(enabled, band_gains, preamp_db)` 校验后通过 `EngineCommand::SetEq` 更新 worker 与活跃 RenderState，不重建/不重开输出流、不动位置/增益/计数；设置跨会话保留；`EngineSnapshot/AudioSnapshot` 新增 `eq_active`；FRB `audioSetEq` 由 codegen 生成（`apps/pc/rust/src/api/audio.rs` + `apps/pc/lib/src/rust/*`）。
+- **验证（本机 2026-12-25）**：`cargo fmt --check` 0、`cargo test --offline` **84 passed**（原 61 + 新 23：dsp 13、playback 7、engine 3；含读取 19 个黄金向量 case 的系数 1e-6 相对/输出 1e-4 绝对比对、bypass 逐位、`single_1k_boost_manual_48000` RMS 0.1442→0.2317 可测）、`cargo clippy --offline --all-targets -- -D warnings` 0；`apps/pc/rust cargo check --offline` 0（FRB codegen 后）。真实引擎集成见 [S2-02 证据](../../docs/evidence/2026-12-25-pc-eq-s2-02.md)（预设/开关不重开流）。
+- **限制**：共享向量为 19 个单声道 64 帧 case（多声道独立状态由 Dart/Rust 单测覆盖，无立体声黄金向量）；参考为 f64、产品处理器按 1e-4 容差比对；未做回环/人耳频响与“爆音”听感验证（仅向量/样本级/真实引擎计数与无 NaN 检查）；当前引擎源采样率=流采样率（无重采样），系数按源采样率计算；EQ 位于音量增益之前；App EQ 实现属 S3；默认 enabled=true+flat 即 bypass。

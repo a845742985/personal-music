@@ -51,6 +51,20 @@ Future<void> audioStop() => RustLib.instance.api.crateApiAudioAudioStop();
 Future<void> audioSetGain({required double gain}) =>
     RustLib.instance.api.crateApiAudioAudioSetGain(gain: gain);
 
+/// Apply the shared 10-band EQ + preamp (finite band gains in -12..=12 dB,
+/// preamp in -24..=12 dB, both in 0.5 dB steps, exactly ten bands). The active
+/// session applies it on its next audio buffer without reopening or rebuilding
+/// the output stream, and later play sessions retain it until changed again.
+Future<void> audioSetEq({
+  required bool enabled,
+  required List<double> bandGains,
+  required double preampDb,
+}) => RustLib.instance.api.crateApiAudioAudioSetEq(
+  enabled: enabled,
+  bandGains: bandGains,
+  preampDb: preampDb,
+);
+
 /// Cheap synchronous snapshot for a UI poll timer. If the engine has not been
 /// started yet, returns an idle snapshot without spawning audio work.
 AudioSnapshot audioSnapshot() =>
@@ -205,6 +219,10 @@ class AudioSnapshot {
 
   /// Current engine-level linear gain (0.0..=1.0); survives idle/stop.
   final double gain;
+
+  /// True while the shared 10-band EQ + preamp is enabled and not flat;
+  /// survives idle/stop like `gain`.
+  final bool eqActive;
   final int rebuildCount;
   final int streamOpenCount;
   final int streamReuseCount;
@@ -229,6 +247,7 @@ class AudioSnapshot {
     required this.finished,
     required this.looping,
     required this.gain,
+    required this.eqActive,
     required this.rebuildCount,
     required this.streamOpenCount,
     required this.streamReuseCount,
@@ -255,6 +274,7 @@ class AudioSnapshot {
       finished.hashCode ^
       looping.hashCode ^
       gain.hashCode ^
+      eqActive.hashCode ^
       rebuildCount.hashCode ^
       streamOpenCount.hashCode ^
       streamReuseCount.hashCode ^
@@ -283,6 +303,7 @@ class AudioSnapshot {
           finished == other.finished &&
           looping == other.looping &&
           gain == other.gain &&
+          eqActive == other.eqActive &&
           rebuildCount == other.rebuildCount &&
           streamOpenCount == other.streamOpenCount &&
           streamReuseCount == other.streamReuseCount &&
