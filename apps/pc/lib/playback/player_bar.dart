@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pc_core/pc_core.dart';
+import 'package:personal_music_pc/favorites/favorites_controller.dart';
+import 'package:personal_music_pc/favorites/track_favorite_button.dart';
 import 'package:personal_music_pc/playback/playback_controller.dart';
 import 'package:personal_music_pc/playback/playback_widgets.dart';
 
@@ -13,6 +15,7 @@ class PlayerBar extends StatefulWidget {
     super.key,
     required this.controller,
     required this.store,
+    required this.favorites,
     required this.queueOpen,
     required this.onToggleQueue,
     required this.onOpenNowPlaying,
@@ -20,6 +23,7 @@ class PlayerBar extends StatefulWidget {
 
   final PlaybackController controller;
   final LibraryStore store;
+  final FavoritesController favorites;
   final bool queueOpen;
   final VoidCallback onToggleQueue;
   final VoidCallback onOpenNowPlaying;
@@ -99,6 +103,22 @@ class _PlayerBarState extends State<PlayerBar> {
                           ],
                         ),
                       ),
+                      if (hasCurrent && current != null)
+                        TrackFavoriteButton(
+                          key: const Key('player-fav'),
+                          favorites: widget.favorites,
+                          trackId: current.id,
+                          title: title,
+                          iconSize: 18,
+                          compact: true,
+                        )
+                      else
+                        IconButton(
+                          key: const Key('player-fav'),
+                          tooltip: '收藏',
+                          onPressed: null,
+                          icon: const Icon(Icons.favorite_border, size: 18),
+                        ),
                       IconButton(
                         key: const Key('player-open-now-playing'),
                         tooltip: '打开正在播放',

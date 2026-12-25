@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pc_core/pc_core.dart';
+import 'package:personal_music_pc/favorites/favorites_controller.dart';
+import 'package:personal_music_pc/favorites/track_favorite_button.dart';
 import 'package:personal_music_pc/playback/playback_controller.dart';
 import 'package:personal_music_pc/playback/playback_widgets.dart';
 
@@ -32,6 +34,7 @@ class PlaylistPage extends StatefulWidget {
     required this.playlistId,
     required this.store,
     required this.controller,
+    required this.favorites,
     required this.onPlaylistsChanged,
     required this.onPlaylistDeleted,
     this.summary,
@@ -42,6 +45,7 @@ class PlaylistPage extends StatefulWidget {
   final String playlistId;
   final LibraryStore store;
   final PlaybackController controller;
+  final FavoritesController favorites;
   final PlaylistSummary? summary;
 
   /// Changes when the sidebar re-selects this same playlist; asks the page to
@@ -735,6 +739,28 @@ class _PlaylistPageState extends State<PlaylistPage> {
                   ],
                 ),
               ),
+              if (!_selectionMode)
+                if (track != null)
+                  TrackFavoriteButton(
+                    key: ValueKey<String>('playlist-fav-${item.trackId}'),
+                    favorites: widget.favorites,
+                    trackId: item.trackId,
+                    title: title,
+                    iconSize: 18,
+                    compact: true,
+                  )
+                else
+                  IconButton(
+                    key: ValueKey<String>('playlist-fav-${item.trackId}'),
+                    tooltip: '收藏',
+                    onPressed: null,
+                    icon: const Icon(Icons.favorite_border, size: 18),
+                    constraints: const BoxConstraints.tightFor(
+                      width: 34,
+                      height: 34,
+                    ),
+                    padding: const EdgeInsets.all(6),
+                  ),
               if (!_selectionMode)
                 PopupMenuButton<_TrackAction>(
                   key: ValueKey<String>('playlist-track-menu-${item.trackId}'),

@@ -347,6 +347,70 @@ Future<_MigrationContext> _buildV3Database() async {
   return ctx;
 }
 
+/// Adds the v4 playlist tables and non-default playlist rows on top of the v3
+/// fixture, producing a database last opened by schema version 4.
+Future<_MigrationContext> _buildV4Database() async {
+  final ctx = await _buildV3Database();
+  final db = sqlite3.open(ctx.databasePath);
+  try {
+    db.execute('PRAGMA foreign_keys = ON');
+    db.execute('''
+      CREATE TABLE playlists (
+        id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        version INTEGER NOT NULL DEFAULT 1,
+        create_request_id TEXT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (id),
+        UNIQUE (create_request_id)
+      )
+    ''');
+    db.execute('''
+      CREATE TABLE playlist_items (
+        playlist_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        PRIMARY KEY (playlist_id, position),
+        UNIQUE (playlist_id, track_id),
+        FOREIGN KEY (playlist_id) REFERENCES playlists (id)
+          ON DELETE CASCADE
+      )
+    ''');
+    db.execute(
+      'INSERT INTO playlists (id, name, description, version, '
+      'create_request_id, created_at, updated_at) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?)',
+      <Object?>[
+        'playlist-a',
+        'Road Trip',
+        'Saved from queue',
+        3,
+        'req-v4-a',
+        300,
+        305,
+      ],
+    );
+    db.execute(
+      'INSERT INTO playlists (id, name, description, version, '
+      'create_request_id, created_at, updated_at) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?)',
+      <Object?>['playlist-b', 'Empty', '', 1, null, 400, 400],
+    );
+    const insertItem =
+        'INSERT INTO playlist_items (playlist_id, track_id, position) '
+        'VALUES (?, ?, ?)';
+    db.execute(insertItem, <Object?>['playlist-a', _trackAId, 0]);
+    db.execute(insertItem, <Object?>['playlist-a', _trackBId, 1]);
+    db.execute(insertItem, <Object?>['playlist-a', 'unknown-track-id', 2]);
+    db.execute('PRAGMA user_version = 4');
+  } finally {
+    db.dispose();
+  }
+  return ctx;
+}
+
 List<Map<String, Object?>> _rawRows(String databasePath, String sql) {
   final db = sqlite3.open(databasePath);
   try {
@@ -400,211 +464,215 @@ Map<String, Object?> _trackFields(LibraryTrack track) {
 void main() {
   configureSqliteForTests();
 
-  test(
-    'a hand-built v1 database migrates through v2 and v3 to v4 preserving fields',
-    () async {
-      final ctx = await _buildV1Database();
-      final store = await LibraryStore.open(
-        databasePath: ctx.databasePath,
-        coverCacheDir: ctx.coverDir.path,
-      );
-      var closed = false;
-      addTearDown(() async {
-        if (!closed) await store.close();
-      });
+  test('a hand-built v1 database migrates through v2, v3, and v4 to v5 '
+      'preserving fields', () async {
+    final ctx = await _buildV1Database();
+    final store = await LibraryStore.open(
+      databasePath: ctx.databasePath,
+      coverCacheDir: ctx.coverDir.path,
+    );
+    var closed = false;
+    addTearDown(() async {
+      if (!closed) await store.close();
+    });
 
-      final manual = await store.loadManualOrder();
-      expect(manual.orderRevision, 0);
-      expect(manual.tracks.map((track) => track.relativePath), <String>[
-        'a.mp3',
-        'z/song 10.mp3',
-        'b.mp3',
-      ]);
-      expect(manual.tracks.map((track) => track.id), <String>[
-        _trackAId,
-        _trackZId,
-        _trackBId,
-      ]);
+    final manual = await store.loadManualOrder();
+    expect(manual.orderRevision, 0);
+    expect(manual.tracks.map((track) => track.relativePath), <String>[
+      'a.mp3',
+      'z/song 10.mp3',
+      'b.mp3',
+    ]);
+    expect(manual.tracks.map((track) => track.id), <String>[
+      _trackAId,
+      _trackZId,
+      _trackBId,
+    ]);
 
-      final playback = await store.loadPlaybackState();
-      expect(playback.queueTrackIds, isEmpty);
-      expect(playback.currentIndex, -1);
-      expect(playback.positionMs, 0);
-      expect(playback.playMode, 'sequential');
-      expect(playback.volume, 1.0);
+    final playback = await store.loadPlaybackState();
+    expect(playback.queueTrackIds, isEmpty);
+    expect(playback.currentIndex, -1);
+    expect(playback.positionMs, 0);
+    expect(playback.playMode, 'sequential');
+    expect(playback.volume, 1.0);
 
-      // The v4 playlist tables exist and start empty.
-      expect(await store.listPlaylists(), isEmpty);
-      expect(await store.getPlaylist('missing-playlist-id'), isNull);
+    // The v4 playlist tables and v5 favorites table exist and start empty.
+    expect(await store.listPlaylists(), isEmpty);
+    expect(await store.getPlaylist('missing-playlist-id'), isNull);
+    expect(await store.listFavoriteTrackIds(), isEmpty);
+    // A migrated missing track row still exists and can be favorited.
+    await store.setTrackFavorite(trackId: _trackAId, favorite: true);
+    expect(await store.listFavoriteTrackIds(), <String>[_trackAId]);
+    await store.setTrackFavorite(trackId: _trackAId, favorite: false);
+    expect(await store.listFavoriteTrackIds(), isEmpty);
 
-      final trackA = manual.tracks[0];
-      expect(_trackFields(trackA), <String, Object?>{
-        'id': _trackAId,
-        'rootId': _rootAId,
-        'relativePath': 'a.mp3',
-        'fileName': 'a.mp3',
-        'fileSize': 2222,
-        'fileMtimeNs': 3333000,
-        'title': '曲 2',
-        'artist': 'Singer',
-        'album': 'Album 2',
-        'albumArtist': null,
-        'genre': 'Pop',
-        'year': null,
-        'trackNumber': 2,
-        'discNumber': null,
-        'durationMs': 100,
-        'sampleRate': null,
-        'channels': null,
-        'bitDepth': null,
-        'coverRelPath': 'abc.png',
-        'coverMime': 'image/png',
-        'coverSha256': 'abc',
-        'isMissing': true,
-        'missingAt': _utc(150),
-        'addedAt': _utc(110),
-        'updatedAt': _utc(120),
-        'lastSeenAt': _utc(130),
-      });
+    final trackA = manual.tracks[0];
+    expect(_trackFields(trackA), <String, Object?>{
+      'id': _trackAId,
+      'rootId': _rootAId,
+      'relativePath': 'a.mp3',
+      'fileName': 'a.mp3',
+      'fileSize': 2222,
+      'fileMtimeNs': 3333000,
+      'title': '曲 2',
+      'artist': 'Singer',
+      'album': 'Album 2',
+      'albumArtist': null,
+      'genre': 'Pop',
+      'year': null,
+      'trackNumber': 2,
+      'discNumber': null,
+      'durationMs': 100,
+      'sampleRate': null,
+      'channels': null,
+      'bitDepth': null,
+      'coverRelPath': 'abc.png',
+      'coverMime': 'image/png',
+      'coverSha256': 'abc',
+      'isMissing': true,
+      'missingAt': _utc(150),
+      'addedAt': _utc(110),
+      'updatedAt': _utc(120),
+      'lastSeenAt': _utc(130),
+    });
 
-      final trackZ = manual.tracks[1];
-      expect(_trackFields(trackZ), <String, Object?>{
-        'id': _trackZId,
-        'rootId': _rootAId,
-        'relativePath': 'z/song 10.mp3',
-        'fileName': 'song 10.mp3',
-        'fileSize': 1111,
-        'fileMtimeNs': 2222000,
-        'title': '曲 10',
-        'artist': 'Artist',
-        'album': 'Album 10',
-        'albumArtist': 'AA',
-        'genre': 'Rock',
-        'year': 2000,
-        'trackNumber': 10,
-        'discNumber': 1,
-        'durationMs': 200,
-        'sampleRate': 44100,
-        'channels': 2,
-        'bitDepth': 16,
-        'coverRelPath': null,
-        'coverMime': null,
-        'coverSha256': null,
-        'isMissing': false,
-        'missingAt': null,
-        'addedAt': _utc(100),
-        'updatedAt': _utc(101),
-        'lastSeenAt': _utc(102),
-      });
+    final trackZ = manual.tracks[1];
+    expect(_trackFields(trackZ), <String, Object?>{
+      'id': _trackZId,
+      'rootId': _rootAId,
+      'relativePath': 'z/song 10.mp3',
+      'fileName': 'song 10.mp3',
+      'fileSize': 1111,
+      'fileMtimeNs': 2222000,
+      'title': '曲 10',
+      'artist': 'Artist',
+      'album': 'Album 10',
+      'albumArtist': 'AA',
+      'genre': 'Rock',
+      'year': 2000,
+      'trackNumber': 10,
+      'discNumber': 1,
+      'durationMs': 200,
+      'sampleRate': 44100,
+      'channels': 2,
+      'bitDepth': 16,
+      'coverRelPath': null,
+      'coverMime': null,
+      'coverSha256': null,
+      'isMissing': false,
+      'missingAt': null,
+      'addedAt': _utc(100),
+      'updatedAt': _utc(101),
+      'lastSeenAt': _utc(102),
+    });
 
-      final trackB = manual.tracks[2];
-      expect(_trackFields(trackB), <String, Object?>{
-        'id': _trackBId,
-        'rootId': _rootBId,
-        'relativePath': 'b.mp3',
-        'fileName': 'b.mp3',
-        'fileSize': 3333,
-        'fileMtimeNs': 4444000,
-        'title': '北京',
-        'artist': '歌手',
-        'album': '专辑',
-        'albumArtist': '群星',
-        'genre': null,
-        'year': 2010,
-        'trackNumber': 3,
-        'discNumber': 2,
-        'durationMs': null,
-        'sampleRate': 48000,
-        'channels': 1,
-        'bitDepth': 24,
-        'coverRelPath': null,
-        'coverMime': null,
-        'coverSha256': null,
-        'isMissing': false,
-        'missingAt': null,
-        'addedAt': _utc(200),
-        'updatedAt': _utc(201),
-        'lastSeenAt': _utc(202),
-      });
+    final trackB = manual.tracks[2];
+    expect(_trackFields(trackB), <String, Object?>{
+      'id': _trackBId,
+      'rootId': _rootBId,
+      'relativePath': 'b.mp3',
+      'fileName': 'b.mp3',
+      'fileSize': 3333,
+      'fileMtimeNs': 4444000,
+      'title': '北京',
+      'artist': '歌手',
+      'album': '专辑',
+      'albumArtist': '群星',
+      'genre': null,
+      'year': 2010,
+      'trackNumber': 3,
+      'discNumber': 2,
+      'durationMs': null,
+      'sampleRate': 48000,
+      'channels': 1,
+      'bitDepth': 24,
+      'coverRelPath': null,
+      'coverMime': null,
+      'coverSha256': null,
+      'isMissing': false,
+      'missingAt': null,
+      'addedAt': _utc(200),
+      'updatedAt': _utc(201),
+      'lastSeenAt': _utc(202),
+    });
 
-      final roots = await store.listRoots();
-      expect(roots, hasLength(2));
-      expect(roots[0].id, _rootAId);
-      expect(roots[0].path, ctx.rootADir.path);
-      expect(roots[0].createdAt, _utc(10));
-      expect(roots[0].lastScanAt, _utc(105));
-      expect(roots[1].id, _rootBId);
-      expect(roots[1].path, ctx.rootBDir.path);
-      expect(roots[1].createdAt, _utc(20));
-      expect(roots[1].lastScanAt, _utc(205));
+    final roots = await store.listRoots();
+    expect(roots, hasLength(2));
+    expect(roots[0].id, _rootAId);
+    expect(roots[0].path, ctx.rootADir.path);
+    expect(roots[0].createdAt, _utc(10));
+    expect(roots[0].lastScanAt, _utc(105));
+    expect(roots[1].id, _rootBId);
+    expect(roots[1].path, ctx.rootBDir.path);
+    expect(roots[1].createdAt, _utc(20));
+    expect(roots[1].lastScanAt, _utc(205));
 
-      final runs = await store.listScanRuns();
-      expect(runs, hasLength(2));
-      expect(runs[0].id, _runBId);
-      expect(runs[0].rootId, _rootBId);
-      expect(runs[0].startedAt, _utc(200));
-      expect(runs[0].finishedAt, _utc(205));
-      expect(runs[0].added, 1);
-      expect(runs[0].updated, 2);
-      expect(runs[0].unchanged, 3);
-      expect(runs[0].missing, 4);
-      expect(runs[0].errors, 1);
-      expect(runs[0].errorText, 'per-file failure');
-      expect(runs[1].id, _runAId);
-      expect(runs[1].rootId, _rootAId);
-      expect(runs[1].startedAt, _utc(100));
-      expect(runs[1].finishedAt, _utc(105));
-      expect(runs[1].added, 2);
-      expect(runs[1].updated, 1);
-      expect(runs[1].unchanged, 3);
-      expect(runs[1].missing, 4);
-      expect(runs[1].errors, 0);
-      expect(runs[1].errorText, isNull);
+    final runs = await store.listScanRuns();
+    expect(runs, hasLength(2));
+    expect(runs[0].id, _runBId);
+    expect(runs[0].rootId, _rootBId);
+    expect(runs[0].startedAt, _utc(200));
+    expect(runs[0].finishedAt, _utc(205));
+    expect(runs[0].added, 1);
+    expect(runs[0].updated, 2);
+    expect(runs[0].unchanged, 3);
+    expect(runs[0].missing, 4);
+    expect(runs[0].errors, 1);
+    expect(runs[0].errorText, 'per-file failure');
+    expect(runs[1].id, _runAId);
+    expect(runs[1].rootId, _rootAId);
+    expect(runs[1].startedAt, _utc(100));
+    expect(runs[1].finishedAt, _utc(105));
+    expect(runs[1].added, 2);
+    expect(runs[1].updated, 1);
+    expect(runs[1].unchanged, 3);
+    expect(runs[1].missing, 4);
+    expect(runs[1].errors, 0);
+    expect(runs[1].errorText, isNull);
 
-      final titleAsc = await store.queryTracks(
-        query: const TrackQuery(
-          sort: TrackSort(
-            field: TrackSortField.title,
-            direction: SortDirection.asc,
-          ),
+    final titleAsc = await store.queryTracks(
+      query: const TrackQuery(
+        sort: TrackSort(
+          field: TrackSortField.title,
+          direction: SortDirection.asc,
         ),
-        limit: 200,
-      );
-      expect(titleAsc.tracks.map((track) => track.relativePath), <String>[
-        'b.mp3',
-        'a.mp3',
-        'z/song 10.mp3',
-      ]);
-      final titleDesc = await store.queryTracks(
-        query: const TrackQuery(
-          sort: TrackSort(
-            field: TrackSortField.title,
-            direction: SortDirection.desc,
-          ),
+      ),
+      limit: 200,
+    );
+    expect(titleAsc.tracks.map((track) => track.relativePath), <String>[
+      'b.mp3',
+      'a.mp3',
+      'z/song 10.mp3',
+    ]);
+    final titleDesc = await store.queryTracks(
+      query: const TrackQuery(
+        sort: TrackSort(
+          field: TrackSortField.title,
+          direction: SortDirection.desc,
         ),
+      ),
+      limit: 200,
+    );
+    expect(titleDesc.tracks.map((track) => track.relativePath), <String>[
+      'z/song 10.mp3',
+      'a.mp3',
+      'b.mp3',
+    ]);
+    expect(await store.countTracks(search: '歌手'), 1);
+    expect(await store.countTracks(search: 'SINGER'), 1);
+    expect(await store.countTracks(search: 'album'), 2);
+    expect(await store.countTracks(search: '北京'), 1);
+    expect(
+      (await store.queryTracks(
+        query: const TrackQuery(search: '北京'),
         limit: 200,
-      );
-      expect(titleDesc.tracks.map((track) => track.relativePath), <String>[
-        'z/song 10.mp3',
-        'a.mp3',
-        'b.mp3',
-      ]);
-      expect(await store.countTracks(search: '歌手'), 1);
-      expect(await store.countTracks(search: 'SINGER'), 1);
-      expect(await store.countTracks(search: 'album'), 2);
-      expect(await store.countTracks(search: '北京'), 1);
-      expect(
-        (await store.queryTracks(
-          query: const TrackQuery(search: '北京'),
-          limit: 200,
-        )).tracks.single.id,
-        _trackBId,
-      );
-    },
-  );
+      )).tracks.single.id,
+      _trackBId,
+    );
+  });
 
   test(
-    'migrated schema is v4 and new scans append without bumping revision',
+    'migrated schema is v5 and new scans append without bumping revision',
     () async {
       final ctx = await _buildV1Database();
       final store = await LibraryStore.open(
@@ -638,6 +706,11 @@ void main() {
       expect(added.title, 'New Song');
       expect(added.artist, 'New Artist');
       expect(added.id, isNot(anyOf(_trackAId, _trackZId, _trackBId)));
+      // Favorites work on the migrated schema and do not alter tracks or order.
+      await store.setTrackFavorite(trackId: added.id, favorite: true);
+      await store.setTrackFavorite(trackId: _trackAId, favorite: true);
+      expect(await store.listFavoriteTrackIds(), <String>[added.id, _trackAId]);
+      expect((await store.loadManualOrder()).orderRevision, 0);
       expect(after.tracks.take(3).map((track) => track.id), <String>[
         _trackAId,
         _trackZId,
@@ -665,7 +738,7 @@ void main() {
 
       final raw = sqlite3.open(ctx.databasePath);
       try {
-        expect(raw.select('PRAGMA user_version').single['user_version'], 4);
+        expect(raw.select('PRAGMA user_version').single['user_version'], 5);
         final columns = raw
             .select("PRAGMA table_info('tracks')")
             .map((row) => row['name']! as String)
@@ -691,6 +764,7 @@ void main() {
             'playback_state',
             'playlists',
             'playlist_items',
+            'favorite_tracks',
           ]),
         );
         final playlistFks = raw.select(
@@ -711,6 +785,27 @@ void main() {
               .single['count'],
           0,
         );
+        final favoriteColumns = raw
+            .select("PRAGMA table_info('favorite_tracks')")
+            .map((row) => row['name']! as String)
+            .toSet();
+        expect(favoriteColumns, <String>{'track_id', 'created_at'});
+        expect(
+          raw.select("PRAGMA foreign_key_list('favorite_tracks')"),
+          isEmpty,
+        );
+        final favorites = raw.select(
+          'SELECT track_id, created_at FROM favorite_tracks ORDER BY rowid',
+        );
+        expect(favorites.map((row) => row['track_id']).toList(), <String>[
+          added.id,
+          _trackAId,
+        ]);
+        for (final row in favorites) {
+          final createdAt = row['created_at']! as String;
+          expect(createdAt.endsWith('Z'), isTrue);
+          expect(DateTime.parse(createdAt).isUtc, isTrue);
+        }
         final state = raw.select(
           'SELECT id, order_revision FROM library_state',
         );
@@ -783,7 +878,7 @@ void main() {
     },
   );
 
-  test('a hand-built v2 database migrates to v4 preserving library data and '
+  test('a hand-built v2 database migrates to v5 preserving library data and '
       'seeding default playback state', () async {
     final ctx = await _buildV2Database();
     final libraryRootsBefore = _rawRows(
@@ -863,12 +958,20 @@ void main() {
     expect(saved.playMode, 'shuffle');
     expect(saved.volume, 0.25);
 
+    // The v5 favorite table starts empty, and favoriting writes only itself
+    // without touching playback, library rows, scan history, or manual order.
+    expect(await store.listFavoriteTrackIds(), isEmpty);
+    await store.setTrackFavorite(trackId: _trackBId, favorite: true);
+    expect(await store.listFavoriteTrackIds(), <String>[_trackBId]);
+    expect(await store.loadPlaybackState(), saved);
+    expect((await store.loadManualOrder()).orderRevision, 7);
+
     await store.close();
     closed = true;
 
     final raw = sqlite3.open(ctx.databasePath);
     try {
-      expect(raw.select('PRAGMA user_version').single['user_version'], 4);
+      expect(raw.select('PRAGMA user_version').single['user_version'], 5);
       final columns = raw
           .select("PRAGMA table_info('playback_state')")
           .map((row) => row['name']! as String)
@@ -902,7 +1005,10 @@ void main() {
           .select("SELECT name FROM sqlite_master WHERE type = 'table'")
           .map((row) => row['name']! as String)
           .toSet();
-      expect(tables, containsAll(<String>['playlists', 'playlist_items']));
+      expect(
+        tables,
+        containsAll(<String>['playlists', 'playlist_items', 'favorite_tracks']),
+      );
       expect(
         raw.select('SELECT COUNT(*) AS count FROM playlists').single['count'],
         0,
@@ -913,6 +1019,13 @@ void main() {
             .single['count'],
         0,
       );
+      final favoriteRows = raw.select(
+        'SELECT track_id, created_at FROM favorite_tracks ORDER BY rowid',
+      );
+      expect(favoriteRows, hasLength(1));
+      expect(favoriteRows.single['track_id'], _trackBId);
+      expect(favoriteRows.single['created_at'], isA<String>());
+      expect(raw.select("PRAGMA foreign_key_list('favorite_tracks')"), isEmpty);
       final indexes = raw
           .select("SELECT name FROM sqlite_master WHERE type = 'index'")
           .map((row) => row['name']! as String)
@@ -952,7 +1065,7 @@ void main() {
   });
 
   test(
-    'a hand-built v3 database migrates to v4 preserving library data, manual '
+    'a hand-built v3 database migrates to v5 preserving library data, manual '
     'order, and playback state',
     () async {
       final ctx = await _buildV3Database();
@@ -986,9 +1099,10 @@ void main() {
         if (!closed) await store.close();
       });
 
-      // The new playlist tables start empty.
+      // The new playlist and favorite tables start empty.
       expect(await store.listPlaylists(), isEmpty);
       expect(await store.getPlaylist('missing-playlist-id'), isNull);
+      expect(await store.listFavoriteTrackIds(), isEmpty);
 
       // Saved playback state survives the upgrade.
       final playback = await store.loadPlaybackState();
@@ -1055,12 +1169,27 @@ void main() {
       expect(await store.loadPlaybackState(), playback);
       expect((await store.loadManualOrder()).orderRevision, 7);
 
+      // Favorites on the migrated schema are independent of playlists: adding
+      // them leaves playlist rows/versions and the migrated state untouched.
+      await store.setTrackFavorite(trackId: _trackAId, favorite: true);
+      await store.setTrackFavorite(trackId: _trackBId, favorite: true);
+      expect(await store.listFavoriteTrackIds(), <String>[
+        _trackAId,
+        _trackBId,
+      ]);
+      expect(await store.playlistIdsContainingTrack(_trackBId), <String>{
+        created.playlist.id,
+      });
+      expect(await store.getPlaylist(created.playlist.id), added);
+      expect(await store.loadPlaybackState(), playback);
+      expect((await store.loadManualOrder()).orderRevision, 7);
+
       await store.close();
       closed = true;
 
       final raw = sqlite3.open(ctx.databasePath);
       try {
-        expect(raw.select('PRAGMA user_version').single['user_version'], 4);
+        expect(raw.select('PRAGMA user_version').single['user_version'], 5);
         final playlistColumns = raw
             .select("PRAGMA table_info('playlists')")
             .map((row) => row['name']! as String)
@@ -1131,6 +1260,28 @@ void main() {
           items.every((row) => row['playlist_id'] == created.playlist.id),
           isTrue,
         );
+        final favoriteColumns = raw
+            .select("PRAGMA table_info('favorite_tracks')")
+            .map((row) => row['name']! as String)
+            .toSet();
+        expect(favoriteColumns, <String>{'track_id', 'created_at'});
+        expect(
+          raw.select("PRAGMA foreign_key_list('favorite_tracks')"),
+          isEmpty,
+        );
+        final favoriteRows = raw.select(
+          'SELECT track_id, created_at FROM favorite_tracks ORDER BY rowid',
+        );
+        expect(favoriteRows.map((row) => row['track_id']).toList(), <String>[
+          _trackAId,
+          _trackBId,
+        ]);
+        for (final favorite in favoriteRows) {
+          expect(
+            DateTime.parse(favorite['created_at']! as String).isUtc,
+            isTrue,
+          );
+        }
       } finally {
         raw.dispose();
       }
@@ -1157,4 +1308,237 @@ void main() {
       );
     },
   );
+
+  test('a hand-built v4 database migrates to v5 preserving library data and '
+      'playlists while adding an empty favorite table', () async {
+    final ctx = await _buildV4Database();
+    final rootsBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM library_roots ORDER BY id',
+    );
+    final tracksBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM tracks ORDER BY id',
+    );
+    final scanRunsBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM scan_runs ORDER BY id',
+    );
+    final libraryStateBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM library_state ORDER BY id',
+    );
+    final playbackBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM playback_state ORDER BY id',
+    );
+    final playlistsBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM playlists ORDER BY id',
+    );
+    final playlistItemsBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM playlist_items ORDER BY playlist_id, position',
+    );
+
+    final store = await LibraryStore.open(
+      databasePath: ctx.databasePath,
+      coverCacheDir: ctx.coverDir.path,
+    );
+    var closed = false;
+    addTearDown(() async {
+      if (!closed) await store.close();
+    });
+
+    // The new v5 table starts empty; nothing from the v4 tables is lost.
+    expect(await store.listFavoriteTrackIds(), isEmpty);
+    final playback = await store.loadPlaybackState();
+    expect(playback.queueTrackIds, <String>[
+      _trackBId,
+      'unknown-track-id',
+      _trackBId,
+    ]);
+    expect(playback.currentIndex, 2);
+    expect(playback.positionMs, 42000);
+    expect(playback.playMode, 'shuffle');
+    expect(playback.volume, 0.25);
+    final manual = await store.loadManualOrder();
+    expect(manual.orderRevision, 7);
+    expect(manual.tracks.map((track) => track.id), <String>[
+      _trackZId,
+      _trackAId,
+      _trackBId,
+    ]);
+    expect(manual.tracks[1].isMissing, isTrue);
+    expect(manual.tracks[1].missingAt, _utc(150));
+    expect(manual.tracks[1].title, '曲 2');
+    final roots = await store.listRoots();
+    expect(roots.map((root) => root.id), <String>[_rootAId, _rootBId]);
+    final runs = await store.listScanRuns();
+    expect(runs.map((run) => run.id), <String>[_runBId, _runAId]);
+
+    final playlists = await store.listPlaylists();
+    expect(playlists.map((playlist) => playlist.id), <String>[
+      'playlist-a',
+      'playlist-b',
+    ]);
+    final roadTrip = playlists.first;
+    expect(roadTrip.name, 'Road Trip');
+    expect(roadTrip.description, 'Saved from queue');
+    expect(roadTrip.version, 3);
+    expect(roadTrip.trackCount, 3);
+    expect(roadTrip.createdAt, _utc(300));
+    expect(roadTrip.updatedAt, _utc(305));
+    expect(playlists.last.name, 'Empty');
+    expect(playlists.last.trackCount, 0);
+    final detail = (await store.getPlaylist('playlist-a'))!;
+    expect(detail.items.map((item) => item.trackId), <String>[
+      _trackAId,
+      _trackBId,
+      'unknown-track-id',
+    ]);
+    expect(detail.items.map((item) => item.position), <int>[0, 1, 2]);
+    expect(detail.items[0].track?.isMissing, isTrue);
+    expect(detail.items[1].track?.title, '北京');
+    expect(detail.items[2].track, isNull);
+
+    // Favorites work on migrated tracks (including missing rows) and leave
+    // playlists, playback, order, and library rows untouched.
+    await store.setTrackFavorite(trackId: _trackAId, favorite: true);
+    await store.setTrackFavorite(trackId: _trackBId, favorite: true);
+    expect(await store.listFavoriteTrackIds(), <String>[_trackAId, _trackBId]);
+    expect(await store.playlistIdsContainingTrack(_trackAId), <String>{
+      'playlist-a',
+    });
+    // Unknown IDs cannot be favorited but do not disturb existing favorites.
+    await expectLater(
+      store.setTrackFavorite(trackId: 'unknown-track-id', favorite: true),
+      throwsA(
+        isA<LibraryException>().having(
+          (error) => error.code,
+          'code',
+          LibraryErrorCode.invalidFavorite,
+        ),
+      ),
+    );
+    expect(await store.listFavoriteTrackIds(), <String>[_trackAId, _trackBId]);
+    expect(await store.getPlaylist('playlist-a'), detail);
+    expect(await store.loadPlaybackState(), playback);
+    expect((await store.loadManualOrder()).orderRevision, 7);
+
+    // The migration itself left every pre-existing v4 row unchanged.
+    expect(
+      _rawRows(ctx.databasePath, 'SELECT * FROM playlists ORDER BY id'),
+      playlistsBefore,
+    );
+    expect(
+      _rawRows(
+        ctx.databasePath,
+        'SELECT * FROM playlist_items ORDER BY playlist_id, position',
+      ),
+      playlistItemsBefore,
+    );
+
+    // Playlist mutations after migration still work and keep favorites.
+    final afterRemove = await store.removePlaylistTracks(
+      playlistId: 'playlist-a',
+      expectedVersion: 3,
+      trackIds: const <String>['unknown-track-id'],
+    );
+    expect(afterRemove.playlist.version, 4);
+    expect(afterRemove.items.map((item) => item.trackId), <String>[
+      _trackAId,
+      _trackBId,
+    ]);
+    expect(await store.playlistIdsContainingTrack(_trackBId), <String>{
+      'playlist-a',
+    });
+    expect(await store.listFavoriteTrackIds(), <String>[_trackAId, _trackBId]);
+
+    await store.close();
+    closed = true;
+
+    final raw = sqlite3.open(ctx.databasePath);
+    try {
+      expect(raw.select('PRAGMA user_version').single['user_version'], 5);
+      final favoriteColumns = raw
+          .select("PRAGMA table_info('favorite_tracks')")
+          .map((row) => row['name']! as String)
+          .toSet();
+      expect(favoriteColumns, <String>{'track_id', 'created_at'});
+      expect(raw.select("PRAGMA foreign_key_list('favorite_tracks')"), isEmpty);
+      final favoriteRows = raw.select(
+        'SELECT track_id, created_at FROM favorite_tracks ORDER BY rowid',
+      );
+      expect(favoriteRows.map((row) => row['track_id']).toList(), <String>[
+        _trackAId,
+        _trackBId,
+      ]);
+      for (final favorite in favoriteRows) {
+        expect(DateTime.parse(favorite['created_at']! as String).isUtc, isTrue);
+      }
+      // The migrated v4 tables kept their schema and constraints.
+      expect(raw.select("PRAGMA foreign_key_list('playlists')"), isEmpty);
+      final itemFks = raw.select("PRAGMA foreign_key_list('playlist_items')");
+      expect(itemFks, hasLength(1));
+      expect(itemFks.single['table'], 'playlists');
+      expect(itemFks.single['from'], 'playlist_id');
+      expect(itemFks.single['to'], 'id');
+      expect(itemFks.single['on_delete'], 'CASCADE');
+      final playlistRows = raw.select(
+        'SELECT id, name, description, version, create_request_id, '
+        'created_at, updated_at FROM playlists ORDER BY id',
+      );
+      expect(playlistRows, hasLength(2));
+      expect(playlistRows.first['id'], 'playlist-a');
+      expect(playlistRows.first['version'], 4);
+      expect(playlistRows.first['create_request_id'], 'req-v4-a');
+      expect(playlistRows.last['id'], 'playlist-b');
+      expect(playlistRows.last['version'], 1);
+      expect(playlistRows.last['create_request_id'], isNull);
+      final itemRows = raw.select(
+        'SELECT playlist_id, track_id, position FROM playlist_items '
+        'ORDER BY playlist_id, position',
+      );
+      expect(itemRows.map((row) => row['track_id']).toList(), <String>[
+        _trackAId,
+        _trackBId,
+      ]);
+      expect(itemRows.map((row) => row['position']).toList(), <int>[0, 1]);
+    } finally {
+      raw.dispose();
+    }
+
+    final rootsAfter = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM library_roots ORDER BY id',
+    );
+    expect(rootsAfter, rootsBefore);
+    expect(
+      _rawRows(ctx.databasePath, 'SELECT * FROM tracks ORDER BY id'),
+      tracksBefore,
+    );
+    expect(
+      _rawRows(ctx.databasePath, 'SELECT * FROM scan_runs ORDER BY id'),
+      scanRunsBefore,
+    );
+    expect(
+      _rawRows(ctx.databasePath, 'SELECT * FROM library_state ORDER BY id'),
+      libraryStateBefore,
+    );
+    expect(
+      _rawRows(ctx.databasePath, 'SELECT * FROM playback_state ORDER BY id'),
+      playbackBefore,
+    );
+    // playlist-b was not touched by the playlist-a mutation above.
+    expect(
+      _rawRows(
+        ctx.databasePath,
+        "SELECT * FROM playlists WHERE id = 'playlist-b'",
+      ),
+      <Map<String, Object?>>[
+        playlistsBefore.singleWhere((row) => row['id'] == 'playlist-b'),
+      ],
+    );
+  });
 }

@@ -1,8 +1,8 @@
 # pc_core
 
-personal-music 的 PC 端服务（Dart + shelf + drift）。当前包含：**S0-06 服务端探针**（手动 PIN 配对、Bearer token、带 Range 的字节流）、**S1-01 曲库存储/手动扫描/稳定 track ID**、**S1-02 曲库查询/排序/键集分页/定位/手动排序/专辑/路径查找**、**S1-03 离线播放状态持久化**（单行 `playback_state`），以及 **S1-05 歌单持久层**（`playlists` / `playlist_items`，版本冲突与创建请求去重；当前 drift/SQLite schema v4）；**不含 UI、Android 客户端或音频解码**；队列/四模式/重启恢复的播放器实现在 `packages/pm_domain` 与 `apps/pc`（本包只提供 schema v4 的曲库/播放状态/歌单持久化 API，不含歌单 HTTP 路由、If-Match/412 映射或 UI）。
+personal-music 的 PC 端服务（Dart + shelf + drift）。当前包含：**S0-06 服务端探针**（手动 PIN 配对、Bearer token、带 Range 的字节流）、**S1-01 曲库存储/手动扫描/稳定 track ID**、**S1-02 曲库查询/排序/键集分页/定位/手动排序/专辑/路径查找**、**S1-03 离线播放状态持久化**（单行 `playback_state`），**S1-05 歌单持久层**（`playlists` / `playlist_items`，版本冲突与创建请求去重），以及 **S1-06 PC 本地收藏**（`favorite_tracks`）与“曲目所属歌单”查询（当前 drift/SQLite schema v5）；**不含 UI、Android 客户端或音频解码**；队列/四模式/重启恢复的播放器实现在 `packages/pm_domain` 与 `apps/pc`（本包只提供 schema v5 的曲库/播放状态/歌单/本地收藏持久化 API，不含歌单 HTTP 路由、If-Match/412 映射、收藏 UI 或“添加到歌单”选择器）。
 
-> 状态：S0-06 服务端探针与 S1-01 的 Dart 曲库模块已实现并通过本机测试。lead 已在本目录之外接入 `apps/pc`（FRB 元数据、SQLite/LibraryPage、120 文件派生测试库）并判定 **S1-01 功能通过（带素材/身份限制）**，详见 [PC 曲库 S1-01 验证](../../docs/evidence/2026-12-25-pc-library-s1-01.md)。**不代表 S0-06、真实个人曲库 100+ 首使用或 S0/S1 全部验收通过**；Android 真机播放、局域网/防火墙仍未验证，真实用户曲库与其余 S1 功能未完成。S1-02 的 Dart 侧 schema v2 与查询/排序/键集分页/定位/手动排序/专辑/路径查找已实现并通过本机测试（36 项新测试，当前共 153 tests，见下方 S1-02 章节）。lead 已在 `apps/pc` 接入 HomeShell/AllSongsPage/LibraryHomeView、排序偏好与真实单曲播放，并完成 5 项新 Windows 集成测试（整套 11 项通过）与 120 文件真实录音派生库查询验证，判定 **S1-02 功能通过（带范围限制）**，详见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。不代表真实用户曲库日常使用（S1-07）或 S1 全部通过；本轮 UI/FRB 集成后的验证状态以该证据为准。S1-03 的 schema v3/`playback_state` 已在 `apps/pc` 的 `PlaybackController` 中接入（队列/当前/进度/模式/音量持久化、暂停态重启恢复），lead 判定 **S1-03 功能通过（带范围限制）**，详见 [PC 播放队列 S1-03 验证](../../docs/evidence/2026-12-25-pc-playback-s1-03.md)。本包只负责持久化 API；队列/四模式/UI 的测试与范围限制以该证据为准。S1-05 的 Dart 侧歌单持久层已实现并通过本机测试（新增 28 项：26 个歌单行为测试 + 1 个 schema + 1 个迁移；当前共 196 tests，见下方 S1-05 章节）。本包不包含歌单 HTTP 路由/412 映射与 UI 接入；歌单功能的端到端验收与范围限制以 lead 后续的集成与证据为准，不能由本包测试推断 S1-05 已验收。lead 随后已在 `apps/pc` 接入 UI 并判定 **S1-05 功能通过（带范围限制）**，详见 [PC 歌单 S1-05 验证](../../docs/evidence/2026-12-25-pc-playlists-s1-05.md)。
+> 状态：S0-06 服务端探针与 S1-01 的 Dart 曲库模块已实现并通过本机测试。lead 已在本目录之外接入 `apps/pc`（FRB 元数据、SQLite/LibraryPage、120 文件派生测试库）并判定 **S1-01 功能通过（带素材/身份限制）**，详见 [PC 曲库 S1-01 验证](../../docs/evidence/2026-12-25-pc-library-s1-01.md)。**不代表 S0-06、真实个人曲库 100+ 首使用或 S0/S1 全部验收通过**；Android 真机播放、局域网/防火墙仍未验证，真实用户曲库与其余 S1 功能未完成。S1-02 的 Dart 侧 schema v2 与查询/排序/键集分页/定位/手动排序/专辑/路径查找已实现并通过本机测试（36 项新测试，当前共 153 tests，见下方 S1-02 章节）。lead 已在 `apps/pc` 接入 HomeShell/AllSongsPage/LibraryHomeView、排序偏好与真实单曲播放，并完成 5 项新 Windows 集成测试（整套 11 项通过）与 120 文件真实录音派生库查询验证，判定 **S1-02 功能通过（带范围限制）**，详见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。不代表真实用户曲库日常使用（S1-07）或 S1 全部通过；本轮 UI/FRB 集成后的验证状态以该证据为准。S1-03 的 schema v3/`playback_state` 已在 `apps/pc` 的 `PlaybackController` 中接入（队列/当前/进度/模式/音量持久化、暂停态重启恢复），lead 判定 **S1-03 功能通过（带范围限制）**，详见 [PC 播放队列 S1-03 验证](../../docs/evidence/2026-12-25-pc-playback-s1-03.md)。本包只负责持久化 API；队列/四模式/UI 的测试与范围限制以该证据为准。S1-05 的 Dart 侧歌单持久层已实现并通过本机测试（新增 28 项：26 个歌单行为测试 + 1 个 schema + 1 个迁移；当前共 196 tests，见下方 S1-05 章节）。本包不包含歌单 HTTP 路由/412 映射与 UI 接入；歌单功能的端到端验收与范围限制以 lead 后续的集成与证据为准，不能由本包测试推断 S1-05 已验收。lead 随后已在 `apps/pc` 接入 UI 并判定 **S1-05 功能通过（带范围限制）**，详见 [PC 歌单 S1-05 验证](../../docs/evidence/2026-12-25-pc-playlists-s1-05.md)。S1-06 的 Dart 侧 PC 本地收藏（`favorite_tracks`）与 `playlistIdsContainingTrack` 已实现并通过本机测试（新增 13 项：`favorites_test.dart` 11 + schema 1 + 迁移 1；当前共 **209 tests**，见下方 S1-06 章节）；本包不包含收藏 UI（心形按钮/收藏页）或“添加到歌单”选择器，S1-06 的端到端验收以 lead 后续的集成与证据为准，不能由本包测试推断 S1-06 已验收。lead 随后已在 `apps/pc` 接入 收藏控制器/心形（Now Playing、PlayerBar、AllSongs、Playlist 行同步）、正在播放页与“添加到歌单”弹层，并判定 **S1-06 功能通过（带范围限制）**，详见 [PC 播放页心形与＋号 S1-06 验证](../../docs/evidence/2026-12-25-pc-now-playing-s1-06.md)；本包测试仍不推断 UI/端到端已验收。
 
 ## 运行
 
@@ -508,3 +508,51 @@ dart test test/library/playlist_test.dart -r expanded
 - **track ID 与缺失**：create/add 的“已知”以 `tracks` 当前行为准，不要求文件可播放；`restore` 不检查 `tracks`，因此可恢复一个库中已无行的 ID（`track == null`，`trackCount` 仍计入）。空白字符串 track ID 不被 trim：create/add 因查不到而 `invalidPlaylist`，remove 视为不存在（no-op），restore 按非空字符串接受（若不与现有成员重复）。
 - **模型语义**：`PlaylistDetail` 与 `PlaybackStateRecord` 一样是 `const` 构造，传入的 `items` 列表按引用保存，调用方构造后不应再修改它；`detail.items` 每次返回新的 `List.unmodifiable` 视图。`PlaylistItem` / `PlaylistDetail` 的 `==` 对 `LibraryTrack` 做全字段比较（因此两次独立读取的相同详情相等），`hashCode` 与之一致；`PlaylistItem.toString()` 中 `track` 只显示其 id。
 - **其他**：`playlist_items` 的变更通过删除 + 重插实现（行 rowid 不保证保留）；`listPlaylists` 的 rowid 决胜依赖普通 rowid 表（未使用 `WITHOUT ROWID`）；`listPlaylists` 用相关子查询 COUNT，歌单数量很大时未做性能测试；与现有模块一样，单进程单 `LibraryStore` 为唯一写者，多个 store 并发写同一文件没有额外保护。
+
+## S1-06 PC 本地收藏与曲目所属歌单（schema v5）
+
+> 状态：Dart 侧 PC 本地收藏（`favorite_tracks`）与 `playlistIdsContainingTrack` 已实现并通过本机测试（新增 13 项：`favorites_test.dart` 11 + schema 1 + 迁移 1；当前共 **209 tests** 全绿）。本包**不包含**心形 UI/收藏页/最近页或“添加到歌单”选择器；lead 已在 `apps/pc` 接入并判定 **S1-06 功能通过（带范围限制）**，见 [PC 播放页心形与＋号 S1-06 验证](../../docs/evidence/2026-12-25-pc-now-playing-s1-06.md)。本包测试只证明持久化语义，不代表 S1-06 或 S1 验收通过。
+
+### Schema v5 与迁移
+
+- `AppDatabase.schemaVersion = 5`。新表 `favorite_tracks`：`track_id`（TEXT，PRIMARY KEY，NOT NULL）、`created_at`（TEXT，NOT NULL，UTC ISO-8601、`_now()` 秒精度）。普通 rowid 表，**没有任何外键**：缺文件/库中不存在的 track ID 也可保留为失效收藏，取消收藏可清理。
+- 新库 `onCreate` 由 `createAll` 建表（`FavoriteTracks` 已加入 `@DriftDatabase`），初始为空。`onUpgrade` 在 `<2/<3/<4` 之后追加 `from < 5` → `_migrateFromV4`（仅 `createTable(favoriteTracks)`）；v1→v5、v2→v5、v3→v5、v4→v5 均保留 roots / tracks / scan_runs / manual_rank / library_state / playback_state / playlists / playlist_items，`favorite_tracks` 为空。已发布旧 DDL/迁移语义未改。
+- 生成物 `lib/src/library/app_database.g.dart` 由 `dart run build_runner build --delete-conflicting-outputs --force-jit` 重新生成（本机 build_runner 2.15.1 忽略已移除的 `--delete-conflicting-outputs` 并提示，`--force-jit` 有效）；未手改。
+
+### 公共 API 增量（`package:pc_core/pc_core.dart` 导出）
+
+```dart
+class LibraryStore {
+  Future<List<String>> listFavoriteTrackIds();
+  Future<void> setTrackFavorite({required String trackId, required bool favorite});
+  Future<Set<String>> playlistIdsContainingTrack(String trackId);
+}
+
+enum LibraryErrorCode { ..., invalidFavorite } // 追加在既有值之后，原值顺序不变
+```
+
+- `listFavoriteTrackIds()`：经 `_serialized` 读取；`ORDER BY created_at ASC, rowid ASC`；返回 `List<String>.unmodifiable` 快照；空库/无收藏返回空列表；不 join `tracks`，失效收藏 ID 原样返回。
+- `setTrackFavorite({required String trackId, required bool favorite})`：经 `_serialized`，整体在 `_db.transaction` 内。`trackId` 为空（不 trim）→ `invalidFavorite`，消息 `Favorite track ID must not be empty.`。`favorite=true` 时必须能在 `tracks` 中找到（`is_missing=1` 的行算存在）；未知 ID → `invalidFavorite`，消息 `Favorite references an unknown track ID.`，不写入（即使已有同 ID 的失效收藏行，也保持原行）。已收藏再次 true 为 no-op：不刷新 `created_at`、rowid 不变。新收藏写入 `created_at = _now().toIso8601String()`（UTC 秒精度），无其他表改动。`favorite=false` 直接删该行；不存在/未知/失效收藏都成功 no-op；不校验 track 存在。错误消息固定英文，不回显输入/SQLite 文本。
+- `playlistIdsContainingTrack(String trackId)`：经 `_serialized` 只读；返回包含该 `track_id` 的 playlist id 集合（每次新 Set，调用方可改）；空/未知/无歌单返回空 Set；不改任何表/版本/时间戳。查询基于 `playlist_items.track_id`，不限成员顺序/歌单是否存在（`playlist_items` 有 playlist FK）。
+
+### 语义与隔离
+
+- 收藏写只改 `favorite_tracks`：不改 `tracks`（含 `manual_rank`/metadata/`is_missing`）、`scan_runs`、`library_state.order_revision`、`playback_state`、`playlists`/`playlist_items`；重扫不会清掉有效或失效收藏；歌单操作不改收藏。
+- 同一 `LibraryStore` 内所有调用按 `_serialized` 顺序执行；先发起但未 await 的写序列化，读取可见此前写；单个写失败不阻塞后续队列。
+- `setTrackFavorite` 的校验顺序：空 ID → 已知性（true 时）→ 写；`favorite=false` 的空/未知 ID 都成功 no-op。
+
+### 测试
+
+- `test/library/favorites_test.dart`（11 项）：空库/不可修改列表；增加/取消/重复 true 幂等（raw SQL 校验 rowid 与 created_at 不变）；缺失文件曲目可收藏并跨重扫保留；空 ID（true/false）/未知 ID/空白 ID 的固定错误且不写；失效收藏清理（true 对不存在 ID 报错并保留原行，false 可删）；`created_at + rowid` 排序（raw 写入乱序时间戳验证）；未 await 的并发调用按顺序、读可见性与错误不阻塞；close/reopen 持久化；与 tracks/scan_runs/library_state/manual order/playback/playlists/playlist_items 隔离；`playlistIdsContainingTrack` 多歌单/移除后/空/未知/不改数据/新 Set/排队读写与删除歌单。
+- `schema_test.dart` 更新到 v5（新表列、初始为空、无 FK 等；新增 1 项，现 5 项）；`migration_test.dart` 既有 v1/v2/v3 夹具更新到 v5 并补收藏操作，新增 v4→v5 手造夹具（含非默认 v3 歌单/缺文件/未知 track/空歌单），校验旧表 raw 行全部不变、新表空、可收藏/查询歌单归属/继续改歌单且收藏不变（新增 1 项，现 5 项；`dart format` 规范化了旧长行，断言未削弱）。
+- 验证（2026-12-25，Windows x64 + Dart 3.14.4）：`dart format --output=none --set-exit-if-changed lib test` 0；`dart analyze` No issues found；`dart test -r compact` **+209: All tests passed!**（S0 92 + S1-01 25 + S1-02 36 + S1-03 15 + S1-05 28 + S1-06 13）。
+- 测试仅用临时目录合成字节、假 metadata reader 与 SQLite 官方 DLL；无真实音频/UI/HTTP/用户曲库。
+
+### 限制与交接
+
+- **不在本包范围**：心形按钮/收藏页/最近页（收藏/最近页按计划留 S2-04）与“添加到歌单”弹层/播放页在 `apps/pc`；无收藏 HTTP 路由、无跨进程锁/WAL。本包 209 tests 不能推断 S1-06 端到端通过。
+- `created_at` 为 UTC 秒精度文本；同秒先后靠 rowid，取消后重收藏可能保留同一时间戳并排到该时间戳组末尾；无 API 暴露收藏时间；外部直接写库必须使用同格式 UTC ISO-8601 文本，否则字典序不等于时间序。
+- `listFavoriteTrackIds` 不 join tracks，失效收藏 ID 原样返回；`favorite=true` 对库中不存在 ID 总是报错并保留旧失效行，只能用 `favorite=false` 清理；ID 不 trim、大小写敏感、无长度/UUID 校验（空白 true 报错、false no-op）。
+- `playlistIdsContainingTrack` 使用 `playlist_items` 的 `(playlist_id, track_id)` 唯一索引中 `track_id` 非前导列，未另加单列索引；大库/大歌单性能未测。
+- 并发/隔离假设与既有一致：单进程单 `LibraryStore` 写者；收藏 UI 的乐观更新/回滚/焦点由 lead 的 Flutter 集成测试覆盖（合成静音 WAV + 真实 SQLite，不是用户真实曲库）。
+- 本轮 pc_core 任务仅改 `services/pc_core/**`、未 commit；lead 后续的 UI/文档/测试改动见仓库提交与 [S1-06 证据](../../docs/evidence/2026-12-25-pc-now-playing-s1-06.md)。

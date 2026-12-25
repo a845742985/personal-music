@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:pc_core/pc_core.dart';
 import 'package:personal_music_pc/all_songs_page.dart';
 import 'package:personal_music_pc/audio_probe_page.dart';
+import 'package:personal_music_pc/favorites/favorites_controller.dart';
 import 'package:personal_music_pc/library_home_view.dart';
 import 'package:personal_music_pc/library_prefs.dart';
 import 'package:personal_music_pc/pc_metadata_reader.dart';
@@ -73,6 +74,7 @@ class _HomeShellState extends State<HomeShell> {
   String _initialAllSongsSearch = '';
   Future<bool> Function()? _leaveGuard;
   PlaybackController? _playback;
+  FavoritesController? _favorites;
   bool _queueOpen = false;
   List<PlaylistSummary> _playlists = const <PlaylistSummary>[];
   String? _selectedPlaylistId;
@@ -90,6 +92,7 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
+    _favorites?.dispose();
     _playback?.dispose();
     super.dispose();
   }
@@ -161,15 +164,20 @@ class _HomeShellState extends State<HomeShell> {
         onNotice: _showNotice,
       );
       await controller.initialize();
+      final favorites = FavoritesController.fromStore(store);
+      await favorites.load();
       if (!mounted) {
+        favorites.dispose();
         controller.dispose();
         return;
       }
       final previous = _playback;
+      final previousFavorites = _favorites;
       setState(() {
         _store = store;
         _prefs = prefs;
         _playback = controller;
+        _favorites = favorites;
         _queueOpen = false;
         _rootsById = rootsById;
         _trackCount = count;
@@ -178,6 +186,7 @@ class _HomeShellState extends State<HomeShell> {
         _openError = null;
       });
       previous?.dispose();
+      previousFavorites?.dispose();
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -393,10 +402,16 @@ class _HomeShellState extends State<HomeShell> {
   Future<void> _openNowPlaying() async {
     final playback = _playback;
     final store = _store;
-    if (playback == null || store == null) return;
+    final favorites = _favorites;
+    if (playback == null || store == null || favorites == null) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => NowPlayingPage(controller: playback, store: store),
+        builder: (_) => NowPlayingPage(
+          controller: playback,
+          store: store,
+          favorites: favorites,
+          onPlaylistsChanged: () => unawaited(_reloadPlaylists()),
+        ),
       ),
     );
   }
@@ -600,7 +615,11 @@ class _HomeShellState extends State<HomeShell> {
     final store = _store;
     final prefs = _prefs;
     final playback = _playback;
-    if (store == null || prefs == null || playback == null) {
+    final favorites = _favorites;
+    if (store == null ||
+        prefs == null ||
+        playback == null ||
+        favorites == null) {
       return const SizedBox.shrink();
     }
     if (_view == _HomeView.settings) {
@@ -622,6 +641,7 @@ class _HomeShellState extends State<HomeShell> {
         reloadNonce: _playlistOpenNonce,
         store: store,
         controller: playback,
+        favorites: favorites,
         onPlaylistsChanged: () => unawaited(_reloadPlaylists()),
         onPlaylistDeleted: (id, name) =>
             unawaited(_onPlaylistDeleted(id, name)),
@@ -637,6 +657,7 @@ class _HomeShellState extends State<HomeShell> {
               ? AllSongsPage(
                   store: store,
                   prefs: prefs,
+                  favorites: favorites,
                   currentTrack: widget.currentTrack ?? playback.currentInfo,
                   onPlayTrack: _playTrack,
                   onLeaveGuardChanged: (guard) => _leaveGuard = guard,
@@ -661,7 +682,10 @@ class _HomeShellState extends State<HomeShell> {
     if (_opening) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    if (_openError != null || _store == null || _playback == null) {
+    if (_openError != null ||
+        _store == null ||
+        _playback == null ||
+        _favorites == null) {
       return Scaffold(
         body: Center(
           child: Column(
@@ -681,6 +705,7 @@ class _HomeShellState extends State<HomeShell> {
     }
     final playback = _playback!;
     final store = _store!;
+    final favorites = _favorites!;
     return Scaffold(
       body: SafeArea(
         child: Stack(
@@ -700,6 +725,7 @@ class _HomeShellState extends State<HomeShell> {
                 PlayerBar(
                   controller: playback,
                   store: store,
+                  favorites: favorites,
                   queueOpen: _queueOpen,
                   onToggleQueue: _toggleQueue,
                   onOpenNowPlaying: () => unawaited(_openNowPlaying()),

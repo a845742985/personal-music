@@ -779,6 +779,95 @@ class LibraryStore {
     });
   }
 
+  /// Lists PC-local favorite track IDs ordered by `created_at` ascending with
+  /// SQLite rowid as the tie-break for equal timestamps.
+  ///
+  /// The returned list is unmodifiable. An empty database returns an empty
+  /// list. Reads share the serial mutation queue and never modify any data.
+  Future<List<String>> listFavoriteTrackIds() {
+    return _serialized(() async {
+      final rows = await _db
+          .customSelect(
+            'SELECT track_id FROM favorite_tracks '
+            'ORDER BY created_at ASC, rowid ASC',
+          )
+          .get();
+      return List<String>.unmodifiable(
+        rows.map((row) => row.data['track_id']! as String),
+      );
+    });
+  }
+
+  /// Adds or removes the PC-local favorite mark for [trackId].
+  ///
+  /// An empty [trackId] always throws [LibraryException] with
+  /// [LibraryErrorCode.invalidFavorite]. With [favorite] `true`, the track must
+  /// exist in `tracks` (rows marked missing count as existing); an unknown ID
+  /// throws [LibraryErrorCode.invalidFavorite] and writes nothing. Favoriting
+  /// an already-favorited track is a no-op that keeps its original
+  /// `created_at`. With [favorite] `false`, the favorite row is deleted when
+  /// present; unknown IDs and absent rows succeed as a no-op, which also allows
+  /// cleaning up stale favorites. The call is one write transaction and does
+  /// not modify any other table, timestamp, or revision.
+  Future<void> setTrackFavorite({
+    required String trackId,
+    required bool favorite,
+  }) {
+    return _serialized(() {
+      return _db.transaction(() async {
+        if (trackId.isEmpty) {
+          throw const LibraryException(
+            'Favorite track ID must not be empty.',
+            code: LibraryErrorCode.invalidFavorite,
+          );
+        }
+        if (!favorite) {
+          await (_db.delete(
+            _db.favoriteTracks,
+          )..where((t) => t.trackId.equals(trackId))).go();
+          return;
+        }
+        final track = await (_db.select(
+          _db.tracks,
+        )..where((t) => t.id.equals(trackId))).getSingleOrNull();
+        if (track == null) {
+          throw const LibraryException(
+            'Favorite references an unknown track ID.',
+            code: LibraryErrorCode.invalidFavorite,
+          );
+        }
+        final existing = await (_db.select(
+          _db.favoriteTracks,
+        )..where((t) => t.trackId.equals(trackId))).getSingleOrNull();
+        if (existing != null) return;
+        await _db
+            .into(_db.favoriteTracks)
+            .insert(
+              FavoriteTracksCompanion.insert(
+                trackId: trackId,
+                createdAt: _now().toIso8601String(),
+              ),
+            );
+      });
+    });
+  }
+
+  /// Returns the IDs of all playlists whose members currently include
+  /// [trackId].
+  ///
+  /// Unknown, empty, and non-member IDs return an empty set. The returned set
+  /// is a fresh copy; this read shares the serial queue, observes every
+  /// mutation started before it, and never modifies data.
+  Future<Set<String>> playlistIdsContainingTrack(String trackId) {
+    return _serialized(() async {
+      if (trackId.isEmpty) return <String>{};
+      final rows = await (_db.select(
+        _db.playlistItems,
+      )..where((t) => t.trackId.equals(trackId))).get();
+      return <String>{for (final row in rows) row.playlistId};
+    });
+  }
+
   /// Finds a track by an absolute file path below one of the library roots.
   ///
   /// Matching is case-insensitive on Windows (root, relative path, and

@@ -1,5 +1,5 @@
 name: pc_core
-description: "personal-music PC core service: S0-06 LAN pairing/Range probe plus S1 library storage, scanning, query, sorting, manual order, albums, path lookup, playback state and playlists."
+description: "personal-music PC core service: S0-06 LAN pairing/Range probe plus S1 library storage, scanning, query, sorting, manual order, albums, path lookup, playback state, playlists, local favorites, and playlist membership lookup."
 version: 0.0.1-s0.6
 publish_to: none
 

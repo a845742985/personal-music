@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:pc_core/pc_core.dart';
+import 'package:personal_music_pc/favorites/favorites_controller.dart';
+import 'package:personal_music_pc/favorites/track_favorite_button.dart';
 import 'package:personal_music_pc/library_prefs.dart';
 
 const double _rowExtent = 64;
@@ -58,6 +60,7 @@ class AllSongsPage extends StatefulWidget {
     super.key,
     required this.store,
     required this.prefs,
+    required this.favorites,
     required this.currentTrack,
     required this.onPlayTrack,
     required this.onLeaveGuardChanged,
@@ -68,6 +71,7 @@ class AllSongsPage extends StatefulWidget {
 
   final LibraryStore store;
   final LibraryPrefsStore prefs;
+  final FavoritesController favorites;
   final ValueListenable<PcCurrentTrack?> currentTrack;
   final Future<void> Function(LibraryTrack track) onPlayTrack;
   final ValueChanged<Future<bool> Function()?> onLeaveGuardChanged;
@@ -1032,6 +1036,15 @@ class _AllSongsPageState extends State<AllSongsPage> {
                       fontSize: 12,
                       color: Color(0xFF5D6B66),
                     ),
+                  ),
+                  const SizedBox(width: 2),
+                  TrackFavoriteButton(
+                    key: ValueKey<String>('track-fav-${track.id}'),
+                    favorites: widget.favorites,
+                    trackId: track.id,
+                    title: track.title,
+                    iconSize: 18,
+                    compact: true,
                   ),
                 ],
               ),

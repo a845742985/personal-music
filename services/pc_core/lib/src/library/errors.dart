@@ -13,6 +13,7 @@ enum LibraryErrorCode {
   invalidPlaylist,
   playlistNotFound,
   playlistConflict,
+  invalidFavorite,
 }
 
 /// Failure of a library operation. Messages are safe for UI display and never

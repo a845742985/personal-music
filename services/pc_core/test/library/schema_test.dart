@@ -43,12 +43,12 @@ void main() {
     await db.close();
   });
 
-  test('schema version 4 creates all tables, columns, and indices', () async {
+  test('schema version 5 creates all tables, columns, and indices', () async {
     await db.customSelect('SELECT 1').get();
 
-    expect(db.schemaVersion, 4);
+    expect(db.schemaVersion, 5);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.first, 4);
+    expect(version.data.values.first, 5);
 
     final tables = await db
         .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -64,6 +64,7 @@ void main() {
         'playback_state',
         'playlists',
         'playlist_items',
+        'favorite_tracks',
       ]),
     );
 
@@ -167,6 +168,31 @@ void main() {
         .getSingle();
     expect(emptyPlaylistItems.data['count'], 0);
 
+    // Schema v5: PC-local favorites keyed by an arbitrary track ID, with a
+    // required text timestamp and no foreign key to tracks.
+    expect(await _columns(db, 'favorite_tracks'), <String>{
+      'track_id',
+      'created_at',
+    });
+    final favoriteColumns = await db
+        .customSelect("PRAGMA table_info('favorite_tracks')")
+        .get();
+    expect(favoriteColumns, hasLength(2));
+    final trackIdColumn = favoriteColumns.singleWhere(
+      (row) => row.data['name'] == 'track_id',
+    );
+    expect(trackIdColumn.data['pk'], 1);
+    expect(trackIdColumn.data['notnull'], 1);
+    final createdAtColumn = favoriteColumns.singleWhere(
+      (row) => row.data['name'] == 'created_at',
+    );
+    expect(createdAtColumn.data['pk'], 0);
+    expect(createdAtColumn.data['notnull'], 1);
+    final emptyFavorites = await db
+        .customSelect('SELECT COUNT(*) AS count FROM favorite_tracks')
+        .getSingle();
+    expect(emptyFavorites.data['count'], 0);
+
     final indices = await db
         .customSelect("SELECT name FROM sqlite_master WHERE type = 'index'")
         .get();
@@ -228,6 +254,8 @@ void main() {
     expect(playlistItemFks.single['on_delete'], 'CASCADE');
     expect(await _foreignKeys(db, 'playlists'), isEmpty);
     expect(await _foreignKeys(db, 'library_state'), isEmpty);
+    // Favorites are PC-local and deliberately have no foreign key to tracks.
+    expect(await _foreignKeys(db, 'favorite_tracks'), isEmpty);
 
     expect(
       await _uniqueColumnKeys(db, 'tracks'),
@@ -240,6 +268,10 @@ void main() {
     expect(
       await _uniqueColumnKeys(db, 'playlist_items'),
       containsAll(<String>['playlist_id,position', 'playlist_id,track_id']),
+    );
+    expect(
+      await _uniqueColumnKeys(db, 'favorite_tracks'),
+      contains('track_id'),
     );
   });
 
@@ -335,6 +367,67 @@ void main() {
       await (db.delete(db.playlists)..where((t) => t.id.equals('p1'))).go();
       final remaining = await db.select(db.playlistItems).get();
       expect(remaining.map((row) => row.playlistId), <String>['p2']);
+    },
+  );
+
+  test(
+    'favorite_tracks accepts arbitrary IDs, requires timestamps, and is unique',
+    () async {
+      await db.customSelect('SELECT 1').get();
+      const first = '2026-01-01T00:00:00.000Z';
+      const second = '2026-01-01T00:00:01.000Z';
+
+      // No foreign key to tracks: unknown, missing, and deleted track IDs can
+      // all be stored and removed only explicitly.
+      await db
+          .into(db.favoriteTracks)
+          .insert(
+            const FavoriteTrackRow(trackId: 'unknown-track', createdAt: first),
+          );
+      await db
+          .into(db.favoriteTracks)
+          .insert(const FavoriteTrackRow(trackId: '', createdAt: first));
+      final rows = await db
+          .customSelect(
+            'SELECT track_id FROM favorite_tracks ORDER BY rowid ASC',
+          )
+          .get();
+      expect(rows.map((row) => row.data['track_id']).toList(), <String>[
+        'unknown-track',
+        '',
+      ]);
+
+      // The primary key is track_id: a duplicate is rejected even when the
+      // timestamp differs.
+      await expectLater(
+        db
+            .into(db.favoriteTracks)
+            .insert(
+              const FavoriteTrackRow(
+                trackId: 'unknown-track',
+                createdAt: second,
+              ),
+            ),
+        throwsA(isA<Exception>()),
+      );
+      // created_at and track_id are NOT NULL.
+      await expectLater(
+        db.customStatement(
+          "INSERT INTO favorite_tracks (track_id) VALUES ('no-timestamp')",
+        ),
+        throwsA(isA<Exception>()),
+      );
+      await expectLater(
+        db.customStatement(
+          "INSERT INTO favorite_tracks (created_at) VALUES ('$second')",
+        ),
+        throwsA(isA<Exception>()),
+      );
+      final after = await db.select(db.favoriteTracks).get();
+      expect(after.map((row) => row.trackId).toSet(), <String>{
+        'unknown-track',
+        '',
+      });
     },
   );
 }

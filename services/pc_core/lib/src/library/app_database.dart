@@ -214,10 +214,26 @@ class PlaylistItems extends Table {
   ];
 }
 
+/// PC-local favorite tracks. There is deliberately no foreign key to
+/// `tracks`: stale or unknown IDs stay representable and can be removed with
+/// an explicit unfavorite. `created_at` is a UTC ISO-8601 text timestamp so
+/// `ORDER BY created_at, rowid` is chronological.
+@DataClassName('FavoriteTrackRow')
+class FavoriteTracks extends Table {
+  @override
+  String get tableName => 'favorite_tracks';
+
+  TextColumn get trackId => text().named('track_id')();
+  TextColumn get createdAt => text().named('created_at')();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{trackId};
+}
+
 /// Drift database for the PC library. Schema version 3 adds the singleton
 /// playback-state row; version 2 added manual order, stored sort/search keys,
 /// and the singleton order-revision row; version 4 adds playlists and
-/// playlist members.
+/// playlist members; version 5 adds PC-local favorite tracks.
 @DriftDatabase(
   tables: [
     LibraryRoots,
@@ -227,13 +243,14 @@ class PlaylistItems extends Table {
     PlaybackStates,
     Playlists,
     PlaylistItems,
+    FavoriteTracks,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -251,6 +268,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 4) {
         await _migrateFromV3(m);
+      }
+      if (from < 5) {
+        await _migrateFromV4(m);
       }
     },
     beforeOpen: (details) async {
@@ -288,6 +308,12 @@ class AppDatabase extends _$AppDatabase {
   Future<void> _migrateFromV3(Migrator m) async {
     await m.createTable(playlists);
     await m.createTable(playlistItems);
+  }
+
+  /// Upgrades a v4 database to v5 by adding the empty favorite-tracks table.
+  /// Existing library, order, playback, and playlist rows are untouched.
+  Future<void> _migrateFromV4(Migrator m) async {
+    await m.createTable(favoriteTracks);
   }
 
   /// Upgrades a v1 database in place without dropping rows, roots, scan runs,
