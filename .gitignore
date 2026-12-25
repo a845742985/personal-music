@@ -1,0 +1,25 @@
+# 构建产物与本地环境
+.dart_tool/
+build/
+target/
+.gradle/
+.idea/
+*.iml
+*.log
+.DS_Store
+Thumbs.db
+
+# 依赖与本地安装（PRD 原型 QA 自带其忽略规则，这里再兜底）
+**/node_modules/
+**/.venv/
+
+# 密钥/证书/本地配置永不入库
+.env
+.env.*
+*.pem
+*.key
+*.keystore
+*.jks
+*.p12
+*.pfx
+local.properties
