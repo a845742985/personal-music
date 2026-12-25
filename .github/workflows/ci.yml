@@ -93,18 +93,40 @@ jobs:
           "$BT/apksigner" verify --verbose "$APK"
 
   windows:
-    name: Flutter Windows shell build (MSVC runner)
+    name: Flutter Windows PC build with FRB (MSVC runner)
     runs-on: windows-latest
+    env:
+      # Short ASCII Cargo target dir avoids MSVC cl D8050 on long nested paths.
+      PM_CARGOKIT_TARGET_DIR: C:\pc-cargokit
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.101.0
+          components: rustfmt, clippy
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: 3.50.4
           cache: true
-      - name: Analyze and build Windows shell
+      - name: Rust core checks
+        working-directory: native/rust_core
+        shell: pwsh
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+      - name: Analyze, test, and build PC app with FRB
         working-directory: apps/pc
+        shell: pwsh
         run: |
           flutter pub get
           flutter analyze
+          flutter test
           flutter build windows --debug
+      - name: Verify built PC binary and FRB DLL exist
+        working-directory: apps/pc
+        shell: pwsh
+        run: |
+          Test-Path 'build/windows/x64/runner/Debug/personal_music_pc.exe'
+          Get-ChildItem 'build/windows/x64/plugins/pm_bridge/Debug/pm_bridge.dll' | Format-List Name,Length

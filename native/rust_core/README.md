@@ -3,7 +3,7 @@
 > **定位声明**：本目录是 S0-04 的可复核**探针**，不是完整的产品 `rust_core`，也不构成 S0 验收结论。
 > 本轮编译使用 **Rust 1.101.0 GNU 目标（x86_64-pc-windows-gnu）+ sysroot 自带的 rust-lld**，只是因为当时本机没有 MSVC/MinGW 工具链而做的探针级自救；**它不是计划锁定的 Windows MSVC 工具链**，不得据此声称工具链验收通过或 S0 通过。
 >
-> **2026-12-25 后续 PC-first 更新**：VS Build Tools 2022/MSVC 已安装，Rust 默认切换到 `stable-x86_64-pc-windows-msvc`，旧 GNU 工具链已卸载；同一源码在 MSVC 下 `cargo test` **40 passed**（后续真实听到/FRB/UI 由 `apps/pc` 接线）。下文的 GNU 构建步骤与证据是首轮探针历史记录，30 分钟长稳尚未在 MSVC 下复跑。
+> **2026-12-25 后续 PC-first 更新**：VS Build Tools 2022/MSVC 已安装，Rust 默认切换到 `stable-x86_64-pc-windows-msvc`，旧 GNU 工具链已卸载；同一源码在 MSVC 下 `cargo test` **40 passed**（后续真实听到/FRB/UI 由 `apps/pc` 接线）。下文的 GNU 构建步骤与证据是首轮 CLI 探针历史记录。**2026-12-25 后续**，线程化 `AudioEngine`（`src/engine.rs`）在 MSVC 下完成 30 分钟长稳（1,800.1 s、1,197 次起播、897 次重建、0 流错误）及真实系统音频序列测试，见 [PC 音频探针验证](../../docs/evidence/2026-12-25-pc-audio-probe.md)。
 > 未包含 Flutter UI、FRB、EQ/DSP（仅有基础增益）、元数据读写、lofty、设备热插拔监听、SQLite、HTTP 等非 S0-04 范围内容。
 
 实现内容：Symphonia 解码 MP3/FLAC/WAV 到 f32 PCM → 基础线性增益 + 硬削波保护 → cpal 0.18.2 WASAPI 共享输出；按曲目**源采样率**开流，采样率/声道/输出格式变化时重建流；44.1/48/96 kHz 混采切实测；交互 stdin 控制与 `--scripted` 自动演示。
@@ -167,6 +167,7 @@ pm-audio help
 10. stdin EOF 继续播放、播放中 `quit`（exit 0, stop_reason=quit）。
 11. **30 分钟长稳（主会话执行）**：`play` 4 首混采样率 `--loop --seconds 1800 --gain 0.01`，实际 1,801 s，exit 0 / `seconds_limit`；1,201 起播、900 次重建（avg gap 7.710 ms，max 114.342 ms）、300 次同格式复用；`stream_errors=0`、`decode_failures=0`、`clipped_samples=0`；CPU 16.75 s / 1,786.9 s（约 0.94% 单核）；Working Set 16.8–17.4 MB。详见 [30 分钟长稳证据](../../docs/evidence/2026-12-25-audio-soak.md)。
 12. **rustfmt 后重建复核**：源码经 `cargo fmt` 后重新 `cargo build`，当前二进制 SHA-256 `82A58D499C59533FA5805E1485728E7877F79EADB5666C8A78C4E90CB99291A6`；重跑 `--scripted --seconds 12` exit 0，`rebuild_count=3`、`frames_rendered_session=326404`、`stream_errors=0`（`evidence/play-scripted-postfmt.log`）。30 分钟长稳运行的是格式化前的二进制 `7AAF7117…B7E19D4F`。
+13. **新 `AudioEngine` 30 分钟长稳（MSVC，2026-12-25 后续）**：`engine_soak.exe 1800`，4 个混采率 fixture 循环，安静增益 0.01；1,800.1 s、1,197 次起播、897 次重建（avg gap 7.583 ms，max 50.994 ms）、299 次复用、0 流错误；CPU 17.92 s，Working Set 15.8–20.0 MB。真实系统音频序列（44.1→48→96→44.1，96k 为离线派生）16 s、6 次重建、0 流错误。详见 [PC 音频探针验证](../../docs/evidence/2026-12-25-pc-audio-probe.md)。
 
 ## 测试覆盖（`cargo test` 40 项）
 
@@ -177,7 +178,7 @@ pm-audio help
 
 ## 未验证、限制与偏离（如实列出）
 
-- **30 分钟长稳已完成但早于 `cargo fmt`**：1,801 s、exit 0、0 流错误/0 解码失败/0 削波（[长稳证据](../../docs/evidence/2026-12-25-audio-soak.md)）；运行的是格式化前构建的二进制 `7AAF71178E466FD3DECB5A5E9067B6A31135C3801A35C08D2B0FD1D3B7E19D4F`。源码仅经 `cargo fmt` 后重建为 `82A58D499C59533FA5805E1485728E7877F79EADB5666C8A78C4E90CB99291A6` 并重跑短测通过；未在格式化后的二进制上重跑完整 30 分钟。
+- **CLI 探针的 30 分钟长稳早于 `cargo fmt`**：1,801 s、exit 0、0 流错误/0 解码失败/0 削波（[长稳证据](../../docs/evidence/2026-12-25-audio-soak.md)）；运行的是格式化前构建的二进制 `7AAF71178E466FD3DECB5A5E9067B6A31135C3801A35C08D2B0FD1D3B7E19D4F`，未在格式化后的二进制上重跑完整 30 分钟。后续新 `AudioEngine` 的 30 分钟长稳已在 MSVC + 格式化后代码上完成（见第 13 项与新证据）。
 - **未做声学/回环录音或人耳听音核验**：“真实输出”指 WASAPI 共享流成功打开、cpal 回调按实时节奏渲染并消费了预期帧数、无流错误、退出码 0。默认设备是 USB 音频端点，但本探针没有测量物理扬声器是否发声或音量。
 - **u16 输出在真实设备上不可用**：cpal 0.18.2 的 WASAPI 后端只声明 u8/i16/i24/i32/i64/f32/f64（`devices` 可见），不声明 u16；`--format u16` 以清晰错误失败（exit 1），没有静默回退。u16 转换/削波只有单测覆盖。
 - **只实测了默认设备**（及用名字/序号选中的同一端点）；其余 5 个端点（HDMI/Steam 虚拟设备等）未起流验证；未测试默认设备切换、热插拔、流无效/设备丢失后的恢复（cpal 流错误仅记录并计入退出码，不自动重建）。

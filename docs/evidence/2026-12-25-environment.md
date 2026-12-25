@@ -66,4 +66,4 @@ adb devices -l
 - Rust 默认切换为 `stable-x86_64-pc-windows-msvc`；旧 GNU 探针工具链已卸载（Cargokit 按工具链列表选 stable，保留 GNU 会错用 mingw）。MSVC 下 `native/rust_core` 40 tests 通过。
 - FRB 2.13.0 codegen 已放在 `D:\toolchains\flutter_rust_bridge_codegen\v2.13.0`；`apps/pc` 已接入本地 `pm_bridge` 桥接 crate + Cargokit。详细证据见 [PC 工具链与 FRB 接入验证](2026-12-25-pc-toolchain.md)。
 - `scripts/env.ps1` 现为 MSVC-only（不再设置 GNU RUSTFLAGS；加入 CMake/Ninja/FRB 路径与 `PM_CARGOKIT_TARGET_DIR=D:\pc-cargokit`）；本机构建请用 `scripts/pc-build.ps1`（通过 subst ASCII 盘 P: 规避本机中文路径的 MSBuild/CMake 重跑乱码；首次真正 clean 构建 exit 0）。
-- 仍未完成：真实音频引擎通过 FRB 暴露给 Flutter、产品 UI、真实播放/暂停/seek 与 30 分钟复核；当前 `apps/pc/lib/main.dart` 是 quickstart demo。"
+- 后续（约 12:17–13:05）已完成真实音频引擎经 FRB 接入、探针 UI、播放/暂停/seek/下一首/停止 e2e、真实系统音频序列与新引擎 30 分钟长稳；PC-first P0 通过（带限制），详见 [PC 音频探针验证](2026-12-25-pc-audio-probe.md)。`apps/pc` 当前已不是 quickstart demo。仍未完成：P1/S1 产品曲库与队列、Windows release/安装包、Android 真机/LAN、CI 远端。"

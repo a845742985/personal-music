@@ -26,12 +26,14 @@
 - [x] VS Build Tools 2022 已由用户 UAC 授权安装到 `D:\toolchains\vs2022-buildtools`（17.14.47；MSVC 14.44.35207；Windows SDK 10.0.26100；CMake 3.31.6；Ninja 1.12.1）；`flutter doctor -v` 的 Windows 项绿色。
 - [x] Rust 切到 `stable-x86_64-pc-windows-msvc`，卸载 GNU 工具链；`native/rust_core` 以 MSVC 重跑 40 tests 通过。
 - [x] FRB codegen 2.13.0（官方 digest 核对）与 `flutter_rust_bridge_codegen integrate` 完成；`apps/pc/rust` 为 `pm_bridge` 桥接 crate，`apps/pc/rust_builder` 为 Cargokit 集成。
-- [x] `apps/pc` `flutter analyze` 0 issue；Windows debug 构建成功（含 FRB demo 桥接）。本机中文路径的绕行（`chcp 65001`、`PM_CARGOKIT_TARGET_DIR=D:\pc-cargokit`、`scripts/pc-build.ps1` 的 subst ASCII 盘）已验证；详见证据。
-- [ ] 真实音频引擎暴露给 FRB（多曲目队列、输出设备、播放/暂停/seek、结束自动推进）— **进行中，尚未实现**。
-- [ ] 替换 quickstart demo 为最小产品 UI，真实试听 3–5 首并验证 44.1/48/96 kHz 切歌、seek/暂停、30 分钟稳定。
-- [ ] P0 退出门验收、30 分钟复核与文档证据后，才进入 P1。
+- [x] `apps/pc` `flutter analyze` 0 issue；Windows debug 构建成功。本机中文路径的绕行（`chcp 65001`、`PM_CARGOKIT_TARGET_DIR=D:\pc-cargokit`、`scripts/pc-build.ps1` 的 subst ASCII 盘）已验证；详见证据。
+- [x] 真实音频引擎暴露给 FRB（`native/rust_core/src/engine.rs` 线程化 `AudioEngine`；`apps/pc/rust/src/api/audio.rs` 提供设备、播放/暂停/seek/下一首/停止/快照；多曲目队列、结束自动推进）。
+- [x] 替换 quickstart demo 为最小产品 UI（`audio_probe_page.dart`：文件选择、设备、循环、播放/暂停/下一首/停止、进度 seek、状态/错误）；`flutter analyze` 0 issue、单元测试 1 通过、FRB 桥接冒烟 1 通过、完整播放/暂停/seek/切歌/停止 e2e 1 通过。
+- [x] 真实音频内容 4 文件（Windows 系统音频 x3 + 由 48k 真实音频离线重采样到 96k 的 FLAC）：44.1→48→96→44.1 序列 16 s、exit 0、6 次重建、0 流错误；96k 派生文件不是原生 96k 录音（限制已记）。
+- [x] 新引擎 30 分钟长稳：1,800.1 s、exit 0、1,197 次起播、897 次重建（avg gap 7.583 ms，max 50.994 ms）、299 次复用、0 流错误；CPU 17.92 s（≈0.995% 单核），Working Set 15.8–20.0 MB；使用合成夹具 + 0.01 安静增益。
+- [x] P0 退出门 / 30 分钟复核 / 文档证据完成；**lead 判定 PC-first P0 通过**（带物理可闻性未独立确认、30 分钟用合成夹具、96k 真实文件为离线派生等限制）。可进入 P1；这不等于原始三项链路的 S0 通过。
 
-证据：[PC 工具链与 FRB 接入验证](../evidence/2026-12-25-pc-toolchain.md)。本机构建入口：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\pc-build.ps1`（可加 `-Clean`/`-Release`）；CI/ASCII 路径不需要 subst。
+证据：[PC 工具链与 FRB 接入验证](../evidence/2026-12-25-pc-toolchain.md)、[PC 音频探针验证](../evidence/2026-12-25-pc-audio-probe.md)。本机构建入口：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\pc-build.ps1`（可加 `-Clean`/`-Release`）；CI/ASCII 路径不需要 subst。下一步：P1（S1）PC 曲库/扫描/SQLite/队列/歌单等。
 
 ## 4. 立即要做的 P0 动作（原始清单）
 
@@ -43,6 +45,6 @@
 
 ## 5. 当前不做/未验证（截至本计划建立时）
 
-- ~~尚未安装 MSVC/CMake~~（已解除）；当前 P0 未完成的原因是真实音频引擎/产品 UI/30 分钟复核还没做，Windows + FRB demo 已能构建。
+- ~~尚未安装 MSVC/CMake~~（已解除）；~~真实音频引擎/UI/30 分钟~~已按 P0 证据完成（带限制）。
 - Android 真机、LAN 手机端、防火墙与 CI 远端仍按之前记录未验证；APK/骨架只作为已保留的阶段性资产。
 - GitHub 远端推送仍阻塞；PC 开发可继续在本地提交，推送与远端 CI 属所有者解锁项。

@@ -1,6 +1,6 @@
 # PC 工具链安装与 FRB 接入验证（2026-12-25 后续）
 
-> 执行：lead 主会话 + 用户 UAC 提权；时间约 11:44–12:10 +08:00｜本轮为 PC-first 计划 P0 的工具链与桥接基础，**尚未接真实音频引擎/产品 UI**，不代表 S0-04 完成。
+> 执行：lead 主会话 + 用户 UAC 提权；时间约 11:44–12:10 +08:00｜本文件记录 P0 的工具链与 FRB 桥接里程碑；成稿时尚未接真实音频引擎/产品 UI。后续真实音频探针、UI 与 e2e/30 分钟验证见 [PC 音频探针验证](2026-12-25-pc-audio-probe.md)。
 
 ## 1. 用户授权与安装
 
@@ -35,6 +35,6 @@
 ## 4. 当前验证结果与边界
 
 - `apps/pc`：`flutter analyze --no-pub` → No issues found；`flutter build windows --debug` → exit 0；生成 `build/windows/x64/runner/Debug/personal_music_pc.exe`（1,028,608 B）和 `build/windows/x64/plugins/pm_bridge/Debug/pm_bridge.dll`（886,272 B，SHA-256 `DDFB908C0F5F608699E0712CDADF9979ACF5527F6D786A301A90F7ADBCEB21CE`）。
-- 已验证的是“Flutter Windows + 本地 Rust crate + FRB 2.13 生成物 + Cargokit 构建”可产出可执行文件；**尚未完成**：把 `native/rust_core` 真实解码/WASAPI 引擎暴露给 FRB、产品 UI、真实音频播放/暂停/seek、30 分钟复跑、FRB 运行时 UI 自动化验证。当前 `apps/pc/lib/main.dart` 是 FRB quickstart demo，不是产品页面。
-- 运行过 demo exe 的启动冒烟尝试，但命令因 GUI 子进程句柄挂起未拿到可靠结论；不以该次尝试作为运行时验收。
+- 截至工具链里程碑，已验证的是“Flutter Windows + 本地 Rust crate + FRB 2.13 生成物 + Cargokit 构建”可产出可执行文件；当时的 `apps/pc/lib/main.dart` 是 FRB quickstart demo。**后续（约 12:17–13:05）已完成**：真实 `AudioEngine` 暴露给 FRB、探针 UI、FRB 桥接冒烟、播放/暂停/seek/下一首/停止 e2e、真实系统音频序列和新引擎 30 分钟长稳；详见 [PC 音频探针验证](2026-12-25-pc-audio-probe.md)。
+- 曾尝试启动 demo exe，但命令因 GUI 子进程句柄挂起未拿到可靠结论；该次尝试不作为运行时验收；运行时验收以上述后续集成测试为准。
 - 本机重启后 subst P: 映射会消失；需用 `scripts/pc-build.ps1` 或在构建前重建。`P:` 被其它映射占用时脚本会报错。

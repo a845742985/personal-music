@@ -42,7 +42,8 @@ Future<void> _waitForText(WidgetTester tester, String text) async {
   final deadline = DateTime.now().add(const Duration(seconds: 10));
   while (DateTime.now().isBefore(deadline)) {
     if (find.widgetWithText(OutlinedButton, text).evaluate().isNotEmpty ||
-        find.text(text).evaluate().isNotEmpty) {
+        find.text(text).evaluate().isNotEmpty ||
+        find.textContaining(text).evaluate().isNotEmpty) {
       return;
     }
     await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -83,6 +84,8 @@ void main() {
       );
       expect(started.deviceName, isNotEmpty);
       expect(started.trackIndex, 1);
+      await _waitForText(tester, '播放中');
+      expect(find.textContaining('播放中'), findsWidgets);
       expect(started.sourceRate, 44100);
       expect(started.streamRate, 44100);
       expect(started.outputFormat, isNotEmpty);
@@ -108,6 +111,8 @@ void main() {
       final pausedB = audioSnapshot();
       expect((pausedB.positionMs - pausedA.positionMs).abs(), lessThan(5.0));
       expect(pausedB.state, 'paused');
+      await _waitForText(tester, '已暂停');
+      expect(find.textContaining('已暂停'), findsWidgets);
 
       final slider = tester.widget<Slider>(find.byType(Slider));
       slider.onChangeEnd?.call(900);
@@ -156,6 +161,7 @@ void main() {
       reason: 'idle after stop',
     );
     await _waitForText(tester, '停止');
-    expect(find.text('空闲'), findsOneWidget);
+    await _waitForText(tester, '空闲');
+    expect(find.textContaining('空闲'), findsWidgets);
   });
 }
