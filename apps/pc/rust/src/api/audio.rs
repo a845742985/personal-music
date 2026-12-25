@@ -1,0 +1,183 @@
+//! FRB-exposed audio API for the PC probe. Keep this layer thin: the audio
+//! engine and decoding live in `native/rust_core` (`pm-audio`).
+
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+
+use anyhow::{Result, anyhow};
+use pm_audio::engine::{AudioEngine, EngineSnapshot};
+use pm_audio::output::list_output_devices;
+
+#[derive(Clone, Debug)]
+pub struct AudioDeviceInfo {
+    pub index: u32,
+    pub name: String,
+    pub id: String,
+    pub is_default: bool,
+    pub default_sample_rate: Option<u32>,
+    pub default_channels: Option<u16>,
+    pub default_format: Option<String>,
+    pub supported_sample_rates: Vec<u32>,
+}
+
+#[derive(Clone, Debug)]
+pub struct AudioSnapshot {
+    pub state: String,
+    pub track_index: u32,
+    pub track_count: u32,
+    pub track_name: String,
+    pub track_path: String,
+    pub position_ms: f64,
+    pub duration_ms: f64,
+    pub source_rate: u32,
+    pub stream_rate: u32,
+    pub source_channels: u16,
+    pub stream_channels: u16,
+    pub output_format: String,
+    pub device_name: String,
+    pub paused: bool,
+    pub finished: bool,
+    pub looping: bool,
+    pub rebuild_count: u32,
+    pub stream_open_count: u32,
+    pub stream_reuse_count: u32,
+    pub stream_errors: u32,
+    pub error: String,
+}
+
+impl AudioSnapshot {
+    fn idle() -> Self {
+        Self {
+            state: "idle".to_string(),
+            track_index: 0,
+            track_count: 0,
+            track_name: String::new(),
+            track_path: String::new(),
+            position_ms: 0.0,
+            duration_ms: 0.0,
+            source_rate: 0,
+            stream_rate: 0,
+            source_channels: 0,
+            stream_channels: 0,
+            output_format: String::new(),
+            device_name: String::new(),
+            paused: false,
+            finished: false,
+            looping: false,
+            rebuild_count: 0,
+            stream_open_count: 0,
+            stream_reuse_count: 0,
+            stream_errors: 0,
+            error: String::new(),
+        }
+    }
+
+    fn from_engine(snapshot: EngineSnapshot) -> Self {
+        Self {
+            state: snapshot.state,
+            track_index: snapshot.track_index,
+            track_count: snapshot.track_count,
+            track_name: snapshot.track_name,
+            track_path: snapshot.track_path,
+            position_ms: snapshot.position_ms,
+            duration_ms: snapshot.duration_ms,
+            source_rate: snapshot.source_rate,
+            stream_rate: snapshot.stream_rate,
+            source_channels: snapshot.source_channels,
+            stream_channels: snapshot.stream_channels,
+            output_format: snapshot.output_format,
+            device_name: snapshot.device_name,
+            paused: snapshot.paused,
+            finished: snapshot.finished,
+            looping: snapshot.looping,
+            rebuild_count: snapshot.rebuild_count,
+            stream_open_count: snapshot.stream_open_count,
+            stream_reuse_count: snapshot.stream_reuse_count,
+            stream_errors: snapshot.stream_errors.min(u32::MAX as u64) as u32,
+            error: snapshot.error,
+        }
+    }
+}
+
+static ENGINE: OnceLock<Mutex<Option<AudioEngine>>> = OnceLock::new();
+
+fn with_engine<T>(work: impl FnOnce(&AudioEngine) -> Result<T>) -> Result<T> {
+    let mut guard = ENGINE
+        .get_or_init(|| Mutex::new(None))
+        .lock()
+        .map_err(|_| anyhow!("音频引擎状态锁已损坏"))?;
+    if guard.is_none() {
+        *guard = Some(AudioEngine::start());
+    }
+    work(guard.as_ref().expect("engine just initialized"))
+}
+
+/// List WASAPI output devices. Selector accepted by `audio_play` is the returned
+/// `id` (preferred) or the exact/unique-substring `name`.
+pub fn audio_list_devices() -> Result<Vec<AudioDeviceInfo>> {
+    let devices = list_output_devices().map_err(|err| anyhow!("{err:#}"))?;
+    Ok(devices
+        .into_iter()
+        .map(|device| AudioDeviceInfo {
+            index: device.index as u32,
+            name: device.name,
+            id: device.id,
+            is_default: device.is_default,
+            default_sample_rate: device.default_sample_rate,
+            default_channels: device.default_channels,
+            default_format: device.default_format,
+            supported_sample_rates: device.supported_sample_rates,
+        })
+        .collect())
+}
+
+/// Decode `paths` and start playing them in order. `device` is an id/name/1-based
+/// index; `None` follows the current default output device. Blocks until the
+/// first stream is running or returns an error (FRB runs it off the UI thread).
+pub fn audio_play(
+    paths: Vec<String>,
+    device: Option<String>,
+    looping: bool,
+) -> Result<()> {
+    if paths.is_empty() {
+        return Err(anyhow!("没有选择音频文件"));
+    }
+    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    let device = device.filter(|value| !value.trim().is_empty());
+    with_engine(|engine| engine.play(paths, device, looping).map_err(anyhow::Error::msg))
+}
+
+pub fn audio_toggle_pause() -> Result<()> {
+    with_engine(|engine| engine.toggle_pause().map_err(anyhow::Error::msg))
+}
+
+pub fn audio_seek_ms(ms: f64) -> Result<()> {
+    with_engine(|engine| engine.seek_ms(ms).map_err(anyhow::Error::msg))
+}
+
+pub fn audio_next() -> Result<()> {
+    with_engine(|engine| engine.next().map_err(anyhow::Error::msg))
+}
+
+pub fn audio_stop() -> Result<()> {
+    with_engine(|engine| engine.stop().map_err(anyhow::Error::msg))
+}
+
+/// Cheap synchronous snapshot for a UI poll timer. If the engine has not been
+/// started yet, returns an idle snapshot without spawning audio work.
+#[flutter_rust_bridge::frb(sync)]
+pub fn audio_snapshot() -> AudioSnapshot {
+    let Some(lock) = ENGINE.get() else {
+        return AudioSnapshot::idle();
+    };
+    let guard = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    match guard.as_ref() {
+        Some(engine) => AudioSnapshot::from_engine(engine.snapshot()),
+        None => AudioSnapshot::idle(),
+    }
+}
+
+#[flutter_rust_bridge::frb(init)]
+pub fn init_app() {
+    flutter_rust_bridge::setup_default_user_utils();
+}

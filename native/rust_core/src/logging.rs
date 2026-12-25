@@ -26,7 +26,13 @@ pub fn event(event: &str, fields: Value) {
             map.insert(key, value);
         }
     }
-    println!("{}", Value::Object(map));
+    // Do not panic when stdin/stdout are absent (e.g. a Windows GUI host).
+    use std::io::Write as _;
+    let line = Value::Object(map).to_string();
+    let stdout = std::io::stdout();
+    let mut lock = stdout.lock();
+    let _ = writeln!(lock, "{line}");
+    let _ = lock.flush();
 }
 
 /// Round a float to a fixed number of decimals to keep logs stable and readable.

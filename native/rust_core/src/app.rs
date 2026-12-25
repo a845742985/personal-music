@@ -116,52 +116,52 @@ fn lock_state(state: &Arc<Mutex<RenderState>>) -> MutexGuard<'_, RenderState> {
 
 /// Stream identity: a new stream is built whenever any of these changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct StreamKey {
-    sample_rate: u32,
-    channels: u16,
-    format: OutputFormat,
+pub(crate) struct StreamKey {
+    pub(crate) sample_rate: u32,
+    pub(crate) channels: u16,
+    pub(crate) format: OutputFormat,
 }
 
-struct ActiveStream {
-    stream: Stream,
-    key: StreamKey,
+pub(crate) struct ActiveStream {
+    pub(crate) stream: Stream,
+    pub(crate) key: StreamKey,
 }
 
-struct LoadedTrack {
+pub(crate) struct LoadedTrack {
     /// File name only (never the directory) for logs.
-    file: String,
-    track: DecodedTrack,
+    pub(crate) file: String,
+    pub(crate) track: DecodedTrack,
 }
 
-struct Player {
-    device: cpal::Device,
-    device_summary: DeviceSummary,
-    requested_format: Option<OutputFormat>,
-    gain: f32,
-    looping: bool,
-    state: Arc<Mutex<RenderState>>,
-    stream_errors: Arc<Mutex<Vec<String>>>,
-    stream: Option<ActiveStream>,
+pub(crate) struct Player {
+    pub(crate) device: cpal::Device,
+    pub(crate) device_summary: DeviceSummary,
+    pub(crate) requested_format: Option<OutputFormat>,
+    pub(crate) gain: f32,
+    pub(crate) looping: bool,
+    pub(crate) state: Arc<Mutex<RenderState>>,
+    pub(crate) stream_errors: Arc<Mutex<Vec<String>>>,
+    pub(crate) stream: Option<ActiveStream>,
     /// Number of stream rebuilds after the initial stream was opened.
-    rebuilds: u32,
+    pub(crate) rebuilds: u32,
     /// Number of streams built in total (initial open + rebuilds).
-    builds: u32,
+    pub(crate) builds: u32,
     /// Number of times the existing stream was reused for the next track.
-    reuses: u32,
-    total_rebuild_gap_ms: f64,
-    total_rebuild_build_ms: f64,
-    total_reuse_gap_ms: f64,
-    stream_error_count: u64,
-    tracks: Vec<LoadedTrack>,
-    started_tracks: u32,
-    start_failures: u32,
+    pub(crate) reuses: u32,
+    pub(crate) total_rebuild_gap_ms: f64,
+    pub(crate) total_rebuild_build_ms: f64,
+    pub(crate) total_reuse_gap_ms: f64,
+    pub(crate) stream_error_count: u64,
+    pub(crate) tracks: Vec<LoadedTrack>,
+    pub(crate) started_tracks: u32,
+    pub(crate) start_failures: u32,
 }
 
 impl Player {
     /// Try to start the track at `start_idx`. On failure, log it and try the next
     /// track in queue order. At most `tracks.len()` attempts are made, so a
     /// looping queue whose tracks all fail still terminates.
-    fn start_from(&mut self, start_idx: usize, reason: &str, queue: &mut Queue) -> bool {
+    pub(crate) fn start_from(&mut self, start_idx: usize, reason: &str, queue: &mut Queue) -> bool {
         let mut index = start_idx;
         let attempts = self.tracks.len().max(1);
         for _ in 0..attempts {
@@ -378,7 +378,7 @@ impl Player {
     }
 
     /// Collect and log cpal stream errors queued by the audio callback.
-    fn drain_stream_errors(&mut self) -> usize {
+    pub(crate) fn drain_stream_errors(&mut self) -> usize {
         let drained: Vec<String> = {
             let mut guard = self
                 .stream_errors
