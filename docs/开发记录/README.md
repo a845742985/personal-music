@@ -1,102 +1,109 @@
 # personal-music 开发记录
 
-> 本文件是随开发滚动更新的总台账；每次开发开始、关键节点与结束时更新。详细命令输出和日志索引放 [S0 证据索引](../evidence/S0.md)，不把日志原文堆进本文件。
+> 本文件随开发滚动更新；本次记录覆盖 2026-12-25 首轮 S0 开发。命令/日志索引放 [S0 证据](../evidence/S0.md)，细节文档放 `docs/evidence/`，不把完整日志堆入本文件。
 
 | 字段 | 当前值 |
 | --- | --- |
-| 当前切片 | **S0 骨架与声音**（29.5–45 人日；按 45 人日上界管理） |
-| 本轮开始 | 2026-12-25（Asia/Shanghai） |
-| 统筹 | 主会话 `lead`（负责范围取舍、集成与最终判定） |
-| 阶段状态 | **进行中；S0 未通过**（已有探针/骨架和可复核证据，未满足三条真实链路退出门） |
-| 下一个决策点 | S0 退出门评审：三条真实链路 + 工具链可重建 |
+| 当前切片 | **S0 骨架与声音**（计划 29.5–45 人日） |
+| 本轮开发 | 2026-12-25（Asia/Shanghai）09:34 起，约 1h40m 墙钟（多角色并行） |
+| 统筹/判定 | 主会话 `lead`（用户授权决定第一阶段做到什么程度） |
+| 本轮状态 | **已收束；S0 未通过**（有真实可复核探针/骨架与证据，硬退出门未闭合） |
+| 下一个决策点 | 解除 MSVC/CMake、Android 真机、明文方案等所有者条件后，再按 S0 退出门重评审 |
 
 ## 1. 本轮范围判定（主会话）
 
-用户要求按 v2.0 开发计划推进第一阶段（S0），并授权主会话根据上下文与进度决定完成程度。本轮的判定原则：
+用户要求按 [v2.0 开发计划](../开发计划/README.md) 推进第一阶段（S0），并授权主会话根据上下文与进度决定做到什么程度。主会话的判定：
 
-1. **不把未实测项写成通过**：S0 退出门仍以 [02-V1执行清单与验收.md](../开发计划/02-V1执行清单与验收.md) 的 S0 条款为准。
-2. **优先打通真实链路**：先做可复现的 Windows 音频最小链路与 LAN 配对/Range 服务，再补 Android 工程与构建；不堆完整 UI。
-3. **外部阻塞如实记录**：当前无管理员权限（无法安装 Visual Studio C++ 工具链）；adb 无连接设备（无法完成 Android 真机音频/后台验收）。这些是待解除条件，不是通过项。
-4. **本轮交付边界**由实际结果回填；若 S0 不能整体关闭，则记录为部分完成并给出继续/缩范围/停止建议，不移动退出门。
+1. **S0 退出门不移动**：仍以 [02-V1执行清单与验收.md](../开发计划/02-V1执行清单与验收.md) 为准；三条真实链路（Windows 真实音频+Flutter/FRB、Android 真机后台、LAN 手机端流式）与可重建工具链有任何一项未达，就不能说 S0 通过。
+2. **在阻塞下优先产出可复核的可行性证据**：本轮完成 Dart LAN 服务端探针、Rust 真实 WASAPI 探针（含 30 分钟长稳）、Android Flutter/Media3 骨架与 arm64 debug APK 构建、独立 QA 复核与修复；不把只验证了一半的链当作完成。
+3. **外部阻塞如实记录**：本机无管理员，不能安装 Visual Studio MSVC/CMake；adb 无真机（无安装/播放/通知/后台验收）；GitHub 直连不通且不向第三方代理交出已存凭据；Android 局域网明文方案与 v2.0“只放开用户私网”的存在实现冲突，待所有者裁决。
+4. **本轮交付层级**：可诚实宣称“本地基线已冻结、工具链/探针/Android 构建骨架有实测证据、已完成独立 QA 并修复 3 个 P1”；**不宣称**“S0 完成/Windows Flutter 可播/Android 真机可播/LAN 已打通/CI 已通过”。
 
 ## 2. 任务看板
 
-状态口径：`待开始` / `进行中` / `已完成（有证据）` / `阻塞（外部条件）` / `未验证`。
+状态口径：`已完成（有证据）` / `部分完成` / `阻塞（外部条件）` / `未验证` / `进行中`。
 
-| 任务 | 内容 | 状态 | 本阶段证据 / 阻塞 |
+| 任务 | 内容 | 状态 | 本阶段结果 / 阻塞 |
 | --- | --- | --- | --- |
-| S0-01 | 基线入库与 LICENSE | 部分完成（远端未验证） | 本地 commit `9c6e172`、tag `s0-baseline-2026-12-25`；265 文件、MIT LICENSE、docs/PRD 已 tracked；远端推送被认证/网络阻塞，不能算通过 |
-| S0-02 | 工具链与版本 | 部分完成（关键缺口） | Flutter 3.50.4/Dart 3.14.4、Rust 1.101 GNU+rust-lld、JDK 17、Android SDK 36、adb 已落地 D 盘；无 MSVC/CMake，Windows 构建阻塞；无真机 |
-| S0-03 | 仓库骨架与 CI | 部分完成（CI/Windows 未闭合） | Flutter Android 壳、`android_media` 插件、PC Windows 壳、共享契约已建立；app/pc/plugin analyze 0 issue；Android arm64 debug APK 构建成功（89.9MB，定稿 SHA-256 `2EA483…2EDB`，v2 debug 签名验证通过）；`.github/workflows/ci.yml` 已写，**未在远端执行**；Windows Flutter/FRB 仍未构建 |
-| S0-04 | Windows 真实音频 | 探针通过；验收未通过 | Rust CLI：40 tests、fmt/clippy 通过；默认 WASAPI 端点混采播出；**30 分钟长稳完成**（1801s，exit 0，1,201 曲目起播，900 次重建 avg gap 7.71ms，0 流错误/0 解码失败/0 削波，CPU 约 0.94% 单核，WS 16.8–17.4MB）；无 Flutter UI/FRB/MSVC、无回环/人耳确认 |
-| S0-05 | Android 真实音频 | 阻塞（设备） | Media3 `PlaybackService`（唯一播放真源、无 headless）与 MethodChannel 探针已构建进仅 arm64 debug APK；minSdk 26/target 36/compile 36；通知权限请求代码/权限声明/服务声明已核对；**adb 为空，真机安装/出声/通知/锁屏/后台/权限/重建全部未验证**，不通过 |
-| S0-06 | 最小 LAN 流式与配对 | 服务端探针完成；端到端未验证 | `pc_core` + `pm_contract`：102 tests 全过（14+88），analyze 0 issue；真实 HTTP 回环验证 PIN 一次性/过期/锁定、Bearer 401、Range 206/416、日志脱敏；**无 Android 客户端、无 LAN 真机、无防火墙验证**，不通过 |
-| S0-07 | 实测与重估 | 进行中（不校准周期估算） | 30 分钟长稳和 Android 构建已出结果；本轮为多角色并行，墙钟/角色投入不等同单人有效人日，不能据 1 次会话重算 S1–S5；待独立 QA 与所有者解锁条件后做正式 S0 评审 |
+| S0-01 | 基线入库与 LICENSE | 部分完成（远端未验证） | 本地 commit `9c6e172`（265 文件、docs/PRD 入库、MIT LICENSE、标签 `s0-baseline-2026-12-25`）；远端推送因认证/网络阻塞未完成，不能算通过 |
+| S0-02 | 工具链与版本 | 部分完成（关键缺口） | Flutter 3.50.4 / Dart 3.14.4 / Rust 1.101 GNU+rust-lld / JDK 17.0.21.1 / Android SDK 36 / NDK 28.2 / rustfmt+clippy 均落 D 盘并有命令证据；**无 MSVC/CMake**、无真机 |
+| S0-03 | 仓库骨架与 CI | 部分完成（CI/Windows 未闭合） | Dart 契约/服务、Rust CLI、Flutter Android/PC 壳、`android_media` 插件、CI YAML 已建立；Android 构建/测试通过；**Windows Flutter/FRB 未构建**，**CI 未在远端执行** |
+| S0-04 | Windows 真实音频 | 探针有证据；验收未通过 | Rust CLI：40 tests、fmt/clippy；真实默认 WASAPI 端点 44.1/48/96 kHz 混采播放、暂停/seek/续播成功；**30 分钟长稳完成**（1,801 s、exit 0、0 流错误/0 解码失败/0 削波）；无 Flutter UI/FRB/MSVC、无回环/人耳确认 |
+| S0-05 | Android 真机音频 | 阻塞（设备） | Media3 `PlaybackService`（唯一真源、无 headless）与 MethodChannel 探针、controller allowlist、通知权限状态/清理已实现；arm64 debug APK 构建/签名/16KB 对齐验证通过；Kotlin 12 tests；**adb 为空，所有真机行为未验证** |
+| S0-06 | 最小 LAN 配对与流式 | 服务端探针完成；端到端未验证 | Dart 103 tests（14+89）通过；真实 CLI HTTP 冒烟通过（PIN 一次性/TTL/锁定、Bearer 401、Range 206/416、错路径 404、删除文件 JSON 404 且无路径/栈泄漏、日志脱敏）；**无 Android 客户端/无 LAN 真机/无防火墙验证** |
+| S0-07 | 实测与重估 | 部分完成（不校准周期估算） | 角色投入/墙钟/测试/阻塞已记录；缺少单人有效工时数据，S0 未关闭，不能据多人并行会话重算 S1–S5 人日/日历；见 §5 与 [技术决策](技术决策-S0.md) |
 
 ## 3. 角色分工与主会话判定
 
-| 角色 | 职责 | 产出 | 主会话判定 |
+| 角色 | 职责与产出 | 主会话判定 |
+| --- | --- | --- |
+| `lead`（主会话） | 范围取舍、基线/文档、集成、独立复测、安全与文档修复、最终判定 | 最终判定人；对未验证项不背书 |
+| `plan-auditor` | S0 范围/退出门/诚实性审计；结论：当前 S0 不通过，无管理员/无真机为硬阻塞，探针不得当作通过 | 采纳结论；仅将探针/骨架作为阶段交付，S0 仍不通过 |
+| `env-planner` | 复核版本、工具链缺口、D 盘缓存/NDK/FRB 信息 | 采纳工具链/缓存事实；未采纳“只停在基线”的保守建议，改做可复核探针 |
+| `dart-dev` | 实现 `packages/pm_contract` + `services/pc_core`（初版 102 tests、README） | 主会话独立复测通过；其 P1 异步异常泄漏由 lead 修复并补测 |
+| `rust-audio-dev` | 实现 `native/rust_core` 音频探针、9 个合成夹具、15 份证据日志及 README（含限制） | 主会话复测 40 tests/fmt/clippy、跑 30 分钟长稳并追加格式化后复核日志（共 16 份）；判定仅探针通过，不是 S0-04 验收 |
+| `android-dev` | 搭建 Flutter Android/PC 壳、`android_media` 插件、APK 构建与首次文档 | 主会话复核构建/APK；其 controller 无限制/通知状态等由 QA 发现后 lead 修复并重建 |
+| `qa-reviewer` | 只读独立复核全部代码、证据、CI；0 P0、3 P1、14 P2；确认 S0 未通过、诚实性可接受 | 3 个 P1 已修复复测；其余 P2 分拣：关键项已修或登记为探针已知限制；复核结论已纳入本记录 |
+
+## 4. 工作日志（2026-12-25）
+
+- 启动/基线：读 v2.0 计划；记录初始环境；建 README/LICENSE/开发记录/证据索引；`git add -A` 265 文件、密钥标记扫描、提交 `9c6e172`、打标签 `s0-baseline-2026-12-25`；远端推送因 gh-proxy 无凭据且直连 GitHub 不可达而停止，未把已存 token 交给第三方代理。
+- 工具链：Flutter 3.50.4 / Dart 3.14.4、Rust 1.101 GNU+rust-lld、JDK 17、Android SDK 36、NDK 28.2、rustfmt/clippy、MSYS2 binutils 2.47-5（构建期）落 D 盘；`flutter doctor` Windows 项仍因无 MSVC 失败；Android licenses 接受。
+- Dart 服务端探针：`pm_contract` + `pc_core`；PIN 一次性/TTL/5 次锁定、Bearer、Range、日志脱敏；初版 102 tests（14+88）。
+- Rust 音频探针：Symphonia 解码 WAV/FLAC/MP3→f32→增益/削波→cpal 0.18.2 WASAPI shared；9 个合成夹具；44.1/48/96k 真实切歌、暂停/seek、i16、列表循环、错误文件等有日志；30 分钟长稳完成（1,801 s、exit 0、1,201 起播、900 次重建 avg gap 7.710 ms、0 流错误/0 解码失败/0 削波、CPU≈0.94% 单核、WS 16.8–17.4 MB）。
+- Android 骨架：Flutter Android/PC 壳 + `android_media`（MediaSessionService+ExoPlayer 为唯一真源、MethodChannel 探针）；经 6 次构建尝试（AGP 非 ASCII 路径、Kotlin Listener 类型、慢依赖下载），最终 `flutter build apk --debug --target-platform android-arm64` 成功；无真机。
+- 独立 QA：发现 3 个 P1 与 14 个 P2；确认 S0 未通过且未发现假成功。
+- QA 修复与复测：① Dart 删除媒体文件时异步流异常把完整路径/栈写到 stderr → 先打开 `RandomAccessFile` 再发响应，失败 JSON 404，新增测试；103 tests、真实 CLI stderr 0 字节。② Android `PlaybackService` 无限制接受 controller → `onConnect` allowlist（本 App/trusted）+ 4 个 JVM 单测，重建 APK；③ `scripts/env.ps1` PS 5.1 编码问题 → ASCII 重写并 dot-source 复测 cargo 40 tests。另修通知状态 `notRequested`、挂起 Future 清理、CI 漏测/NDK/licenses/APK 校验、Gradle heap、16KB/文档一致性。
+- 最终 APK：114,482,512 B，SHA-256 `F9233523707D08C927AAD0E37A646C7B156FEF1CCDD58A0D498D0E05F9307675`，仅 arm64，min 26/target 36/compile 36，v2 debug 签名通过，zipalign 16KB 通过，两个 `.so` LOAD align `0x10000`；**未安装真机**。
+- 收束：`ccc0999` 提交了实现/证据；最终修复/文档提交与干净副本复核见 §7/版本记录。
+
+### 角色投入（近似墙钟，仅记录；不是标准人日）
+
+| 角色 | 约活跃窗口 | 约墙钟 | 主要产出 |
 | --- | --- | --- | --- |
-| lead（主会话） | 统筹、范围取舍、集成、最终验收 | 本记录、基线决策、最终证据汇总 | 最终判定人 |
-| plan-auditor | 复核 S0 范围、验收与诚实性风险 | 审计结论：当前 S0 不通过；本机无管理员、无连接真机，完整 S0 无法在本轮按原验收标准关闭；建议先基线+环境记录，探针必须标未验证 | 采纳。主会话判定 S0 未通过、不移动退出门；本轮继续做可复核的探针与骨架，但不得把探针写成 S0 通过 |
-| env-planner | 规划无管理员/D 盘工具链方案 | 核实 Flutter 3.50.4/Dart 3.14.4、AGP 9.3.1/Gradle 9.5.0/Kotlin 2.4.20、JDK 17 足够；FRB 2.13.0 可用但本轮不接；MSVC 只阻塞 Windows/FRB；建议缓存落 D 盘 | 采纳版本/缓存/不安装 NDK 的结论；未采纳“停在基线”的保守建议，改为可复核探针（仍不改变 S0 不通过） |
-| dart-dev | 实现 LAN 配对与 Range 服务 | `pm_contract` + `pc_core`，102 tests 通过、2 份 README；未接真机 | 主会话独立复测 analyze 0 issue、102 tests 通过，验收服务端探针 |
-| rust-audio-dev | 实现 Rust 音频探针与夹具 | `pm-audio`、9 个合成夹具、40 tests、16 份证据日志；明确 GNU/MSVC 与未验证边界 | 主会话独立复测 40 tests、fmt/clippy；真实出声日志可复核，仅按探针验收 |
-| android-dev | 搭建 Android Media3 骨架并尝试构建 | app/plugin/PC 壳、Media3 服务、权限/通知探针、arm64 debug APK（89,887,392B；SHA-256 `2EA483312E6F8780EDBB05C6399673616500BE3AF891E41F9D374BE85FF12EDB`）；6 次构建尝试、最终 exit 0；未在真机运行 | 主会话独立复核 aapt2/apksigner（min 26/target 36/compile 36、仅 arm64、服务声明、debug 签名通过）与 Flutter analyze/test 后，判定**构建骨架可接受；真机验收未通过** |
+| `lead` | 09:34–11:20 | ~1h45m | 基线/统筹/独立复测/QA 修复/集成 |
+| `plan-auditor` | 09:35–09:47 | ~12m | S0 审计 |
+| `env-planner` | 09:35–09:55 | ~20m | 工具链/版本规划 |
+| `dart-dev` | 09:46–10:17 | ~31m | Dart 服务端/契约 |
+| `rust-audio-dev` | 09:46–10:21 | ~35m | Rust 音频探针/夹具 |
+| `android-dev` | 09:46–10:36 | ~50m | Android/PC 壳与构建 |
+| `qa-reviewer` | 10:36–10:57 | ~21m | 独立复核 |
 
-## 4. 工作日志
+> 多角色并行，不能把各角色墙钟相加当单人有效工时；计划要求“连续 2 周有效专注小时/周”以校准日历，本轮不满足 S0-07 的完整重估，不改变 S1–S5 估算。
 
-### 2026-12-25 · 第 1 次开发
+## 5. 决策与未决问题
 
-- 阅读 v2.0 计划（README、01 总纲、02 执行清单与验收）和 PRD 索引。
-- 确认 S0 退出门要求 Windows 真实出声、Android 本地播放/后台、最小 LAN 流式三条链路均有可复现记录。
-- 环境快照：Windows 11 x64，当前非管理员；git 2.54.0、Node 24.15.0 可用；Flutter/Dart/Rust/MSVC/JDK/CMake/Android SDK/FFmpeg 未装；adb 37.0.1 可用但无连接设备；C/D/E/F 可用约 23.2/77.8/16.3/72.9 GB。
-- 启动 `plan-auditor` 与 `env-planner` 两个角色；选择 Flutter 3.50.4（Dart 3.14.4）与便携工具链落在 D 盘，避免占用紧张的 E 盘。
-- 创建开发记录、证据索引、README 与 LICENSE；开始 S0-01/S0-02。
-- S0-01 本地基线完成：`git add -A` 后 265 个文件，排除 `PRD/qa/node_modules`，未发现 >5MB 文件或密钥标记；提交 `9c6e172`，打附注标签 `s0-baseline-2026-12-25`。
-- 远端推送未完成：git 经 gh-proxy.com 镜像可读，但该主机无保存凭据；直连 github.com:443 不通；已保存的 github.com 凭据不能在不可信代理上复用。为避免把凭据交给第三方，停止推送，记为远端未验证。
-- 工具链落地 D 盘：Flutter 3.50.4、Dart 3.14.4、Rust 1.101 GNU（rust-lld 链接实测可用）、JDK 17.0.21.1、Android SDK 36；接受全部 SDK licenses。`flutter doctor` 仅 Flutter ✓；Visual Studio/CMake 缺失，Android licenses 已消除该项告警；网络检查 maven.google.com/github 超时。详见[环境快照](../evidence/2026-12-25-environment.md)。
-- `plan-auditor` 审计回收：硬门槛为 3 条真实链路（PC 真实出声、Android 真机后台、LAN 真机流式）和可重建工具链；无管理员/无真机是外部阻塞；要求不把单测、环回、编译通过或原型 QA 当作 S0 通过。主会话采纳，S0 结论暂定**未通过**。
-- `env-planner` 回收：核实 Flutter 3.50.4 当前 stable、模板 AGP 9.3.1/Gradle 9.5.0/Kotlin 2.4.20、JDK 17 足够、FRB 2.13.0 可用；建议 Gradle/Pub/Rust 缓存放 D 盘；NDK/Android Rust targets 未装且 S0 不要求。
-- `dart-dev` 完成：`pm_contract` 14 tests、`pc_core` 88 tests；包括 PIN 一次性/过期/5 次锁定 429、Bearer 401、Range 200/206/416、413 限读、日志脱敏、并发配对；主会话独立复测 analyze 0 issue、102/102 通过。仅服务端回环，未验证手机/LAN。
-- `rust-audio-dev` 完成：`pm-audio` 解码 9 个合成夹具（WAV/FLAC/MP3，44.1/48/96k）；真实默认端点 `扬声器 (USBAudio2.0)` 2ch/f32/WASAPI shared；`--scripted` 4 首混采样率 exit 0、3 次重建 gap 5.969/6.955/5.704ms；pause/seek/resume、i16、削波、列表循环、坏文件退出码均有日志；40 tests + fmt/clippy 通过。主会话随后启动 30 分钟 `--loop --seconds 1800` 长稳。
-- `android-dev` 完成：app/plugin/PC 壳、Media3 `PlaybackService` 与探针、权限/通知请求代码；最终 `flutter build apk --debug --target-platform android-arm64` 在 6 次尝试后 exit 0（Gradle 48.4s，增量 5.3s 复核）。中间修复：AGP 非 ASCII 路径开关、MediaController listener 类型错误；后几次慢下载经 D 盘缓存/镜像与 arm64-only 绕过后成功。无 NDK 源码依赖但 Flutter 自动安装 NDK 28.2.13676358；无真机。
-- 主会话独立复核 Android：aapt2 确认包名/版本/minSdk 26/targetSdk 36/compileSdk 36、权限集合、PlaybackService `exported=true`+foregroundServiceType 0x2+MediaSessionService filter、仅 arm64；apksigner 验证 debug v2 签名；Flutter analyze/test（app/plugin/PC）通过；Kotlin 8 tests 由已有 XML 证实（主会话重跑命令超时，未当作独立重跑）。
-- 30 分钟音频长稳完成：`pm-audio` 以 `--loop --seconds 1800 --gain 0.01` 播放 4 首混采样率合成夹具 1801s，summary `exit_code=0`/`seconds_limit`，1,201 曲目起播、900 次重建（avg gap 7.710ms，max 114.342ms）、300 次同格式复用、`stream_errors=0`/`decode_failures=0`/`clipped=0`；CPU 16.75s/1786.9s，Working Set 16.8–17.4MB。见证据文档。
-- 主会话独立运行 Dart 服务真实 HTTP 冒烟：401 错 PIN/无 token、201 配对（43 字符 token）、PIN 重用 401、Range 206 字节精确、越界 Range 416、全量 200、日志 9 行且无 PIN/token/Bearer/临时路径；写 [Dart 复核证据](../evidence/2026-12-25-dart-lead-verification.md)。
-- 主会话独立运行 Flutter：`plugins/android_media` analyze 0 issue + 3 tests、`apps/app` analyze 0 issue + 1 widget test、`apps/pc` analyze 0 issue；`adb devices -l` 仍为空。
-- 启动独立 `qa-reviewer` 复核全文/代码/证据/CI（只读）；其结论待回填后由主会话最终判定。
-
-## 5. 决策日志
-
-| 日期 | 决策 | 理由 | 可逆性 |
-| --- | --- | --- | --- |
-| 2026-12-25 | 采用 v2.0 默认 MIT，版权人暂写 `a845742985` | 计划 S0-01 默认值；发布前可由所有者改一次 | 可逆 |
-| 2026-12-25 | 工具链安装到 `D:\toolchains`，不占 E 盘 | E 盘仅约 16 GB；用户偏好安装到 D 盘 | 可逆 |
-| 2026-12-25 | 本轮在 S0 未通过结论下，继续产出**可复核探针**（Rust 音频 CLI、Dart LAN 服务、Android 服务骨架）；不改变 V1 范围、不宣称 S0 通过 | 用户明确授权主会话决定第一阶段完成程度，且探针能产出真实可行性证据；MSVC/真机条件仍待解除 | 可逆 |
-| 2026-12-25 | Rust 探针使用 GNU 目标 + 自带 rust-lld，不等待 MSVC | 当前无管理员，S0 需要真实链路证据；仅限探针，正式 Windows 构建仍需 MSVC/CMake | 可逆 |
-| 2026-12-25 | 开发用旧版 FFmpeg 仅用于合成夹具 | S0 需要 MP3/FLAC 解码样本；不把它作为产品 sidecar 或打包依赖（sidecar 在 S2 重新构建） | 可逆 |
-| 2026-12-25 | 不通过第三方代理推送 GitHub 凭据 | 直连 GitHub 不通；向 gh-proxy 转发已存 token 会泄露凭据；保留本地基线并记录阻塞 | 待所有者处理认证后推送 |
+| 日期 | 决策/事项 | 理由/状态 |
+| --- | --- | --- |
+| 2026-12-25 | MIT 版权人暂写 `a845742985` | v2.0 默认；发布前所有者确认 |
+| 2026-12-25 | 工具链/缓存落 D 盘，不占 E 盘 | 用户偏好与 E 盘约 16GB 余量 |
+| 2026-12-25 | Rust 探针用 GNU+rust-lld+MSYS2 binutils，不用 MSVC | 无管理员；仅探针，正式 Windows 构建仍需 MSVC/CMake，不构成工具链通过 |
+| 2026-12-25 | 旧版 FFmpeg 仅生成合成夹具，不随产品分发 | S0 音频测试素材；S2 另建固定版本 LGPL-only sidecar |
+| 2026-12-25 | Android 服务保持 exported=true，但 `onConnect` 仅本 App/trusted | 保留系统发现/媒体控制，拒绝其他非可信第三方；真机行为待验 |
+| 2026-12-25 | 不向 gh-proxy 发送已存 GitHub token | 第三方代理可能记录凭据；保留本地提交，远端推送待所有者 |
+| 2026-12-25 | **未决**：Android 局域网明文 HTTP 方案 | `network_security_config` 不能按运行时任意私网 IP/CIDR 限制；HTTPS vs 受控网络栈 vs release 全局放行，S3 前需所有者裁决（详见 [技术决策](技术决策-S0.md)） |
+| 2026-12-25 | **未决**：是否继续/缩范围/停止 S0 | 需所有者解除 MSVC/CMake 与真机、决定明文与推送认证；若不能，PC-only/缩范围属范围变更，需所有者批准 |
 
 ## 6. 证据与未验证项
 
-- 证据索引：[docs/evidence/S0.md](../evidence/S0.md)。
-- 当前未验证：端到端 Windows 真实音频（MSVC/Flutter）、Android 真机播放/后台、LAN 手机端流式、Windows 防火墙、CI 远端运行、远端基线推送。
-- 已复现的证据：本地基线提交/标签；工具链版本与 Rust rust-lld 链接；Flutter doctor；Dart 102 tests + 主会话 HTTP 冒烟；Rust 40 tests、fmt/clippy、真实 WASAPI 输出与 30 分钟长稳；Android app/plugin/PC analyze/test、Kotlin 8 tests XML、arm64 APK 元数据与 debug 签名；见 docs/evidence。
-- 未验证：MSVC Windows Flutter+FRB 集成、回环/人耳听音、Android 真机所有项、LAN 手机端/流式、防火墙、远端 CI、远端基线推送。
-- 未决风险：Android 局域网明文与“只放开用户私网”之间的实现冲突已记入[技术决策-S0.md](技术决策-S0.md)，S3 前需所有者裁决。
+- 证据总索引：[S0 证据索引](../evidence/S0.md)。细节：[环境快照](../evidence/2026-12-25-environment.md)、[Dart 复核](../evidence/2026-12-25-dart-lead-verification.md)、[Android 复核](../evidence/2026-12-25-android-verification.md)、[30 分钟音频长稳](../evidence/2026-12-25-audio-soak.md)、[Rust 证据](../../native/rust_core/evidence/README.md)。
+- **已实测**：本地基线/标签；工具链版本与环境脚本；Dart 103 tests + 回环 HTTP 冒烟；Rust 40 tests、fmt/clippy、真实 WASAPI 渲染、30 分钟长稳；Android Flutter analyze/tests、Kotlin 12 tests、arm64 APK 构建/清单/签名/16KB 对齐；独立 QA 复核。
+- **未验证（S0 未通过的原因）**：Windows Flutter+FRB 构建与 UI（无 MSVC/CMake）；Android 真机安装/启动/真实出声/通知/锁屏/媒体键/后台/熄屏 5 分钟/Activity 重建/权限弹窗/Android 14+ FGS/controller allowlist 运行行为；Android LAN 客户端与真机流式；Windows 防火墙提示/放行；回环录音/人耳确认；CI 远端执行；远端基线推送；release 构建/签名；默认三 ABI 构建。
+- **遗留 P2（S0 探针可接受，V1 前处理）**：Dart 超限 body 丢弃无总上限/超时、close 非 force、全局 PIN 锁定可被用于 60s DoS、非 bytes/多段 Range 统一 416；Rust 解码 `IoError`/跳过包时 `probe/play` 可能 exit 0；Android `onConnect` 系统实际行为与本地文件权限；完整 30 分钟仅在格式化前二进制上跑过（格式化后已短测重建通过）。
 
-## 7. 下一步
+## 7. 下一步与所有者解锁项
 
-1. 收回并处理独立 QA 的 P0/P1/P2，更新开发记录与证据；由主会话完成最终判定（仍为 S0 未通过）。
-2. 提交并本地校验干净副本构建（验证 gradle wrapper 在无 ignored 文件时可再生）；远端推送待所有者处理认证/网络。
-3. 由所有者解除：MSVC/CMake 安装、GitHub 推送认证、Android 真机 USB 调试、防火墙放行；并裁决 Android 局域网明文方案。
-4. 下一次开发：Windows Flutter+FRB 最小接线与真实试听、Android LAN 客户端 + 真机全链路、CI 远端实跑，然后重评审 S0 退出门。
+1. 所有者/管理员安装 Visual Studio Build Tools + Desktop C++/CMake（或授权替代方案），再把 `apps/pc` + Rust/FRB 接线并构建；Windows 真实试听/回环确认。
+2. 连接并授权 Android 真机，安装 arm64 debug APK，逐项验证 S0-05（通知、锁屏/媒体键、后台/熄屏 5 分钟、Activity 重建/服务存活、权限允许/拒绝、控制器 allowlist）；之后做手机端 LAN 客户端 + Range/SimpleCache 端到端与防火墙实测。
+3. 决定 Android 明文方案（HTTPS/受控网络栈/全局放行取舍），并确认是否继续全量 V1 或缩到 PC-only。
+4. 处理 GitHub 推送认证（在可信直连/SSH 下推 commit 与标签），在分支实跑 CI 并记录日志；修复任何 MSVC/Android runner 问题后再称为 CI 通过。
+5. 按 2 周有效专注工时再重估 S1–S5；当前估算不变。
 
 ## 8. 版本记录
 
 | 时间 | 版本 | 变更 |
 | --- | --- | --- |
-| 2026-12-25 | v0.1 | 建账；记录本轮范围、任务看板、角色与初始环境 |
-| 2026-12-25 | v0.2 | 基线提交/标签；Dart/Rust 探针完成并复测；Android 骨架与构建中；补角色日志、未决风险与下一步 |
-| 2026-12-25 | v0.3 | Android arm64 APK 构建成功并经主会话复核；30 分钟音频长稳完成；独立 QA 启动 |
+| 2026-12-25 | v0.1 | 建账：范围、看板、初始环境 |
+| 2026-12-25 | v0.2 | Dart/Rust 探针完成并复测；Android 构建中；角色日志 |
+| 2026-12-25 | v0.3 | Android APK 成功、30 分钟长稳完成、独立 QA 启动 |
+| 2026-12-25 | v0.4 | 独立 QA（3 P1/14 P2）；修复 P1 并重建 APK；103 Dart/40 Rust/12 Kotlin tests；文档一致化；S0 未通过结论封存 |

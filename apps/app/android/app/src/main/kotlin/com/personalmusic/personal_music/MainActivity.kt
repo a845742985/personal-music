@@ -34,6 +34,14 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         permissionChannel?.setMethodCallHandler(null)
         permissionChannel = null
+        pendingNotificationResult?.let { result ->
+            pendingNotificationResult = null
+            try {
+                result.error("ACTIVITY_DESTROYED", "通知权限请求已取消", null)
+            } catch (_: IllegalStateException) {
+                // The engine may already have torn down the reply channel.
+            }
+        }
         pendingNotificationResult = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
@@ -55,7 +63,10 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return "notRequired"
         val granted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
-        return if (granted) "granted" else "denied"
+        if (granted) return "granted"
+        val requested = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getBoolean(KEY_NOTIFICATION_REQUESTED, false)
+        return if (requested) "denied" else "notRequested"
     }
 
     private fun requestNotificationPermission(result: MethodChannel.Result) {
@@ -74,6 +85,10 @@ class MainActivity : FlutterActivity() {
             return
         }
         pendingNotificationResult = result
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_NOTIFICATION_REQUESTED, true)
+            .apply()
         requestPermissions(
             arrayOf(Manifest.permission.POST_NOTIFICATIONS),
             REQUEST_POST_NOTIFICATIONS,
@@ -83,5 +98,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val PERMISSION_CHANNEL = "com.personalmusic.personal_music/permissions"
         private const val REQUEST_POST_NOTIFICATIONS = 100
+        private const val PREFS_NAME = "personal_music_permissions"
+        private const val KEY_NOTIFICATION_REQUESTED = "notification_requested"
     }
 }

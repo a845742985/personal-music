@@ -1,6 +1,6 @@
 # S0 环境快照（2026-12-25）
 
-> 采集时间：2026-12-25 上午（Asia/Shanghai）。这是本轮实际安装与验证的结果，不是计划中的目标环境。
+> 采集时间：2026-12-25 09:34–10:00，后续在 11:00 前后更新（Asia/Shanghai）。这是本轮实际安装与验证的结果，不是计划中的目标环境。
 
 ## 已安装并验证
 
@@ -17,6 +17,7 @@
 | adb | 37.0.3（系统另有旧版 37.0.1 在 D:\android） | `D:\toolchains\android-sdk\platform-tools\adb.exe` | `adb devices -l` 返回空列表 |
 | 开发用 FFmpeg | 2018 旧构建 N-92722（仅夹具编码，不发布） | `D:\toolchains\ffmpeg-dev\node_modules\@ffmpeg-installer\win32-x64\ffmpeg.exe` | `ffmpeg -version`；不是产品 sidecar |
 | Git / Node | 2.54.0 / 24.15.0 | D:\git / D:\nodeJs | `git --version`、`node --version` |
+| 构建内存/路径设置 | Gradle JVM `-Xmx4G -XX:MaxMetaspaceSize=1G`；`android.overridePathCheck=true` | `apps/app/android/gradle.properties` | 最终 APK 构建通过；路径开关为 AGP 中文路径兼容（实验性），不改变产物逻辑 |
 
 ## 当前缺口（阻塞或部分阻塞）
 
@@ -25,7 +26,7 @@
 - **adb 无连接真机**：无法完成 S0-05 的真机安装、通知/锁屏/媒体键、后台/熄屏 5 分钟、Activity 被杀后服务存活验证。
 - **网络**：`flutter doctor` 的 Network resources 对 maven.google.com、github.com 检查超时；Gradle/Media3 依赖下载可能阻塞。直接访问 github.com 443 不通，git fetch 走 `gh-proxy.com` 镜像。
 - **Windows 防火墙入站放行/首次提示**尚未实测（无管理员，还需真实手机）。
-- **CMake/Ninja**未安装；即使有 MSVC，也需要继续补齐。 NDK 28.2 已由 Flutter 3.50.4 构建自动下载（约 2.1GB 解压后），但 Flutter Windows 仍需要 MSVC + CMake。
+- **CMake/Ninja**未安装；即使有 MSVC，也需要继续补齐。NDK 28.2 已由 Flutter 3.50.4 构建自动下载（约 2.1GB 解压后），但 Flutter Windows 仍需要 MSVC + CMake。
 
 ## 磁盘余量（采集时）
 
@@ -40,11 +41,21 @@
 
 ## 如何复现当前会话环境
 
+本机执行策略为 RemoteSigned，需 Bypass 后再 dot-source；`scripts/env.ps1` 已改为 ASCII 注释（原 UTF-8 中文注释在 Windows PowerShell 5.1 下会吞掉下一行，QA 发现后修复）。已实测：
+
 ```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -Command ". .\scripts\env.ps1; rustc --version; cargo test --manifest-path native\rust_core\Cargo.toml"
+# 或在本会话中：
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 . .\scripts\env.ps1
 flutter --version
 cargo --version
 adb devices -l
 ```
 
-注意：该脚本中的路径是本机专用；CI 应用锁定版本而不是复用本机绝对路径。
+该脚本中的路径是本机专用；CI 应锁定版本而不是复用本机绝对路径。
+
+## 验证边界
+
+- 2026-12-25 的 Flutter/Android/APK 实测结果见 [Android 构建复核](2026-12-25-android-verification.md)；Dart/Rust 见 [开发记录](../开发记录/README.md) 与 [S0 证据索引](S0.md)。
+- MSVC/CMake、真实 Android 设备、Windows 防火墙与 CI 远端仍未验证。"

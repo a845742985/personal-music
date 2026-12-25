@@ -1,39 +1,48 @@
 # 主会话复核：Android 构建与骨架探针（2026-12-25）
 
-> 执行/复核：lead 与 `android-dev` 角色｜基线：`9c6e172` 之后的工作树（本轮提交哈希待回填）｜无 Android 真机（adb 列表为空）
+> 执行/复核：`lead` 与 `android-dev`、`qa-reviewer`｜基线 `9c6e172` + 本轮改动（最终提交待回填）｜**无 Android 真机（adb 列表为空）**
 
-## 命令与结果
+## 最终状态
 
-- 工具链：Flutter 3.50.4 / Dart 3.14.4、JDK 17.0.21.1+2、Android SDK platform 36、build-tools 36.0.0、Gradle 9.5.0、AGP 9.3.1、Kotlin 2.4.20、Media3 1.11.2。
-- `flutter analyze --no-pub`：`apps/app`、`plugins/android_media`、`apps/pc` 均 exit 0、No issues。
-- `flutter test --no-pub`：`apps/app` 1 个 widget test 通过；`plugins/android_media` 3 个 Dart 测试通过。
-- `gradlew :android_media:testDebugUnitTest --console=plain`（在 `apps/app/android`）：BUILD SUCCESSFUL；`LocalInputTest` 8 tests / 0 failures（XML：`apps/app/build/android_media/test-results/testDebugUnitTest/TEST-com.personalmusic.android_media.LocalInputTest.xml`）。
-- 最终构建命令：`flutter build apk --debug --target-platform android-arm64`。
-  - 第 5 次：exit 0，Gradle `assembleDebug` 48.4s，产出 APK。
-  - 第 6 次增量复核：exit 0，5.3s，APK 大小与 SHA-256 不变。
-  - 外部构建日志：`D:\toolchains\cache\logs\android-debug-build-5-arm64.log`（SHA-256 `5C421ADC81407171DF9FF86DCC3A4AB1EA9F06E4B3B4A29F43139023258B92DD`）与 `...build-6-arm64-final.log`（`296FCEC650D0BD882E69B4227F0201FB077CFDDAC93D7BF4E95FC748049E2710`）；单元测试日志 `android-media-unit-tests.log`（`A13A578325C1A730F64D9A4DFD801CFA40955DF30CBD2D1FCB92C95B353E2587`）。
+- debug APK 构建成功（仅 arm64-v8a），Flutter/Kotlin 静态分析、Dart 单测与 Kotlin JVM 单测通过；APK 清单、签名、16KB zip/ELF 对齐经复核。
+- **S0-05 不通过**：无设备安装、无真机出声/通知/锁屏/媒体键/后台/权限弹窗验证；release 清单/签名未构建验证。
 
-## APK 事实（aapt2 / apksigner）
+## 测试与构建结果
+
+- `flutter analyze --no-pub`：`plugins/android_media`、`apps/app`、`apps/pc` 均 exit 0、No issues found（主会话独立复跑）。
+- `flutter test --no-pub`：plugin 3 个 Dart 测试（快照解析）通过；app 1 个 widget test 通过（无插件环境不崩溃、不声称已连接 PC）。
+- `gradlew :android_media:testDebugUnitTest --console=plain`（在 `apps/app/android`）：BUILD SUCCESSFUL；**12 tests / 0 failures / 0 errors**：`LocalInputTest` 8 + `ControllerAccessTest` 4。XML 位于 `apps/app/build/android_media/test-results/testDebugUnitTest/`；最终日志 `D:\toolchains\cache\logs\android-media-unit-tests-final.log`（12,334 B，SHA-256 `DD4D5890955663224621644735F5FEE892A41171556442F1DDBA4C4B716D592B`）。
+- 最终构建：`flutter build apk --debug --target-platform android-arm64` → **exit 0**，Gradle `assembleDebug` 3.3 s（warm incremental）。外部日志 `D:\toolchains\cache\logs\android-debug-build-final-arm64.log`（256 B，SHA-256 `58E3E96C0FDC0196590B861D50DCCB17A34B2B9565DCACD0561140A8A6479C6B`）。
+- 构建历史：前 4 次因 AGP 非 ASCII 路径检查、Kotlin `MediaController.Listener` 类型误用及慢依赖下载失败/中止；最终改为 `--target-platform android-arm64`、D 盘缓存/镜像重试后成功。早期产物 89.9 MB，经 QA 修复后最终 APK 为 114.5 MB。
+
+## 最终 APK 事实（aapt2 / apksigner / zipalign / llvm-readelf）
 
 - 文件：`apps/app/build/app/outputs/flutter-apk/app-debug.apk`（gitignored，未入库）。
-- 大小：89,887,392 字节；SHA-256：`2EA483312E6F8780EDBB05C6399673616500BE3AF891E41F9D374BE85FF12EDB`。
-- `package=com.personalmusic.personal_music`，versionName 0.1.0，versionCode 1。
-- `minSdkVersion=26`、`targetSdkVersion=36`、`compileSdkVersion=36`。
-- 仅含 `arm64-v8a` 的 `.so`（Flutter debug 引擎 + `libVkLayer_khronos_validation.so`）。
-- 权限：本项目声明的 INTERNET、POST_NOTIFICATIONS、FOREGROUND_SERVICE、FOREGROUND_SERVICE_MEDIA_PLAYBACK、READ_MEDIA_AUDIO、READ_EXTERNAL_STORAGE(maxSdk 32) 均在；合并依赖带入 ACCESS_NETWORK_STATE、WAKE_LOCK 与 AndroidX 动态接收器权限。无相机/定位/广泛文件管理权限。
-- `PlaybackService`：`exported=true`、`foregroundServiceType=0x2(mediaPlayback)`、intent-filter 为 `androidx.media3.session.MediaSessionService`。
-- 签名：`apksigner verify` 通过（APK Signature Scheme v2，debug 证书）；这只是本地 debug 构建，不是发布签名。
-- 明文：debug 合并清单 `usesCleartextTraffic=true`，release 清单 `usesCleartextTraffic=false`；按用户私网 IP/CIDR 动态放行仍未实现、待裁决。
+- 大小 **114,482,512 B**；SHA-256 **`F9233523707D08C927AAD0E37A646C7B156FEF1CCDD58A0D498D0E05F9307675`**；产出时间 2026-12-25 11:04:54 +08:00。
+- 包名 `com.personalmusic.personal_music`，versionCode 1，versionName 0.1.0；`minSdkVersion=26`、`targetSdkVersion=36`、`compileSdkVersion=36`。
+- `native-code: 'arm64-v8a'`；仅 `lib/arm64-v8a/libflutter.so` 与 `lib/arm64-v8a/libVkLayer_khronos_validation.so` 两个 `.so`。
+- 权限：项目声明 INTERNET、POST_NOTIFICATIONS、FOREGROUND_SERVICE、FOREGROUND_SERVICE_MEDIA_PLAYBACK、READ_MEDIA_AUDIO、READ_EXTERNAL_STORAGE(maxSdk 32) 均在；依赖库合并 ACCESS_NETWORK_STATE、WAKE_LOCK 与 AndroidX 动态接收器权限；无相机/定位/MANAGE_EXTERNAL_STORAGE。
+- `PlaybackService`：`exported=true`、`foregroundServiceType=0x2(mediaPlayback)`、intent-filter `androidx.media3.session.MediaSessionService`。新增 `MediaSession.Callback.onConnect`：只允许本 App 控制器或 `ControllerInfo.isTrusted` 的控制器，其它非可信第三方 `reject()`；纯判定 `ControllerAccess` 有 4 个 JVM 单测。**真机上系统控制器/第三方绑定行为未验证**。
+- 签名：v2 scheme 通过（`CN=Android Debug` debug 证书；非发布签名）；`zipalign -c -P 16 4` exit 0；两个 `.so` 的 LOAD 段 align 均为 `0x10000`（16KB）。**当前 debug APK 的 16KB 对齐已核验；未来 NDK/FFmpeg 扩展后的包仍须重验**。
+- 明文：debug 合并清单 `usesCleartextTraffic=true`；release 清单 `false`（未构建）。按用户私网 IP/CIDR 动态放行仍未实现、待所有者裁决。
 
-## 构建绕行/环境事实
+## QA 触发的修复（2026-12-25）
 
-- 仓库路径含中文，AGP 拒绝非 ASCII 路径；`apps/app/android/gradle.properties` 加 `android.overridePathCheck=true`（实验性检查关闭，仅路径兼容；构建有警告但成功）。
-- Gradle 官方分发包 307 到不可达的 GitHub，仓库 `distributionUrl` 保持官方；仅本机 D 盘 wrapper 缓存预置腾讯镜像包。依赖下载用 D 盘 `init.d` 阿里云镜像脚本（不在仓库）、原仓库仍作回退。
-- Flutter 3.50.4 构建时仍自动下载了 NDK 28.2.13676358（即使 app 已移除 `ndkVersion`）；S0 源码不使用 NDK。
-- 第 1–2 次构建失败已修复：AGP 路径检查；`MediaController.Listener` 误传给 Player listener；第 3/4 次因慢下载终止（日志保留在 D 盘）。
+- 控制器连接：`PlaybackService` 不再无条件接受所有 controller；新增 `ControllerAccess.kt` 与 4 个单测，服务保持 exported=true 供系统发现。
+- 通知权限状态：`MainActivity` 区分 `notRequested`/`denied`/`granted`/`notRequired`（请求过与否写入 SharedPreferences）；页面显示“尚未请求”。
+- 生命周期：Activity/引擎销毁时挂起的权限请求以错误结束；`AndroidMediaPlugin.releaseController` 清空 pending callbacks 时逐一以 null 结束，避免 Dart Future 永久悬挂（真机路径未验证）。
+- 构建内存/CI：`gradle.properties` 从 `-Xmx8G` 调到 `-Xmx4G -XX:MaxMetaspaceSize=1G`；CI 增补 app widget test、Kotlin 12 tests、licenses、NDK 28.2 显式安装及 APK 清单/对齐/签名校验。**CI 仍未在远端执行**。
+
+## 环境绕行/资产版本
+
+- 工具链：Flutter 3.50.4 / Dart 3.14.4、JDK 17.0.21.1+2、Android SDK platform 36 / build-tools 36.0.0 / platform-tools 37.0.3、Gradle 9.5.0、AGP 9.3.1、Kotlin 2.4.20、Media3 1.11.2、NDK 28.2.13676358（Flutter 构建自动安装，源码不使用）。
+- 仓库路径含中文，`apps/app/android/gradle.properties` 设 `android.overridePathCheck=true`（AGP 实验性路径兼容开关，不改变产物逻辑）；最终用 `-Xmx4G` 重建成功。
+- Gradle 官方 distributionUrl 保持官方；本机仅在 D 盘 wrapper 缓存预置腾讯镜像分发包，并在 D 盘 init.d 用阿里云 Maven 镜像重试。CI 使用官方源。
+- 早期 NDK 安装/镜像脚本/构建日志均在 D 盘缓存，不入库、不属于产品依赖。
 
 ## 未验证（不得写成通过）
 
-- **没有真机**：adb 无设备。未验证 APK 安装/启动、真实出声、通知栏/锁屏/媒体键、蓝牙/线控/耳机拔出、后台/熄屏 5 分钟、Activity 被重建/杀死后服务存活、通知权限弹窗/拒绝、Android 14+ 前台服务行为。
-- release 构建/签名未验证；`content://` 与本机存储运行时读取权限未验证；默认三 ABI debug 全量构建未做（仅 arm64 单 ABI）。
-- 未接 PC LAN 客户端，未验证明文配置和流式播放。
+- **无真机**：APK 未安装；真实出声、通知栏/锁屏/媒体键、蓝牙/线控/耳机拔出、后台/熄屏 5 分钟、Activity 重建/服务存活、通知权限允许/拒绝弹窗、Android 14+ 前台服务媒体播放、控制器 allowlist 的实际系统行为均未验证。
+- release 构建、release 签名/S5 发布签名、明文 release 策略未验证；默认三 ABI 全量构建未做（仅 arm64 单 ABI debug）。
+- `content://` 与本机存储运行时权限未验证（S0 页面不申请 READ_MEDIA_AUDIO；真机本地文件测试需应用可读目录或手动授权）。
+- 未接 LAN 客户端；Android 端到端配对/流式/后台不受本轮构建证据覆盖。

@@ -14,9 +14,9 @@ dart pub get; dart analyze; dart test
 | 包 | analyze | test | 退出码 |
 | --- | --- | --- | --- |
 | `pm_contract` | No issues found | +14: All tests passed! | 0 |
-| `pc_core` | No issues found | +88: All tests passed! | 0 |
+| `pc_core` | No issues found | +88: All tests passed!（修复前） | 0 |
 
-合计 102 通过 / 0 失败。
+首轮 102 通过 / 0 失败（14+88）。独立 QA 发现“启动后文件被删除时，响应流异步异常向 stderr 泄漏完整路径/栈”的 P1 后，主会话修改 `server.dart`：鉴权/Range 校验后先打开 `RandomAccessFile`，文件不可用返回 JSON 404；流式读取中异常只结束流并始终关闭句柄。新增 `test/missing_file_http_test.dart` 后，`pc_core` **89 tests** 通过（合计 **103**）；另用真实 CLI 复现删除场景得到 JSON 404、stderr **0 字节**、日志无完整路径/文件名/异常类。
 
 ## 真实进程 HTTP 冒烟（127.0.0.1:63765，临时端口）
 
@@ -48,8 +48,21 @@ GET /api/stream/<trackId> 416 0ms
 GET /api/stream/<trackId> 200 0ms
 ```
 
+## QA 修复复核（删除文件）
+
+```text
+DELETE <临时媒体文件>
+GET /api/stream/deleted-sample.mp3  (Bearer)
+→ HTTP 404 JSON: {"error":{"code":"TRACK_NOT_FOUND","message":"Track file is no longer available."}}
+stderr 0 bytes；stdout 仅启动行 + POST /api/pair 201 + GET /api/stream/<trackId> 404；
+日志不含临时目录、媒体文件名、FileSystemException 或 token。
+```
+
+新增测试 `services/pc_core/test/missing_file_http_test.dart` 覆盖普通 GET 与带 Range 的 404、响应和日志不含路径/文件名/异常类。
+
 ## 边界
 
 - 只验证了服务端探针：127.0.0.1 回环、合成字节文件；**未验证** Android 客户端、真实 LAN、Windows 防火墙、ExoPlayer 对 Range/ETag 的兼容、后台/熄屏续播。
+- 已知 S0 探针限制（由 QA 列为 P2，交付记录登记）：超限 body 读取无总上限/超时、`close()` 非 force、全局 PIN 锁定可被未认证请求用于 60s DoS、非 bytes/多段 Range 统一 416（非完整 RFC 行为）、同名替换后元数据快照不刷新。
 - 未验证 PIN 的真实 TTL/锁定 wall-clock 路径（由注入假时钟的 HTTP 测试覆盖）。
 - 现存实现是内存态、无 token 持久化/撤销/设备管理，符合本轮探针边界，不是 V1 生产实现。

@@ -47,8 +47,12 @@ class AndroidMediaPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         val future = controllerFuture
         controllerFuture = null
         controller = null
+        val callbacks = pendingCallbacks.toList()
         pendingCallbacks.clear()
         future?.let { MediaController.releaseFuture(it) }
+        // Complete any waiters with a service-unavailable result instead of
+        // leaving Dart MethodChannel futures unresolved forever.
+        callbacks.forEach { it(null) }
     }
 
     private fun withController(callback: (MediaController?) -> Unit) {

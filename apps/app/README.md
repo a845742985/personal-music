@@ -10,7 +10,7 @@
 - `lib/main.dart`、`lib/playback_probe_page.dart`：最小探针页（通知权限状态、输入本机文件路径、播放/暂停、seek、只读服务快照）。
   不展示 PC 曲库/歌单，也不假装已连接 PC。
 - `android/app/src/main/AndroidManifest.xml`：权限与 `PlaybackService` 服务声明。
-- `android/app/src/main/kotlin/com/personalmusic/personal_music/MainActivity.kt`：Android 13+ 请求 `POST_NOTIFICATIONS` 并向页面报告状态。
+- `android/app/src/main/kotlin/com/personalmusic/personal_music/MainActivity.kt`：Android 13+ 请求 `POST_NOTIFICATIONS` 并向页面报告 `notRequired`/`notRequested`/`granted`/`denied`；Activity/engine 销毁时以错误结束挂起请求。
 - `android/app/src/debug/AndroidManifest.xml`：仅 debug 显式 `usesCleartextTraffic="true"`。
 - `android/app/src/release/AndroidManifest.xml`：release 显式 `usesCleartextTraffic="false"`（未构建验证）。
 - 播放真源在本地插件 `../../plugins/android_media`（`PlaybackService` 内的 ExoPlayer + MediaSession）。
@@ -37,8 +37,9 @@
 `PlaybackService`（`com.personalmusic.android_media.PlaybackService`）：
 `android:exported="true"`、`android:foregroundServiceType="mediaPlayback"`，
 intent-filter 为 `androidx.media3.session.MediaSessionService`。通知、前台服务与 MediaSession 由 Media3 默认实现管理。
+为保留系统媒体/通知集成同时限制第三方控制，`PlaybackService` 设置 `MediaSession.Callback.onConnect`：仅本 App 包名或 `ControllerInfo.isTrusted` 的控制器可连接，其他非可信第三方控制器被 `reject()`；判定逻辑抽到纯 Kotlin `ControllerAccess` 并有 4 个 JVM 单测。系统控制器在真机上是否全部被标记为 trusted 仍需实测。
 
-运行时只请求 `POST_NOTIFICATIONS`（仅 API 33+，由 MainActivity 发起，页面显示 已允许/已拒绝/无需申请）。
+运行时只请求 `POST_NOTIFICATIONS`（仅 API 33+，由 MainActivity 发起，页面显示 尚未请求/已允许/已拒绝/无需申请；请求过与否记录在 SharedPreferences）。
 `READ_MEDIA_AUDIO`/`READ_EXTERNAL_STORAGE` 已声明但 S0 页面**未**请求；真机手工验证本机播放时请用应用可读目录
 （如 `/sdcard/Android/data/com.personalmusic.personal_music/files/…`），或在系统设置中手动授权音频读取。
 
@@ -69,19 +70,22 @@ intent-filter 为 `androidx.media3.session.MediaSessionService`。通知、前�
 | `flutter analyze --no-pub apps/pc` | exit 0，No issues found | — |
 | `flutter test --no-pub`（apps/app） | exit 0，1 个 widget test 通过（无插件环境不崩溃、不声称已连接 PC） | — |
 | `flutter test --no-pub`（plugins/android_media） | exit 0，3 个快照解析单测通过 | — |
-| `gradlew :android_media:testDebugUnitTest`（在 `apps/app/android`） | BUILD SUCCESSFUL；8 tests / 0 failures / 0 errors（`LocalInputTest`） | `apps/app/build/android_media/test-results/testDebugUnitTest/`；日志 `D:\toolchains\cache\logs\android-media-unit-tests.log` |
+| `gradlew :android_media:testDebugUnitTest`（在 `apps/app/android`） | BUILD SUCCESSFUL；**12 tests / 0 failures / 0 errors**（`LocalInputTest` 8 + `ControllerAccessTest` 4） | `apps/app/build/android_media/test-results/testDebugUnitTest/`；日志 `D:\toolchains\cache\logs\android-media-unit-tests-final.log`（SHA-256 `DD4D5890955663224621644735F5FEE892A41171556442F1DDBA4C4B716D592B`） |
 | `flutter build apk --debug`（第 1 次） | **exit 1**：AGP 拒绝非 ASCII 项目路径 `E:\AI内容\…` | `D:\toolchains\cache\logs\android-debug-build-1.log` |
 | 同上（第 2 次，加 `android.overridePathCheck=true`） | **exit 1**：`android_media` Kotlin 编译错误（误把 `MediaController.Listener` 传给 `Player.Listener` 的 `addListener`）；期间 Flutter 自动下载 NDK 28.2.13676358 | `D:\toolchains\cache\logs\android-debug-build-2.log` |
 | 同上（第 3 次，修复 listener 后） | 运行约 10 分钟被终止：Gradle 卡在依赖下载（Maven Central/Cloudflare 线路），无新缓存写入 | 未得到日志文件（当时 Tee 未落盘）；daemon 日志 `D:\toolchains\cache\gradle\daemon\9.5.0\` |
 | 同上（第 4 次，加 D 盘镜像 init 脚本） | 已下载 `arm64_v8a_debug` 182MB、`x86_64_debug` 116MB 等；为避免继续下载多余 ABI，运行约 8 分钟后终止 | `D:\toolchains\cache\logs\android-debug-build-4.log` |
 | **`flutter build apk --debug --target-platform android-arm64`（第 5 次）** | **exit 0**，Gradle 48.4s，产出 `build/app/outputs/flutter-apk/app-debug.apk` | `D:\toolchains\cache\logs\android-debug-build-5-arm64.log` |
-| 同上（第 6 次，最终增量复核） | **exit 0**，Gradle 5.3s，APK 大小与 SHA-256 不变 | `D:\toolchains\cache\logs\android-debug-build-6-arm64-final.log` |
+| 同上（第 6 次，首次构建的增量复核） | **exit 0**，Gradle 5.3s，当时 APK 大小与 SHA-256 不变 | `D:\toolchains\cache\logs\android-debug-build-6-arm64-final.log` |
+| **最终重建（QA 修复 controller 策略、通知状态、channel 清理后）** | **exit 0**，Gradle 3.3s，APK 114,482,512 B，SHA-256 `F9233523707D08C927AAD0E37A646C7B156FEF1CCDD58A0D498D0E05F9307675` | `D:\toolchains\cache\logs\android-debug-build-final-arm64.log`（SHA-256 `58E3E96C0FDC0196590B861D50DCCB17A34B2B9565DCACD0561140A8A6479C6B`） |
 | `adb devices` | 仅 `List of devices attached`，**无连接设备** | — |
 
 最终 APK：`apps/app/build/app/outputs/flutter-apk/app-debug.apk`（不入库）
-- 大小：89,887,392 bytes（约 85.7 MiB），产出时间 2026-12-25 10:30:03 +08:00
-- SHA-256：`2EA483312E6F8780EDBB05C6399673616500BE3AF891E41F9D374BE85FF12EDB`
-- 仅含 `arm64-v8a` 原生库（arm64 引擎）；Flutter 默认三 ABI 的完整 debug 构建**未完成**。
+- 大小：114,482,512 bytes（约 109.2 MiB），产出时间 2026-12-25 11:04:54 +08:00
+- SHA-256：`F9233523707D08C927AAD0E37A646C7B156FEF1CCDD58A0D498D0E05F9307675`
+- 仅含 `arm64-v8a` 原生库（`libflutter.so`、`libVkLayer_khronos_validation.so`）；Flutter 默认三 ABI 的完整 debug 构建**未完成**。
+- 当前 APK 的 `zipalign -c -P 16 4` 通过，两个 `.so` 的 LOAD 段对齐为 `0x10000`（16KB）；这不是 S3 含 FFmpeg 扩展后的 16KB 验收。
+- 签名与清单复核：v2 scheme 通过（debug 证书）、min 26 / target 36 / compile 36、服务导出与类型、权限集合符合；见开发记录链接。
 
 ## 本机环境绕行（均不在仓库内改依赖源）
 
@@ -104,7 +108,8 @@ intent-filter 为 `androidx.media3.session.MediaSessionService`。通知、前�
   Android 13+ 通知权限弹窗与拒绝后的系统行为、Android 14+ 前台服务媒体播放权限、服务进程被杀后的表现。
 - release 构建未执行；release 明文禁止与正式签名（模板沿用 debug 签名）未验证。
 - 播放器只替换单曲，不提供队列管理/远程流/LAN 缓存；页面每 500ms 轮询快照（未用事件通道）。
-  `PlaybackService` 按 Media3 文档 `exported=true`，未对连接方做额外限制。
+- `PlaybackService` 仍按系统发现需要保持 `exported=true`，但 `onConnect` 只接受本 App 与平台 trusted 控制器，其他第三方拒绝。allowlist 的纯逻辑有 4 个 JVM 单测；**真机上第三方拒绝与系统控制器的实际连接结果未验证**。
+- 权限状态：未请求显示 `notRequested`，请求后显示 `granted` 或 `denied`；如果 Activity/引擎在请求期间销毁，挂起结果以 `ACTIVITY_DESTROYED` 错误结束。
 - 运行时只申请通知权限；`READ_MEDIA_AUDIO`/`READ_EXTERNAL_STORAGE` 的运行时申请与文件选择器未实现（后续 S4）。
 - 无 PC 连接/配对/曲库/歌单功能；页面明确标注“尚未连接 PC”。
 

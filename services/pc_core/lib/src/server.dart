@@ -274,12 +274,37 @@ class PcCoreServer {
       );
     }
 
-    final file = File(track.filePath);
     final rangeHeader = request.headers['range'];
-    if (rangeHeader == null) {
+    ByteRange? range;
+    if (rangeHeader != null) {
+      range = parseByteRange(rangeHeader, track.size);
+      if (range == null) {
+        throw _RequestFailure(
+          416,
+          ApiErrorCodes.rangeNotSatisfiable,
+          'The requested byte range is not satisfiable.',
+          headers: <String, String>{
+            'content-range': 'bytes */${track.size}',
+            'accept-ranges': 'bytes',
+          },
+        );
+      }
+    }
+
+    // Open before committing headers. A file deleted or locked after startup
+    // becomes a normal JSON error instead of an unhandled async stream error
+    // whose message would contain the host filesystem path.
+    final RandomAccessFile reader;
+    try {
+      reader = await File(track.filePath).open(mode: FileMode.read);
+    } on FileSystemException {
+      throw _trackUnavailable;
+    }
+
+    if (range == null) {
       return Response(
         200,
-        body: file.openRead(),
+        body: _readRange(reader, 0, track.size),
         headers: <String, String>{
           'content-type': track.contentType,
           'content-length': '${track.size}',
@@ -289,22 +314,9 @@ class PcCoreServer {
       );
     }
 
-    final range = parseByteRange(rangeHeader, track.size);
-    if (range == null) {
-      throw _RequestFailure(
-        416,
-        ApiErrorCodes.rangeNotSatisfiable,
-        'The requested byte range is not satisfiable.',
-        headers: <String, String>{
-          'content-range': 'bytes */${track.size}',
-          'accept-ranges': 'bytes',
-        },
-      );
-    }
-
     return Response(
       206,
-      body: file.openRead(range.start, range.end + 1),
+      body: _readRange(reader, range.start, range.length),
       headers: <String, String>{
         'content-type': track.contentType,
         'content-length': '${range.length}',
@@ -313,6 +325,33 @@ class PcCoreServer {
         'etag': track.etag,
       },
     );
+  }
+
+  /// Streams [length] bytes starting at [start] from an already-open reader.
+  ///
+  /// Read errors are swallowed by ending the stream (headers may already be
+  /// sent) and the reader is always closed; filesystem paths never reach the
+  /// server log or an unhandled async error.
+  Stream<List<int>> _readRange(
+    RandomAccessFile reader,
+    int start,
+    int length,
+  ) async* {
+    try {
+      await reader.setPosition(start);
+      var remaining = length;
+      while (remaining > 0) {
+        final chunk = await reader.read(remaining < 65536 ? remaining : 65536);
+        if (chunk.isEmpty) break;
+        remaining -= chunk.length;
+        yield chunk;
+      }
+    } on FileSystemException {
+      // Headers (200/206) may already be committed; close cleanly without
+      // exposing the exception message or stack.
+    } finally {
+      await reader.close();
+    }
   }
 
   void _authenticate(Request request) {
@@ -406,4 +445,10 @@ const _RequestFailure _trackNotFound = _RequestFailure(
   404,
   ApiErrorCodes.trackNotFound,
   'Track not found.',
+);
+
+const _RequestFailure _trackUnavailable = _RequestFailure(
+  404,
+  ApiErrorCodes.trackNotFound,
+  'Track file is no longer available.',
 );

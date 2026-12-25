@@ -59,8 +59,12 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
-      - name: Install Android 36 platform and build-tools
-        run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+      - name: Accept Android SDK licenses
+        run: |
+          set +o pipefail
+          yes | sdkmanager --licenses > /dev/null
+      - name: Install Android 36 platform, build-tools, and Flutter-required NDK
+        run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -76,6 +80,17 @@ jobs:
       - name: Kotlin unit tests for android_media
         working-directory: apps/app/android
         run: sh gradlew :android_media:testDebugUnitTest --console=plain
+      - name: Verify APK manifest, arm64-only, 16KB zip alignment, signature
+        working-directory: apps/app
+        run: |
+          APK=build/app/outputs/flutter-apk/app-debug.apk
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          "$BT/aapt2" dump badging "$APK" > /tmp/apk-badging.txt
+          grep -F "minSdkVersion:'26'" /tmp/apk-badging.txt
+          grep -F "targetSdkVersion:'36'" /tmp/apk-badging.txt
+          grep -F "native-code: 'arm64-v8a'" /tmp/apk-badging.txt
+          "$BT/zipalign" -c -P 16 4 "$APK"
+          "$BT/apksigner" verify --verbose "$APK"
 
   windows:
     name: Flutter Windows shell build (MSVC runner)

@@ -241,6 +241,11 @@ class _PlaybackProbePageState extends State<PlaybackProbePage> {
         switch (_notificationStatus) {
       'granted' => ('已允许', 'Android 13+ 已允许通知，媒体通知可显示。', false),
       'notRequired' => ('无需申请', 'Android 12 及以下无需运行时通知权限。', false),
+      'notRequested' => (
+          '尚未请求',
+          'Android 13+ 尚未请求通知权限；未允许时通知栏/锁屏媒体控制可能不可见。',
+          true,
+        ),
       'denied' => (
           '已拒绝',
           '未允许通知：Android 13+ 的通知栏/锁屏媒体控制可能不可见。可点下方按钮重试，或到系统设置开启。',

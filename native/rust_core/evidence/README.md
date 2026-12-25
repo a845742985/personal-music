@@ -2,10 +2,10 @@
 
 - 日期：2026-12-25（Asia/Hong_Kong）
 - 机器：Windows 11 专业版 10.0.26300，AMD Ryzen 5 7500F（6 核）
-- 二进制：`cargo build`（dev profile）产物 `D:\toolchains\cache\cargo-target\debug\pm-audio.exe`；以下日志全部由最终代码构建出的该二进制生成。
+- 二进制：`cargo build`（dev profile）产物 `D:\toolchains\cache\cargo-target\debug\pm-audio.exe`。原 15 份功能日志由 2026-12-25 10:13 的预格式化构建生成（SHA-256 `7AAF71178E466FD3DECB5A5E9067B6A31135C3801A35C08D2B0FD1D3B7E19D4F`）；30 分钟长稳也使用该二进制。之后仅执行 `cargo fmt` 并重建，当前二进制 SHA-256 `82A58D499C59533FA5805E1485728E7877F79EADB5666C8A78C4E90CB99291A6`，新增 `play-scripted-postfmt.log` 复核格式化后行为一致。
 - 工具链：rustc 1.101.0 (4fe83d837 2026-12-22) / cargo 1.101.0 (6b5fa479c 2026-12-16)，目标 x86_64-pc-windows-gnu，链接器 rust-lld；构建期另需 MSYS2 binutils 的 dlltool/as（详见 ../README.md）。**这是 GNU 探针工具链，不是计划锁定的 Windows MSVC 工具链；这些日志不构成工具链验收或 S0 通过。**
 - 默认输出设备：`扬声器 (USBAudio2.0)`（`devices` 序号 4，is_default=true，默认混音 2ch / f32 / 48000 Hz，WASAPI 共享模式）。
-- 日志为 UTF-8 JSON Lines（stdout）；所有日志只含文件名，不含完整路径。空 stderr（.err）文件已删除，全部运行 stderr 为空。
+- 运行时日志为 UTF-8 JSON Lines（stdout），只含文件名、不含完整路径；`cargo-test.log`/`cargo-build.log` 是构建工具输出，会含本机仓库/工具链路径，不含凭据。空 stderr（.err）文件已删除，全部运行 stderr 为空。
 
 > 说明：`quit` 那轮交互测试里，队列在 `quit` 生效前已自然播完（summary.stop_reason = queue_end）；另有 `play-quit.log` 单独验证播放中 quit（stop_reason = quit）。
 
@@ -28,6 +28,7 @@
 | `play-device-name.log` | `$exe play <44100.wav> --device USBAudio2.0 --seconds 4` | 0 | 按名称子串选中序号 4 的默认设备（requested_device=USBAudio2.0），正常播完 66150 帧 |
 | `play-device-invalid.log` | `$exe play <44100.wav> --device 99` | 1 | fatal：`output device index 99 is out of range (valid: 1..=6)`，并列出 6 个设备；未开流 |
 | `play-decode-failure.log` | `$exe play fixtures\audio\does_not_exist.wav fixtures\audio\tone_44100_stereo.wav --seconds 4` | 1 | 不存在的文件解码失败并跳过（decode_failures=1），可播放文件正常播完 66150 帧；因为有请求文件失败，退出码为 1（不掩盖失败） |
+| `play-scripted-postfmt.log` | `cargo fmt` 后重建，`$exe play <44.1 WAV> <48 FLAC> <96 FLAC> <44.1 MP3> --scripted --seconds 12` | 0 | 当前二进制复核：开流 4 次、重建 3 次（total gap 18.493 ms），`frames_rendered_session=326404`、`stream_errors=0`、`script_completed=true`、`queue_end`；SHA-256 `9A3A5F182945F9790A55E80E88E50EC7733F165F404280AA0A23F8245830D476` |
 
 ### probe.log 明细
 
@@ -75,7 +76,7 @@ $exe = 'D:\toolchains\cache\cargo-target\debug\pm-audio.exe'
 
 ## 本证据未覆盖（不得据此推断）
 
-- 未做 30 分钟连续播放/长稳、CPU/内存采样（由 lead 另行执行）。
+- 30 分钟长稳与 CPU/内存采样由 lead 另行执行并完成（1,801 s，exit 0，900 次重建，0 流错误；见 [30 分钟长稳证据](../../../docs/evidence/2026-12-25-audio-soak.md)）；运行于预格式化二进制，未在格式化后二进制重跑 30 分钟。
 - 未做声学或回环录音核验，也没有人耳听音确认；“真实输出”的证据是：WASAPI 流成功打开、cpal 回调按实时节奏渲染/消费了预期帧数、`stream_errors=0`、退出码 0。默认设备是 USB 音频（`USBAudio2.0`），但声音是否被物理扬声器放出未由本探针测量。
 - 未测试其它 5 个输出端点（HDMI/虚拟设备）、默认设备切换、热插拔或流错误恢复；`DeviceChanged` 等流错误只记录不恢复。
 - 未在真实设备上播放 mono 源（通道映射仅单测）；未在真实设备验证除 f32/i16 以外的输出格式（u16 不被 cpal WASAPI 声明）。

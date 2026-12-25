@@ -163,6 +163,8 @@ pm-audio help
 8. 输出格式：f32 与 i16 在真实设备上打开并播完；i16 流在 cpal 中真实工作。
 9. 设备选择：名称子串（`USBAudio2.0`）选中默认端点并播放；非法序号/不存在文件给出明确错误与退出码。
 10. stdin EOF 继续播放、播放中 `quit`（exit 0, stop_reason=quit）。
+11. **30 分钟长稳（主会话执行）**：`play` 4 首混采样率 `--loop --seconds 1800 --gain 0.01`，实际 1,801 s，exit 0 / `seconds_limit`；1,201 起播、900 次重建（avg gap 7.710 ms，max 114.342 ms）、300 次同格式复用；`stream_errors=0`、`decode_failures=0`、`clipped_samples=0`；CPU 16.75 s / 1,786.9 s（约 0.94% 单核）；Working Set 16.8–17.4 MB。详见 [30 分钟长稳证据](../../docs/evidence/2026-12-25-audio-soak.md)。
+12. **rustfmt 后重建复核**：源码经 `cargo fmt` 后重新 `cargo build`，当前二进制 SHA-256 `82A58D499C59533FA5805E1485728E7877F79EADB5666C8A78C4E90CB99291A6`；重跑 `--scripted --seconds 12` exit 0，`rebuild_count=3`、`frames_rendered_session=326404`、`stream_errors=0`（`evidence/play-scripted-postfmt.log`）。30 分钟长稳运行的是格式化前的二进制 `7AAF7117…B7E19D4F`。
 
 ## 测试覆盖（`cargo test` 40 项）
 
@@ -173,7 +175,7 @@ pm-audio help
 
 ## 未验证、限制与偏离（如实列出）
 
-- **未做 30 分钟稳定性/长稳、CPU/内存采样**（按约定由 lead 执行）；本次最长单次运行为 `play --scripted --seconds 12` 实际约 6 s。
+- **30 分钟长稳已完成但早于 `cargo fmt`**：1,801 s、exit 0、0 流错误/0 解码失败/0 削波（[长稳证据](../../docs/evidence/2026-12-25-audio-soak.md)）；运行的是格式化前构建的二进制 `7AAF71178E466FD3DECB5A5E9067B6A31135C3801A35C08D2B0FD1D3B7E19D4F`。源码仅经 `cargo fmt` 后重建为 `82A58D499C59533FA5805E1485728E7877F79EADB5666C8A78C4E90CB99291A6` 并重跑短测通过；未在格式化后的二进制上重跑完整 30 分钟。
 - **未做声学/回环录音或人耳听音核验**：“真实输出”指 WASAPI 共享流成功打开、cpal 回调按实时节奏渲染并消费了预期帧数、无流错误、退出码 0。默认设备是 USB 音频端点，但本探针没有测量物理扬声器是否发声或音量。
 - **u16 输出在真实设备上不可用**：cpal 0.18.2 的 WASAPI 后端只声明 u8/i16/i24/i32/i64/f32/f64（`devices` 可见），不声明 u16；`--format u16` 以清晰错误失败（exit 1），没有静默回退。u16 转换/削波只有单测覆盖。
 - **只实测了默认设备**（及用名字/序号选中的同一端点）；其余 5 个端点（HDMI/Steam 虚拟设备等）未起流验证；未测试默认设备切换、热插拔、流无效/设备丢失后的恢复（cpal 流错误仅记录并计入退出码，不自动重建）。

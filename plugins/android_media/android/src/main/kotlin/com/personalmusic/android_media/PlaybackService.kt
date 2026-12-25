@@ -31,6 +31,11 @@ class PlaybackService : MediaSessionService() {
         player = exoPlayer
 
         val sessionBuilder = MediaSession.Builder(this, exoPlayer)
+            // Only the app's own controller and platform-trusted controllers
+            // (system notification/lock-screen/media-button integration) may
+            // connect. Third-party controllers are rejected even though the
+            // service stays exported for Media3/system discovery.
+            .setCallback(ControllerPolicy())
         packageManager.getLaunchIntentForPackage(packageName)?.let { launchIntent ->
             // 点通知回到现有任务里的 MainActivity（singleTop，不新建引擎）。
             val sessionActivity = PendingIntent.getActivity(
@@ -42,6 +47,18 @@ class PlaybackService : MediaSessionService() {
             sessionBuilder.setSessionActivity(sessionActivity)
         }
         mediaSession = sessionBuilder.build()
+    }
+
+    private inner class ControllerPolicy : MediaSession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            if (!ControllerAccess.isAllowed(controller.packageName, controller.isTrusted, packageName)) {
+                return MediaSession.ConnectionResult.reject()
+            }
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session).build()
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
