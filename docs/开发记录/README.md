@@ -9,6 +9,8 @@
 | 统筹/判定 | 主会话 `lead`（用户授权决定第一阶段做到什么程度） |
 | 本轮状态 | **已收束；S0 未通过**（有真实可复核探针/骨架与证据，硬退出门未闭合） |
 | 下一个决策点 | 解除 MSVC/CMake、Android 真机、明文方案等所有者条件后，再按 S0 退出门重评审 |
+| 当前工作流（2026-12-25 后续） | **PC-first**：所有者指示 App 测试延后，先完成 PC 端开发；见 §9 与 [PC 优先开发计划](PC优先开发计划.md) |
+| 当前待办 | P0：用管理员权限安装 VS Build Tools + CMake，完成 S0-04 的 Flutter/Rust/FRB 闭环与 Windows 构建；安装脚本已准备，尚未提权运行 |
 
 ## 1. 本轮范围判定（主会话）
 
@@ -110,3 +112,13 @@
 | 2026-12-25 | v0.5 | 发现并排除脏增量 114.5MB APK；clean 重建 89.9MB、重新核验；最终干净 clone `de80aaf` 全量通过；补齐证据日志/哈希；S0 仍未通过 |
 | 2026-12-25 | v0.6 | 独立 QA 聚焦复评确认 3 个 P1 关闭；修复其新发现的 HEAD 句柄泄漏 P2，Dart 106 tests；干净副本复测 Dart；S0 仍未通过 |
 | 2026-12-25 | v0.7 | 提交 `9a23bb6`；最终干净 clone（Dart 106 tests）通过；准备打非通过标签并封存本轮开发记录 |
+| 2026-12-25 | v0.8 | 所有者决定 App 测试延后、PC 端优先；建立 PC 优先开发计划与 P0–P3 工作流；下载 VS Build Tools 引导器、备好 UAC 安装/请求脚本，等待提权 |
+
+## 9. 第 2 次开发：PC-first 调整（2026-12-25 后续）
+
+- **所有者指令**：“app测试延后，先完成pc端的开发”。这是优先级/切片顺序调整；本记录保留首轮 S0 未通过的历史结论，不追认 S0 通过。
+- **范围**：当前优先 Windows PC 端（PC1–PC9 及 PC 必要底座）；Android 代码与证据保留但不继续真机测试/LAN 客户端，暂不作为 PC 工作流的阻塞门。PC 端完成后是否恢复/缩减 Android 由所有者再定。拆分见 [PC 优先开发计划](PC优先开发计划.md)：P0 工具链与 S0-04 闭环 → P1 S1 日常核心 → P2 S2 完整与写回预检 → P3 PC9/PC2/Windows 发布。
+- **权限现状**：DSH 进程仍为普通用户令牌（UAC 中完整性）；Windows `sudo.exe` 存在但系统提示“已禁用”。安装 MSVC/CMake 需要一次管理员权限；当前不擅自弹 UAC。
+- **已准备**：从微软下载 `vs_BuildTools.exe` 到 `D:\toolchains\downloads\vs_BuildTools.exe`（4,472,472 B，SHA-256 `DE480153078779146CADDA957CF99C535A54FAF6EC23BD7BD8B419DE8C55B929`，与 winget 清单一致）；创建 `scripts\install-pc-toolchain.ps1`（#Requires -RunAsAdministrator，安装 VCTools + `Microsoft.VisualStudio.Component.VC.CMake.Project` + includeRecommended 到 `D:\toolchains\vs2022-buildtools`，校验引导器哈希、写日志）与非管理员包装 `scripts\request-pc-toolchain-install.ps1`（触发 UAC 后运行安装脚本）；两脚本已通过 PS 5.1 AST 解析检查且为纯 ASCII。
+- **下一步**：所有者选择“由代理触发 UAC”（用户点“是”）或“自己以管理员运行脚本”/“以管理员重启 DSH”。安装后立刻验证 `flutter doctor -v`、`cl`/`cmake`，再安装 Rust MSVC 与 FRB 2.13，完成 S0-04 的 Flutter Windows+FRB+真实音频闭环。
+- **保持**：不把 App 标为完成，不把本轮 PC 计划当成新增承诺；原待决 Android 明文方案暂挂但恢复 App 时仍需裁决。

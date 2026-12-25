@@ -1,0 +1,36 @@
+# PC 优先开发计划（2026-12-25 所有者决定：App 测试延后）
+
+> 状态：生效。来源：用户 2026-12-25 指令“app测试延后，先完成pc端的开发”。本文件把 v2.0 的 PC 侧工作抽成当前工作流；Android 代码/证据保留，不删除、不冒充完成；App 真机测试暂缓，若之后恢复，须先复核其旧代码与计划变更。
+
+## 1. 当前优先范围
+
+- **目标**：按 v2.0 交付 Windows PC 端的 V1 能力（PC1–PC9 及 PC 必要底座），先形成可日常使用、可验证的本地音乐库/播放器。
+- **暂缓**：Android 真机测试、Android 客户端与 S3/S4 App 侧工作；App 骨架留在仓库，暂不作为 PC 开发的阻塞门。
+- **不自动变更的合同**：v2.0 的 V1 范围、数据安全/不假成功/证据门禁不变；FFmpeg LGPL、写回 journal、上传不覆盖改名、条件写 412 等关键口径仍适用。PC 端完成后是否恢复/缩减 Android 范围，由所有者再决定。
+- **不含**：在线歌词、LRC、CUE、外网、离线下载、mDNS/QR、SMTC 等 1.x 项；不因为“只做 PC”就顺手扩范围。
+
+## 2. 工作流拆分（尽量沿用 v2.0 编号）
+
+| 节点 | 内容 | 主要来源 | 退出门/证据 |
+| --- | --- | --- | --- |
+| P0 工具链与 S0-04 闭环 | 安装 VS Build Tools/MSVC/CMake；Rust 切到 MSVC（探针保留）；FRB 2.13 接入；Flutter Windows 空壳可构建；Rust 真实解码→WASAPI shared + Flutter 最小播放/暂停/seek；真实设备与 30 分钟长稳复核 | S0-02/03/04 | `flutter doctor` Windows 无色；Windows Debug 构建；真实 3–5 首音频、44.1/48/96k 切歌、暂停/seek；30 分钟无 crash/断流；日志/设备/间隙/CPU/内存 |
+| P1 PC 日常核心 | 扫描/SQLite/稳定 track_id；所有歌曲搜索/排序/自定义顺序/定位；队列+四模式+持久化；输出设备默认/显式/掉线；歌单+412/去重；播放页/心形/＋号 | S1-01..07（PC1、PC3–PC8） | 100+ 真实曲库使用 1 天；PC1/3–8 演示脚本；重启恢复；无 P0/P1 |
+| P2 PC 完整与写回预检 | APE/Opus sidecar（FFmpeg LGPL-only 构建与材料）；10 段 EQ+8 预设；ReplaceFile/FileID/journal 两检查点写回探针；封面缓存；PC 收藏/最近；3,000 条性能基线 | S2-01..05 | 真实 APE/Opus 播放/seek；EQ 向量与实测；写回探针报告；性能记录；无 P0/P1 |
+| P3 PC9、PC2 与 Windows 发布 | 上传目录/任务/分块/不覆盖改名/恢复；标签写回服务与 GBK 可疑只读；关于/声明/更新检查；许可/SBOM；Windows 安装包与发布检查表（Windows 默认不签名需披露） | S4 的 PC 部分 + S5 的 PC 部分（PC9、PC2） | PC9 故障注入；写回强杀恢复；更新各状态失败关闭；安装/卸载/升级；PC1–PC9 逐项证据（App 项暂缓） |
+
+- 估算沿用 v2.0：S1 45–59 人日、S2 29–42 人日（PC 侧主要部分）；S0 的 PC 侧与 P3 的 PC 子集在开工时按 02 的执行清单细化并实测校准，不在这里另造承诺。
+- 每节点结束时给演示、证据、实际耗时与继续/缩范围建议；安全/数据损坏问题触发停止新功能。
+
+## 3. 立即要做的 P0 动作
+
+1. **提权安装 VS Build Tools 2022**（Desktop development with C++ / VCTools + CMake 组件），统一装到 `D:\toolchains\vs2022-buildtools`；安装脚本 `scripts/install-pc-toolchain.ps1`，非管理员启动器 `scripts/request-pc-toolchain-install.ps1`。
+2. 安装后运行 `flutter doctor -v`，确认 Visual Studio 项变绿；补齐缺失的 CMake/Ninja（若 VS 未带）。
+3. Rust 安装/切到 `stable-x86_64-pc-windows-msvc`（保留 GNU 探针证据但不再作为正式构建工具链），验证 `cargo build`；安装 FRB 2.13.0 codegen（预编译 CLI）。
+4. Flutter Windows 壳构建成功；接 Rust 引擎 → FRB → Flutter 最小播放/暂停/seek UI。
+5. 用 3–5 首无版权/合成/本地复制音频在真实输出端点跑通，并复跑 30 分钟长稳。
+
+## 4. 当前不做/未验证（截至本计划建立时）
+
+- 尚未安装 MSVC/CMake，Windows 构建仍不可用；P0 未完成。
+- Android 真机、LAN 手机端、防火墙与 CI 远端仍按之前记录未验证；APK/骨架只作为已保留的阶段性资产。
+- GitHub 远端推送仍阻塞；PC 开发可继续在本地提交，推送与远端 CI 属所有者解锁项。
