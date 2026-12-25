@@ -1,7 +1,9 @@
 # pm-audio — S0-04 最小音频探针（Rust）
 
 > **定位声明**：本目录是 S0-04 的可复核**探针**，不是完整的产品 `rust_core`，也不构成 S0 验收结论。
-> 本轮编译使用 **Rust 1.101.0 GNU 目标（x86_64-pc-windows-gnu）+ sysroot 自带的 rust-lld**，只是因为本机没有 MSVC/MinGW 工具链而做的探针级自救；**它不是计划锁定的 Windows MSVC 工具链**，不得据此声称工具链验收通过或 S0 通过。
+> 本轮编译使用 **Rust 1.101.0 GNU 目标（x86_64-pc-windows-gnu）+ sysroot 自带的 rust-lld**，只是因为当时本机没有 MSVC/MinGW 工具链而做的探针级自救；**它不是计划锁定的 Windows MSVC 工具链**，不得据此声称工具链验收通过或 S0 通过。
+>
+> **2026-12-25 后续 PC-first 更新**：VS Build Tools 2022/MSVC 已安装，Rust 默认切换到 `stable-x86_64-pc-windows-msvc`，旧 GNU 工具链已卸载；同一源码在 MSVC 下 `cargo test` **40 passed**（后续真实听到/FRB/UI 由 `apps/pc` 接线）。下文的 GNU 构建步骤与证据是首轮探针历史记录，30 分钟长稳尚未在 MSVC 下复跑。
 > 未包含 Flutter UI、FRB、EQ/DSP（仅有基础增益）、元数据读写、lofty、设备热插拔监听、SQLite、HTTP 等非 S0-04 范围内容。
 
 实现内容：Symphonia 解码 MP3/FLAC/WAV 到 f32 PCM → 基础线性增益 + 硬削波保护 → cpal 0.18.2 WASAPI 共享输出；按曲目**源采样率**开流，采样率/声道/输出格式变化时重建流；44.1/48/96 kHz 混采切实测；交互 stdin 控制与 `--scripted` 自动演示。
@@ -186,7 +188,7 @@ pm-audio help
 - **暂停/恢复依赖 cpal WASAPI 的 `Stream::pause()/play()` 与状态标志双保险**；本次实测两者均 ok。未测试长时间暂停（>30 s）或暂停期间设备变化。
 - **seek 仅在内存缓冲中跳转**；未对 MP3 做帧精确 seek 重新解码（因为已全量解码，seek 由帧索引决定）；seek 到末尾/负数/NaN 仅单测，未逐一在真实设备验证。
 - **`--scripted` 只在第 1 首触发一次**；`--loop` 与 `--scripted` 同用时的完整循环演示未单独跑（仅验证了无 scripted 的循环 3.6 s）；脚本演示依赖曲目足够长（1.5 s 夹具在 0.25 s 触发）。
-- **构建依赖外部 MSYS2 binutils（dlltool/as）**：这是 windows-gnu + raw-dylib 的构建期补丁，不属于产品依赖；MSVC 工具链构建未验证。Rust GNU + rust-lld 工具链**不是**计划锁定工具链，本 README 与证据不得被引用为工具链验收通过或 S0 通过。
+- **构建依赖外部 MSYS2 binutils（dlltool/as）**：这是当时 windows-gnu + raw-dylib 的构建期补丁，不属于产品依赖；GNU 工具链现已卸载，当前产品路径使用 MSVC（同一源码 40 tests 通过）。上文 GNU 构建说明只用于理解历史证据；MSVC 下的真实输出/30 分钟复跑与 FRB/UI 尚未完成，仍不得据此声称 S0 通过。
 - **证据日志中的设备名含中文**（UTF-8）；在 Windows PowerShell 5.1 下查看请用 `Get-Content -Encoding UTF8`，否则可能显示乱码。
 - 其他说明：根 `.gitignore` 忽略 `*.log`；`evidence/.gitignore` 用 `!*.log` 让本目录证据日志可入库（target 始终在仓库外 `D:\toolchains\cache\cargo-target`）。
 

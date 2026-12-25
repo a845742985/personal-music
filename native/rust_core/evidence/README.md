@@ -80,4 +80,4 @@ $exe = 'D:\toolchains\cache\cargo-target\debug\pm-audio.exe'
 - 未做声学或回环录音核验，也没有人耳听音确认；“真实输出”的证据是：WASAPI 流成功打开、cpal 回调按实时节奏渲染/消费了预期帧数、`stream_errors=0`、退出码 0。默认设备是 USB 音频（`USBAudio2.0`），但声音是否被物理扬声器放出未由本探针测量。
 - 未测试其它 5 个输出端点（HDMI/虚拟设备）、默认设备切换、热插拔或流错误恢复；`DeviceChanged` 等流错误只记录不恢复。
 - 未在真实设备上播放 mono 源（通道映射仅单测）；未在真实设备验证除 f32/i16 以外的输出格式（u16 不被 cpal WASAPI 声明）。
-- 未验证 MSVC 工具链、Flutter UI、FRB、EQ/DSP、元数据、热插拔监听等非 S0-04 探针范围。
+- 未验证 MSVC 下的真实输出/30 分钟复跑、Flutter UI、FRB 真实音频、EQ/DSP、元数据、热插拔监听等范围。（2026-12-25 后续：MSVC 已安装，`cargo test` 40 项通过；以上日志仍为 GNU 历史证据。）

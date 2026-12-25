@@ -21,7 +21,19 @@
 - 估算沿用 v2.0：S1 45–59 人日、S2 29–42 人日（PC 侧主要部分）；S0 的 PC 侧与 P3 的 PC 子集在开工时按 02 的执行清单细化并实测校准，不在这里另造承诺。
 - 每节点结束时给演示、证据、实际耗时与继续/缩范围建议；安全/数据损坏问题触发停止新功能。
 
-## 3. 立即要做的 P0 动作
+## 3. P0 进度（2026-12-25 12:10 +08:00）
+
+- [x] VS Build Tools 2022 已由用户 UAC 授权安装到 `D:\toolchains\vs2022-buildtools`（17.14.47；MSVC 14.44.35207；Windows SDK 10.0.26100；CMake 3.31.6；Ninja 1.12.1）；`flutter doctor -v` 的 Windows 项绿色。
+- [x] Rust 切到 `stable-x86_64-pc-windows-msvc`，卸载 GNU 工具链；`native/rust_core` 以 MSVC 重跑 40 tests 通过。
+- [x] FRB codegen 2.13.0（官方 digest 核对）与 `flutter_rust_bridge_codegen integrate` 完成；`apps/pc/rust` 为 `pm_bridge` 桥接 crate，`apps/pc/rust_builder` 为 Cargokit 集成。
+- [x] `apps/pc` `flutter analyze` 0 issue；Windows debug 构建成功（含 FRB demo 桥接）。本机中文路径的绕行（`chcp 65001`、`PM_CARGOKIT_TARGET_DIR=D:\pc-cargokit`、`scripts/pc-build.ps1` 的 subst ASCII 盘）已验证；详见证据。
+- [ ] 真实音频引擎暴露给 FRB（多曲目队列、输出设备、播放/暂停/seek、结束自动推进）— **进行中，尚未实现**。
+- [ ] 替换 quickstart demo 为最小产品 UI，真实试听 3–5 首并验证 44.1/48/96 kHz 切歌、seek/暂停、30 分钟稳定。
+- [ ] P0 退出门验收、30 分钟复核与文档证据后，才进入 P1。
+
+证据：[PC 工具链与 FRB 接入验证](../evidence/2026-12-25-pc-toolchain.md)。本机构建入口：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\pc-build.ps1`（可加 `-Clean`/`-Release`）；CI/ASCII 路径不需要 subst。
+
+## 4. 立即要做的 P0 动作（原始清单）
 
 1. **提权安装 VS Build Tools 2022**（Desktop development with C++ / VCTools + CMake 组件），统一装到 `D:\toolchains\vs2022-buildtools`；安装脚本 `scripts/install-pc-toolchain.ps1`，非管理员启动器 `scripts/request-pc-toolchain-install.ps1`。
 2. 安装后运行 `flutter doctor -v`，确认 Visual Studio 项变绿；补齐缺失的 CMake/Ninja（若 VS 未带）。
@@ -29,8 +41,8 @@
 4. Flutter Windows 壳构建成功；接 Rust 引擎 → FRB → Flutter 最小播放/暂停/seek UI。
 5. 用 3–5 首无版权/合成/本地复制音频在真实输出端点跑通，并复跑 30 分钟长稳。
 
-## 4. 当前不做/未验证（截至本计划建立时）
+## 5. 当前不做/未验证（截至本计划建立时）
 
-- 尚未安装 MSVC/CMake，Windows 构建仍不可用；P0 未完成。
+- ~~尚未安装 MSVC/CMake~~（已解除）；当前 P0 未完成的原因是真实音频引擎/产品 UI/30 分钟复核还没做，Windows + FRB demo 已能构建。
 - Android 真机、LAN 手机端、防火墙与 CI 远端仍按之前记录未验证；APK/骨架只作为已保留的阶段性资产。
 - GitHub 远端推送仍阻塞；PC 开发可继续在本地提交，推送与远端 CI 属所有者解锁项。

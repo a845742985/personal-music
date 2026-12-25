@@ -10,7 +10,7 @@
 | 本轮状态 | **已收束；S0 未通过**（有真实可复核探针/骨架与证据，硬退出门未闭合） |
 | 下一个决策点 | 解除 MSVC/CMake、Android 真机、明文方案等所有者条件后，再按 S0 退出门重评审 |
 | 当前工作流（2026-12-25 后续） | **PC-first**：所有者指示 App 测试延后，先完成 PC 端开发；见 §9 与 [PC 优先开发计划](PC优先开发计划.md) |
-| 当前待办 | P0：用管理员权限安装 VS Build Tools + CMake，完成 S0-04 的 Flutter/Rust/FRB 闭环与 Windows 构建；安装脚本已准备，尚未提权运行 |
+| 当前待办 | P0：工具链与 FRB 2.13 桥接已就绪（VS Build Tools 17.14.47、MSVC/CMake/Ninja、Rust MSVC、FRB 生成物、Windows demo 可构建）；下一步把 `native/rust_core` 真实音频引擎暴露给 FRB，替换 demo UI 并做真实音频/30 分钟复核 |
 
 ## 1. 本轮范围判定（主会话）
 
@@ -28,9 +28,9 @@
 | 任务 | 内容 | 状态 | 本阶段结果 / 阻塞 |
 | --- | --- | --- | --- |
 | S0-01 | 基线入库与 LICENSE | 部分完成（远端未验证） | 本地 commit `9c6e172`（265 文件、docs/PRD 入库、MIT LICENSE、标签 `s0-baseline-2026-12-25`）；远端推送因认证/网络阻塞未完成，不能算通过 |
-| S0-02 | 工具链与版本 | 部分完成（关键缺口） | Flutter 3.50.4 / Dart 3.14.4 / Rust 1.101 GNU+rust-lld / JDK 17.0.21.1 / Android SDK 36 / NDK 28.2 / rustfmt+clippy 均落 D 盘并有命令证据；**无 MSVC/CMake**、无真机 |
-| S0-03 | 仓库骨架与 CI | 部分完成（CI/Windows 未闭合） | Dart 契约/服务、Rust CLI、Flutter Android/PC 壳、`android_media` 插件、CI YAML 已建立；Android 构建/测试通过；**Windows Flutter/FRB 未构建**，**CI 未在远端执行** |
-| S0-04 | Windows 真实音频 | 探针有证据；验收未通过 | Rust CLI：40 tests、fmt/clippy；真实默认 WASAPI 端点 44.1/48/96 kHz 混采播放、暂停/seek/续播成功；**30 分钟长稳完成**（1,801 s、exit 0、0 流错误/0 解码失败/0 削波）；无 Flutter UI/FRB/MSVC、无回环/人耳确认 |
+| S0-02 | 工具链与版本 | 本机 PC 工具链已解除阻塞；无真机 | Flutter 3.50.4 / Dart 3.14.4 / JDK 17.0.21.1 / Android SDK 36 / NDK 28.2 已落 D 盘；**2026-12-25 后续**经 UAC 安装 VS Build Tools 2022 17.14.47（MSVC 14.44.35207、CMake 3.31.6、Ninja 1.12.1），`flutter doctor -v` Windows 项绿色；Rust 默认切换 MSVC（40 tests 通过），旧 GNU 工具链卸载；无 Android 真机 |
+| S0-03 | 仓库骨架与 CI | 部分完成（真实 PC 产品/CI 未闭合） | Dart 契约/服务、Rust CLI、Flutter Android/PC 壳、`android_media` 插件、CI YAML 已建立；Android 构建/测试通过；**2026-12-25 后续** Windows 壳与 FRB 2.13 demo 已本地构建成功（`scripts/pc-build.ps1`），但真实音频 UI 未接；**CI 仍未在远端执行** |
+| S0-04 | Windows 真实音频 | 探针有证据；PC 构建已解除阻塞，验收未通过 | Rust CLI：40 tests、fmt/clippy；真实默认 WASAPI 端点 44.1/48/96 kHz 混采播放、暂停/seek/续播成功；**30 分钟长稳完成**（1,801 s、exit 0、0 流错误/0 解码失败/0 削波，GNU 历史二进制）；**2026-12-25 后续** MSVC/CMake 与 FRB 2.13 已装、Windows demo 可构建，但真实音频引擎通过 FRB 暴露给产品 UI 未完成，未在 MSVC/产品 UI 下复跑真实输出与 30 分钟；无回环/人耳确认 |
 | S0-05 | Android 真机音频 | 阻塞（设备） | Media3 `PlaybackService`（唯一真源、无 headless）与 MethodChannel 探针、controller allowlist、通知权限状态/清理已实现；arm64 debug APK 构建/签名/16KB 对齐验证通过；Kotlin 12 tests；**adb 为空，所有真机行为未验证** |
 | S0-06 | 最小 LAN 配对与流式 | 服务端探针完成；端到端未验证 | Dart **106 tests（14+92）**通过；真实 CLI HTTP 冒烟通过（PIN 一次性/TTL/锁定、Bearer 401、Range 206/416、错路径 404、删除文件 JSON 404 且无路径/栈泄漏、日志脱敏）；HEAD 句柄泄漏修复并补 3 个测试；**无 Android 客户端/无 LAN 真机/无防火墙验证** |
 | S0-07 | 实测与重估 | 部分完成（不校准周期估算） | 角色投入/墙钟/测试/阻塞已记录；缺少单人有效工时数据，S0 未关闭，不能据多人并行会话重算 S1–S5 人日/日历；见 §5 与 [技术决策](技术决策-S0.md) |
@@ -112,6 +112,7 @@
 | 2026-12-25 | v0.5 | 发现并排除脏增量 114.5MB APK；clean 重建 89.9MB、重新核验；最终干净 clone `de80aaf` 全量通过；补齐证据日志/哈希；S0 仍未通过 |
 | 2026-12-25 | v0.6 | 独立 QA 聚焦复评确认 3 个 P1 关闭；修复其新发现的 HEAD 句柄泄漏 P2，Dart 106 tests；干净副本复测 Dart；S0 仍未通过 |
 | 2026-12-25 | v0.7 | 提交 `9a23bb6`；最终干净 clone（Dart 106 tests）通过；准备打非通过标签并封存本轮开发记录 |
+| 2026-12-25 | v0.9 | PC-first：用户授权 UAC；安装 VS Build Tools/MSVC/CMake/Ninja，切换 Rust MSVC，接入 FRB 2.13；Windows demo 构建成功；真实音频引擎/UI 待做 |
 | 2026-12-25 | v0.8 | 所有者决定 App 测试延后、PC 端优先；建立 PC 优先开发计划与 P0–P3 工作流；下载 VS Build Tools 引导器、备好 UAC 安装/请求脚本，等待提权 |
 
 ## 9. 第 2 次开发：PC-first 调整（2026-12-25 后续）
@@ -121,4 +122,5 @@
 - **权限现状**：DSH 进程仍为普通用户令牌（UAC 中完整性）；Windows `sudo.exe` 存在但系统提示“已禁用”。安装 MSVC/CMake 需要一次管理员权限；当前不擅自弹 UAC。
 - **已准备**：从微软下载 `vs_BuildTools.exe` 到 `D:\toolchains\downloads\vs_BuildTools.exe`（4,472,472 B，SHA-256 `DE480153078779146CADDA957CF99C535A54FAF6EC23BD7BD8B419DE8C55B929`，与 winget 清单一致）；创建 `scripts\install-pc-toolchain.ps1`（#Requires -RunAsAdministrator，安装 VCTools + `Microsoft.VisualStudio.Component.VC.CMake.Project` + includeRecommended 到 `D:\toolchains\vs2022-buildtools`，校验引导器哈希、写日志）与非管理员包装 `scripts\request-pc-toolchain-install.ps1`（触发 UAC 后运行安装脚本）；两脚本已通过 PS 5.1 AST 解析检查且为纯 ASCII。
 - **下一步**：所有者选择“由代理触发 UAC”（用户点“是”）或“自己以管理员运行脚本”/“以管理员重启 DSH”。安装后立刻验证 `flutter doctor -v`、`cl`/`cmake`，再安装 Rust MSVC 与 FRB 2.13，完成 S0-04 的 Flutter Windows+FRB+真实音频闭环。
+- **12:10 进展（UAC 已获批并验证）**：VS Build Tools 2022 17.14.47 已装到 `D:\toolchains\vs2022-buildtools`（MSVC 14.44.35207、Windows SDK 10.0.26100、CMake 3.31.6、Ninja 1.12.1；约 3.43GB），`flutter doctor -v` 的 Windows 项绿色；Rust 默认切到 `stable-x86_64-pc-windows-msvc`，卸载 GNU 探针工具链（Cargokit `rustup run stable` 会优先选 GNU），MSVC 下 `native/rust_core` 40 tests 通过；FRB 2.13.0 官方预编译 codegen 接入 `apps/pc`（`pm_bridge` 桥接 crate + Cargokit `rust_builder`）；`flutter analyze` 0 issue，Windows debug demo 构建 exit 0。详细命令/日志/哈希与本机中文路径绕行见 [PC 工具链与 FRB 接入验证](../evidence/2026-12-25-pc-toolchain.md)。**当前 `main.dart` 还是 FRB quickstart demo，真实音频引擎/UI 尚未接入，P0 未完成、S0-04 未通过。**
 - **保持**：不把 App 标为完成，不把本轮 PC 计划当成新增承诺；原待决 Android 明文方案暂挂但恢复 App 时仍需裁决。

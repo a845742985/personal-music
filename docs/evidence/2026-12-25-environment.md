@@ -58,4 +58,12 @@ adb devices -l
 ## 验证边界
 
 - 2026-12-25 的 Flutter/Android/APK 实测结果见 [Android 构建复核](2026-12-25-android-verification.md)；Dart/Rust 见 [开发记录](../开发记录/README.md) 与 [S0 证据索引](S0.md)。
-- MSVC/CMake、真实 Android 设备、Windows 防火墙与 CI 远端仍未验证。"
+- MSVC/CMake、真实 Android 设备、Windows 防火墙与 CI 远端仍未验证。
+
+## PC-first 更新（2026-12-25 约 12:10 +08:00，覆盖上文“无 MSVC”的状态）
+
+- 用户通过一次 UAC 授权完成安装：Visual Studio Build Tools 2022 17.14.47（VCTools 工作负载 + CMake 组件）到 `D:\toolchains\vs2022-buildtools`，MSVC 14.44.35207、Windows SDK 10.0.26100、CMake 3.31.6、Ninja 1.12.1；约 3.43 GB。`flutter doctor -v` 的 Windows 项已绿色。
+- Rust 默认切换为 `stable-x86_64-pc-windows-msvc`；旧 GNU 探针工具链已卸载（Cargokit 按工具链列表选 stable，保留 GNU 会错用 mingw）。MSVC 下 `native/rust_core` 40 tests 通过。
+- FRB 2.13.0 codegen 已放在 `D:\toolchains\flutter_rust_bridge_codegen\v2.13.0`；`apps/pc` 已接入本地 `pm_bridge` 桥接 crate + Cargokit。详细证据见 [PC 工具链与 FRB 接入验证](2026-12-25-pc-toolchain.md)。
+- `scripts/env.ps1` 现为 MSVC-only（不再设置 GNU RUSTFLAGS；加入 CMake/Ninja/FRB 路径与 `PM_CARGOKIT_TARGET_DIR=D:\pc-cargokit`）；本机构建请用 `scripts/pc-build.ps1`（通过 subst ASCII 盘 P: 规避本机中文路径的 MSBuild/CMake 重跑乱码；首次真正 clean 构建 exit 0）。
+- 仍未完成：真实音频引擎通过 FRB 暴露给 Flutter、产品 UI、真实播放/暂停/seek 与 30 分钟复核；当前 `apps/pc/lib/main.dart` 是 quickstart demo。"
