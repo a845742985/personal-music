@@ -1,6 +1,6 @@
 # 主会话复核：Android 构建与骨架探针（2026-12-25）
 
-> 执行/复核：`lead` 与 `android-dev`、`qa-reviewer`｜基线 `9c6e172` + 本轮改动（最终提交待回填）｜**无 Android 真机（adb 列表为空）**
+> 执行/复核：`lead` 与 `android-dev`、`qa-reviewer`｜基线 `9c6e172`｜本轮非通过封存 tag `s0-partial-2026-12-25`｜**无 Android 真机（adb 列表为空）**
 
 ## 最终状态
 
