@@ -2,6 +2,7 @@
 
 > 状态（2026-12-28）：**未完成 / 不可放行**。本清单用于 S5-03 打包与人工放行逐项核验；勾选项只有在对应证据归档后才可勾选。
 > 生成器的 `--strict` PASS 仅覆盖 Dart/Rust 锁定依赖与 PC FFmpeg sidecar；Android Gradle/Maven、Android Media3 FFmpeg 扩展、根 README/下载说明、关于页离线嵌入、发布资产 SHA256SUMS 等仍需完成。
+> 2026-12-28 更新（task-21）：Windows 打包工具已准备并在合成 Runner 上干跑通过；Inno Setup 7.1.1 许可已记录（D4）。真实 Release 构建/安装/升级/卸载、版本资源补丁应用、最终双端 SHA256SUMS 仍未完成；详见 F 节、[WINDOWS_PACKAGING.md](WINDOWS_PACKAGING.md) 与 [证据](../evidence/2026-12-28-windows-packaging.md)。
 
 ## A. 许可证与声明
 
@@ -40,9 +41,9 @@
 | D1 | 关于页离线法律文档嵌入 | 应用内提供四份法律文档离线副本（S5-01） | **未完成**；privacy/licenses 已标注“待 S5-01 接入” | README §7 第 3 项；legal/privacy.md §10；legal/licenses.md §5 | [ ] |
 | D2 | S4 标签写回 | 上传/标签写回与写回前备份按发布实现落地并复核隐私文案 | **未落地**；文案已按未落地措辞处理 | legal/privacy.md §4/§5 | [ ] |
 | D3 | 更新检查 U-02 对齐 | 隐私说明/PRD 与核心对限流暂停期间手动检查的行为一致 | **待所有者/相关任务决定**；本任务未改行为或结论 | README §7 第 5 项 | [ ] |
-| D4 | Inno Setup 许可记录 | Windows 安装包工具 Inno Setup 的许可与再分发条款记录到发布清单 | **未记录** | README §7 第 7 项；QA C-13 | [ ] |
-| D5 | 发布资产 SHA256SUMS | 为最终发布包（APK/安装器/合规材料包/SBOM/声明等）生成并公示 SHA-256 | **未生成**（当前仅有 FFmpeg 材料自身 `SHA256SUMS.txt`） | README §6；S5-03 | [ ] |
-| D6 | 未签名披露与下载指引 | 官方下载渠道、Windows 安装包未签名提示、SHA-256 核对、首次更新检查说明 | **未完成**（根 README/下载说明缺失） | README §7 第 2 项 | [ ] |
+| D4 | Inno Setup 许可记录 | Windows 安装包工具 Inno Setup 的许可与再分发条款记录到发布清单 | **已记录**：Inno Setup 7.1.1 x64（官方 GitHub Release `is-7_1_1`，2026-10-28；安装包 SHA-256 `8a5a6711...`；Authenticode Valid，发布者 Pyrsys B.V.；`ISCC.exe --version`=7.1.1；安装于 `D:\toolchains\inno-setup`）。`license.txt` 允许任何目的使用/修改/再分发（保留声明）；7.1.1 编译器未购商业许可时输出 `Non-commercial use only`，官方要求商业用户（年收入 > USD 5000 等）购买许可；本项目为个人非商业 MIT 项目，按非商业模式使用，若未来商业分发需所有者再评估/购买 | WINDOWS_PACKAGING §2；证据 §2 | [x] |
+| D5 | 发布资产 SHA256SUMS | 为最终发布包（APK/安装器/合规材料包/SBOM/声明等）生成并公示 SHA-256 | **部分准备**：`package-windows.ps1` 干跑已生成并校验 Windows 安装器行（见证据）；**最终双端 Release SHA256SUMS 仍未生成**，需真实构建后合并 Windows setup、Android APK 与其它发布资产 | WINDOWS_PACKAGING §4–§5；证据 | [ ] |
+| D6 | 未签名披露与下载指引 | 官方下载渠道、Windows 安装包未签名提示、SHA-256 核对、首次更新检查说明 | **未完成**（根 README/下载说明缺失，C-05）；安装器内说明页/文档已含未签名披露与 SHA-256 核对指引，脚本输出也明确警告 | README §7 第 2 项；WINDOWS_PACKAGING §8 | [ ] |
 | D7 | SBOM schema 复核 | 固定 CycloneDX 1.5 tag/commit 与文件 SHA-256，使用工具复跑；记录 jsonschema 版本与结果 | 已完成一次：jsonschema 4.26.0，`validation_errors=0`；发布前再复跑 | [tools/validate_sbom_schema.py](tools/validate_sbom_schema.py)；README §5 | [ ] |
 | D8 | 人工复核与放行 | 所有者/法务复核许可证、版权、FFmpeg、隐私与第三方声明；S5-03 CI/人工门禁签字 | **未完成**（所有自动检查不替代人工/法律复核） | README §8；证据文件“剩余项” | [ ] |
 
@@ -67,3 +68,26 @@ $env:PYTHONPATH = Join-Path $env:TEMP 'pm-jsonschema'
 - 生成器 `--strict` PASS **不能**勾选 A3/A4 的完整发布放行，也不能替代 C1/B6 的 Android 阻塞修复与人工复核。
 - 当前发布门禁结论：**不通过（S5-02 未完成）**。更新本清单时将每项对应证据（通知/SBOM 哈希、材料包哈希、截图/命令输出）附到发布记录；不要只勾选无证据项。
 
+```powershell
+# 3) Windows 打包（真实发布；前置与最终演练见 docs/release/WINDOWS_PACKAGING.md §4/§11）
+#    pubspec/SBOM 先更新为 X.Y.Z+N 并重新生成；工作区干净；tag vX.Y.Z 指向 HEAD
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-windows.ps1 `
+  -Version <X.Y.Z> -Build <N> -RequireTag
+
+# 4) Windows 打包干跑（合成 Runner；只用于验证脚本/安装器结构，产物不是发布物）
+#    实际命令与结果见 docs/evidence/2026-12-28-windows-packaging.md
+```
+
+## F. Windows 安装器打包（S5-03，2026-12-28 准备）
+
+| # | 检查项 | 要求 | 当前状态（2026-12-28） | 证据 / 命令 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| F1 | Inno Setup 工具与许可 | 官方/可信来源、版本/哈希/签名核验、D 盘安装、许可记录、ISCC 路径确认 | **已完成**：7.1.1 x64 安装到 `D:\toolchains\inno-setup`，哈希/签名/版本核验通过；D4 已记录 | WINDOWS_PACKAGING §2；证据 §2 | [x] |
+| F2 | 打包脚本与 .iss | ASCII-only/PS 5.1；`-Version`（必填，无开发版默认）/`-Build`/`-OutputDir`/`-SkipBuild`/`-SkipInstallerCompile`/`-Sign` 接口；构建前后校验 runner/ffmpeg/SBOM/合规；组装暂存；ISCC 编译；SHA256SUMS；失败非零退出并清理 | **工具与干跑通过**：PS 语法解析通过；9 项参数负向 + 5 项打包负向通过；合成 Runner 干跑（`lzma2/fast`）暂存 12,050 文件/242.6 MB，编译 77,400,658 B 安装器，版本 0.4.0+4/0.4.0.4，未签名，SHA256SUMS 校验一致；`-SkipInstallerCompile` 保留暂存路径通过 | scripts/package-windows.ps1、scripts/installer/personal-music.iss；证据 §4–§6 | [x]（仅工具/干跑） |
+| F3 | 版本资源注入 | exe/安装器版本与 tag/build 一致；推荐零补丁（`--build-name/--build-number`）；可选补丁是否应用由 lead 决定 | **未闭环**：`pc-build.ps1 -Release` 已实现零补丁传参（依据 Flutter 工具源码；未做真实 Release 构建验证）；可选补丁 `docs/release/windows-version-resource.patch` 未应用（避免干扰 PC2），`git apply --check` 与临时 RC 编译通过；打包脚本会强制校验版本 | WINDOWS_PACKAGING §7；证据 §7 | [ ] |
+| F4 | 发布版本元数据/合规再生成 | `apps/pc/pubspec.yaml` 与 SBOM 根版本为 `X.Y.Z+N`；tag `vX.Y.Z`；干净工作区；compliance `--strict` 与 schema 校验重跑 | **未执行**：当前仍为 0.4.0+4；脚本在 pubspec/SBOM 不匹配时会构建前阻断；发布前必须改版本、重新生成通知/SBOM、提交并打 tag | WINDOWS_PACKAGING §3/§11；证据 §8 | [ ] |
+| F5 | 真实 Release 构建与打包 | 在干净 tag 上执行 `package-windows.ps1 -RequireTag`；产出 `dist/personal-music-X.Y.Z-windows-x64-setup.exe` + `SHA256SUMS.txt`；记录产物大小/SHA-256/日志 | **未执行**：本任务不运行构建（避免干扰 PC2）；等 PC2/PC9-A/PC9-B/S4-03 合并后由 lead 执行 | WINDOWS_PACKAGING §4.1/§11 | [ ] |
+| F6 | 安装/升级/卸载实测与数据保留 | 干净 Win11 x64：核对哈希→未签名安装→无管理员/UAC→快捷方式→启动→无 env 下 APE/Opus 使用随包 ffmpeg→关于/法律页→卸载保留 `%LOCALAPPDATA%\personal-music`/媒体库/下载/上传/写回备份→上一版覆盖升级数据保留 | **未执行**：按要求未安装到系统，仅验证编译与暂存结构；必须在干净账户/VM 实测并归档证据 | WINDOWS_PACKAGING §6/§11；待补证据 | [ ] |
+| F7 | 最终 SHA256SUMS 与下载披露 | 完整 `SHA256SUMS.txt` 覆盖 Windows setup + Android APK 等全部发布资产；下载页/根 README 含未签名、SHA-256 核对、更新检查披露（C-05 关闭） | **未完成**：脚本只写 Windows 行；根 README 仍缺；Android 资产未产出 | D5/D6/C3；WINDOWS_PACKAGING §5/§8 | [ ] |
+| F8 | 代码签名（可选，默认否） | 默认不签名并如实披露；如所有者提供证书，按接口签 Setup/卸载器并验证；密钥不入库/日志 | **未配置证书**：默认未签名已验证（`NotSigned`）；`-Sign` 接口与 .iss 预处理验证通过但未用真实证书测试；安装后的 exe/DLL/ffmpeg 未纳入签名 | WINDOWS_PACKAGING §8；证据 §6 | [ ]（默认路径须由所有者确认“不签名并披露”） |
+| F9 | 每组件许可证原文包（A5） | `docs/release/license-texts/` 随包复制到 `licenses/third-party-texts` | **未提供**：目录不存在，脚本告警但不阻断；发布前必须补齐或由所有者裁定 | A5；证据 §5 | [ ] |

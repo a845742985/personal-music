@@ -1,0 +1,59 @@
+diff --git a/apps/pc/windows/runner/CMakeLists.txt b/apps/pc/windows/runner/CMakeLists.txt
+index 394917c..49d71d2 100644
+--- a/apps/pc/windows/runner/CMakeLists.txt
++++ b/apps/pc/windows/runner/CMakeLists.txt
+@@ -27,6 +27,27 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_MINOR=${FLUTT
+ target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_PATCH=${FLUTTER_VERSION_PATCH}")
+ target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_BUILD=${FLUTTER_VERSION_BUILD}")
+ 
++# Optional release metadata override for the Windows version resource.
++# scripts/pc-build.ps1 sets PM_RELEASE_BUILD=true, PM_VERSION=X.Y.Z and
++# PM_BUILD=N for Release builds. When unset, the Flutter-derived
++# FLUTTER_VERSION values above remain the fallback.
++if("$ENV{PM_RELEASE_BUILD}" STREQUAL "true")
++  if(NOT "$ENV{PM_VERSION}" MATCHES "^[0-9]+[.][0-9]+[.][0-9]+$")
++    message(FATAL_ERROR "PM_RELEASE_BUILD=true requires PM_VERSION in X.Y.Z form")
++  endif()
++  if(NOT "$ENV{PM_BUILD}" MATCHES "^[0-9]+$")
++    message(FATAL_ERROR "PM_RELEASE_BUILD=true requires a numeric PM_BUILD")
++  endif()
++  string(REPLACE "." ";" PM_VERSION_PARTS "$ENV{PM_VERSION}")
++  list(GET PM_VERSION_PARTS 0 PM_VERSION_MAJOR)
++  list(GET PM_VERSION_PARTS 1 PM_VERSION_MINOR)
++  list(GET PM_VERSION_PARTS 2 PM_VERSION_PATCH)
++  target_compile_definitions(${BINARY_NAME} PRIVATE
++    "PM_FILE_VERSION_NUMBER=${PM_VERSION_MAJOR},${PM_VERSION_MINOR},${PM_VERSION_PATCH},$ENV{PM_BUILD}")
++  target_compile_definitions(${BINARY_NAME} PRIVATE
++    "PM_VERSION_STRING=\"$ENV{PM_VERSION}+$ENV{PM_BUILD}\"")
++endif()
++
+ # Disable Windows macros that collide with C++ standard library functions.
+ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
+ 
+diff --git a/apps/pc/windows/runner/Runner.rc b/apps/pc/windows/runner/Runner.rc
+index 62305d7..39bd3e3 100644
+--- a/apps/pc/windows/runner/Runner.rc
++++ b/apps/pc/windows/runner/Runner.rc
+@@ -60,13 +60,20 @@ IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
+ // Version
+ //
+ 
+-#if defined(FLUTTER_VERSION_MAJOR) && defined(FLUTTER_VERSION_MINOR) && defined(FLUTTER_VERSION_PATCH) && defined(FLUTTER_VERSION_BUILD)
++#if defined(PM_FILE_VERSION_NUMBER) && defined(PM_VERSION_STRING)
++// Release metadata supplied by scripts/pc-build.ps1 via runner/CMakeLists.txt.
++// PM_FILE_VERSION_NUMBER is X,Y,Z,Build; PM_VERSION_STRING is "X.Y.Z+Build".
++#define VERSION_AS_NUMBER PM_FILE_VERSION_NUMBER
++#define VERSION_AS_STRING PM_VERSION_STRING
++#elif defined(FLUTTER_VERSION_MAJOR) && defined(FLUTTER_VERSION_MINOR) && defined(FLUTTER_VERSION_PATCH) && defined(FLUTTER_VERSION_BUILD)
+ #define VERSION_AS_NUMBER FLUTTER_VERSION_MAJOR,FLUTTER_VERSION_MINOR,FLUTTER_VERSION_PATCH,FLUTTER_VERSION_BUILD
+ #else
+ #define VERSION_AS_NUMBER 1,0,0,0
+ #endif
+ 
+-#if defined(FLUTTER_VERSION)
++#if defined(PM_VERSION_STRING)
++#define VERSION_AS_STRING PM_VERSION_STRING
++#elif defined(FLUTTER_VERSION)
+ #define VERSION_AS_STRING FLUTTER_VERSION
+ #else
+ #define VERSION_AS_STRING "1.0.0"

@@ -3,6 +3,7 @@
 > **状态（2026-12-28）：S5-02 未完成，S5 发布门禁未通过，不得据本目录声明 S5-02 已完成。**
 > 本目录由 `scripts/generate-release-compliance.py` 生成 `THIRD_PARTY_NOTICES.md` 与 `sbom.cdx.json`，并附四份产品法律文本、发布清单与校验工具。
 > 生成器的 `--strict` PASS 只代表其覆盖的 Dart/Rust 锁定依赖与 PC FFmpeg sidecar 检查通过，**不等于** S5-02 完成：Android Gradle/Maven 依赖、Android Media3 FFmpeg 扩展、根 README/下载说明、关于页离线文档嵌入等仍未完成或未覆盖（见 §7）。
+> Windows 打包工具已准备（2026-12-28，task-21）：Inno Setup 7.1.1 安装在 `D:\toolchains\inno-setup`；`scripts/package-windows.ps1`、`scripts/installer/personal-music.iss` 与版本资源补丁已提供并完成语法解析、合成 Runner 干跑/试编译；**真实 Release 构建、安装/升级/卸载演练、最终双端 `SHA256SUMS.txt` 与版本资源补丁应用均未执行**（见 §9、[WINDOWS_PACKAGING.md](WINDOWS_PACKAGING.md) 与 [Windows 打包证据](../evidence/2026-12-28-windows-packaging.md)）。
 
 ## 1. 目录与角色
 
@@ -14,10 +15,14 @@
 | [legal/disclaimer.md](legal/disclaimer.md) | 免责声明 | 已提供；需所有者/法务复核 |
 | [legal/privacy.md](legal/privacy.md) | 隐私说明 | 已提供；已按当前实现收紧日志/清理/写回/离线副本措辞；仍待 S5-01 按发布版本复核 |
 | [legal/licenses.md](legal/licenses.md) | 开源许可与第三方声明 | 已提供；已加入 IJG 致谢与离线副本状态；仍待所有者/法务复核 |
-| [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) | S5-03 发布打包与人工放行清单 | 多数项目尚未完成 |
+| [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) | S5-03 发布打包与人工放行清单（含 F 节 Windows 安装器项） | 多数项目尚未完成；D4 Inno 许可已记录，F 节工具准备/干跑已记录 |
 | [tools/validate_sbom_schema.py](tools/validate_sbom_schema.py) | 固定 1.5 schema 的可复现校验工具（需可选 `jsonschema`） | 已提供并验证（jsonschema 4.26.0，0 错误） |
 | `scripts/generate-release-compliance.py` | 生成器（仓库 `scripts/`） | 仅标准库、无网络访问、原子写入 |
 | `docs/evidence/2026-12-28-pc-compliance.md` | 本次修改的证据与验证记录 | 已更新；见该文件 |
+| [WINDOWS_PACKAGING.md](WINDOWS_PACKAGING.md) | Windows 发布打包/安装器运行说明（前置、版本规则、命令、产物、SHA256SUMS、未签名、LGPL 材料、数据保留、最终演练） | 已提供（准备稿）；真实发布未执行 |
+| [scripts/package-windows.ps1](../../scripts/package-windows.ps1) + [scripts/installer/personal-music.iss](../../scripts/installer/personal-music.iss) | Windows 打包主脚本与 Inno Setup 7 安装器脚本（ASCII-only / PS 5.1） | 已提供；语法解析、负向测试、合成 Runner 干跑（lzma2/fast）与 ISCC 试编译通过；真实 Release 未跑 |
+| [windows-version-resource.patch](windows-version-resource.patch) | 可选 Runner.rc/runner CMakeLists 版本资源注入补丁（PM_* 环境变量） | 未应用（避免干扰并行 PC2 UI）；`git apply --check` 通过，临时 RC 编译通过 |
+| [docs/evidence/2026-12-28-windows-packaging.md](../evidence/2026-12-28-windows-packaging.md) | Windows 打包准备（Inno 安装、脚本、干跑、补丁、合规对照）的证据 | 已提供 |
 
 ## 2. 当前自动核对结果（2026-12-28）
 
@@ -99,10 +104,20 @@ python docs/release/tools/validate_sbom_schema.py --sbom docs/release/sbom.cdx.j
 4. **写回 S4 尚未落地**：相关备份/临时文件当前不存在；文案已标注，本目录不宣称已有写回备份。
 5. **U-02 更新检查限流行为**：当前核心在限流暂停期间可能同时拒绝手动检查，与隐私说明/PRD 的“仅暂停自动检查”表述存在待决差异；由所有者/相关任务统一后再复核 privacy，本任务未擅自改该行为或文案结论。
 6. **发布级拆分**：lockfile 组件含 dev/test/build 依赖，S5-03 需按 release 依赖图拆分随包组件与许可证原文包；本生成器只披露不拆分。
-7. **其他**：多许可证对象非法律结论；版权行提取已限制为真实版权行，但未做 AUTHORS/NOTICE 全量核验；原始文本扫描有 MPL 白名单/非阻断提及，需人工复核；FFmpeg 材料与 schema 文件不在仓库内；Inno Setup 许可记录与发布资产 SHA256SUMS 尚未生成；未新增独立夹具测试（已做伪 manifest、缺哈希、空材料目录、非默认 out-dir、`--no-ffmpeg-exec` 等手工验证）。
+7. **其他**：多许可证对象非法律结论；版权行提取已限制为真实版权行，但未做 AUTHORS/NOTICE 全量核验；原始文本扫描有 MPL 白名单/非阻断提及，需人工复核；FFmpeg 材料与 schema 文件不在仓库内；Inno Setup 7.1.1 的许可、来源、哈希与安装已记录（§9、[WINDOWS_PACKAGING.md](WINDOWS_PACKAGING.md) §2）；Windows 单平台打包脚本可生成本地安装器级 `SHA256SUMS.txt` 并在干跑验证，但**最终双端发布资产 `SHA256SUMS.txt` 尚未生成**（需真实 Release 构建与 Android APK 合并）；未新增独立夹具测试（已做伪 manifest、缺哈希、空材料目录、非默认 out-dir、`--no-ffmpeg-exec` 等手工验证）。
+8. **Windows 打包（S5-03）尚未闭环**：真实 Release 构建与打包未执行；`apps/pc/pubspec.yaml` 仍为 0.4.0+4、SBOM 根版本为 0.4.0+4，真实发布前必须更新版本并重新生成合规材料（脚本会强制校验）；可选版本资源补丁未应用；干净安装/升级/卸载/数据保留未在 Windows 11 x64 实测；A5 每组件许可证原文包（`docs/release/license-texts/`）未提供；最终 Release 的 Windows+Android `SHA256SUMS.txt` 未生成；签名接口未用证书验证（默认未签名且根 README 未披露）。详见 [WINDOWS_PACKAGING.md](WINDOWS_PACKAGING.md) §9–§11。
 
 ## 8. 结论
 
 - 可声明：生成器在其覆盖范围内通过 `--strict`；SBOM 通过固定 CycloneDX 1.5 schema 校验；PC FFmpeg 9.1 材料完成版本/哈希/二进制/配置/SHA256SUMS 交叉验证；原 QA 5 个 P2 中 C-02/C-03/C-04/C-06 及 C-14 的证据不实部分已修复或在范围内披露。
-- **不可声明**：S5-02 已完成、S5 发布门禁通过、Android 合规已完成、根 README 已更新、应用内离线副本已提供。详见 [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)。
+- 可声明（仅工具准备，2026-12-28）：Inno Setup 7.1.1 官方安装包已验证并安装到 D 盘；`package-windows.ps1`/`personal-music.iss` 语法解析、负向测试、合成 Runner 干跑与 ISCC 试编译通过；详见 [Windows 打包证据](../evidence/2026-12-28-windows-packaging.md)。
+- **不可声明**：S5-02 已完成、S5 发布门禁通过、Android 合规已完成、根 README 已更新、应用内离线副本已提供、真实 Windows 发布构建/安装/升级/卸载已验证、最终双端 SHA256SUMS 已生成。详见 [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)。
 
+## 9. Windows 打包与安装器（工具准备，2026-12-28）
+
+- 运行说明：[WINDOWS_PACKAGING.md](WINDOWS_PACKAGING.md)（前置条件、版本规则、命令/参数、产物命名、SHA256SUMS、未签名披露、LGPL 材料、升级/卸载数据保留、版本资源注入、最终演练步骤）。
+- 工具：Inno Setup 7.1.1 x64（官方 GitHub Release `is-7_1_1`，SHA-256 `8a5a6711...`，Authenticode Valid / Pyrsys B.V.）；安装于 `D:\toolchains\inno-setup\ISCC.exe`；许可记录见 WINDOWS_PACKAGING §2 与清单 D4。
+- 产物契约：`personal-music-<X.Y.Z>-windows-x64-setup.exe`（与 `packages/pm_update` 的 `releaseAssetNameFor(windowsX64, SemVer)` 一致）；脚本写 `<OutputDir>\SHA256SUMS.txt`（仅 Windows 行，最终 Release 需合并 Android APK 等资产）。
+- 版本注入：现状 Runner.rc 通过 `FLUTTER_VERSION_*`/`FLUTTER_VERSION` 生成版本资源（当前生成值 `0.4.0+4`，现 Debug exe 为 `0.4.0.4`）。推荐**零补丁**：`pc-build.ps1 -Release` 传 `--build-name X.Y.Z --build-number N`（Flutter 生成 `FLUTTER_VERSION=X.Y.Z+N`）与 `PM_*` dart-define；可选补丁 [windows-version-resource.patch](windows-version-resource.patch)（改 `apps/pc/windows/runner/CMakeLists.txt`+`Runner.rc`，优先 `PM_FILE_VERSION_NUMBER`/`PM_VERSION_STRING`、未设置时回退 `FLUTTER_VERSION`）**未应用**；风险：改 apps/pc/windows 干扰并行 UI、需干净重建、长期导出 PM_* 环境变量会影响后续构建、上游模板升级可能冲突；不推荐打包脚本临时替换 Runner.rc。打包脚本强制校验 pubspec、SBOM、exe 与安装器版本一致。详见 [WINDOWS_PACKAGING.md](WINDOWS_PACKAGING.md) §7。
+- 安全/合规：默认不签名并在安装器说明页与文档披露；随包 `LICENSE`/`README.md`/`THIRD_PARTY_NOTICES.md`/`sbom.cdx.json`/四份法律文本/`licenses\ffmpeg\**`（完整源码、构建树、归档、relink/配置/许可材料）；安装器不删除 `%LOCALAPPDATA%\personal-music`、用户媒体库、下载/上传文件或写回备份/临时文件；升级复用同一 AppId/目录。
+- **当前限制**：真实 Release 构建/打包/安装/升级/卸载未执行；S5-02 P1（Android Gradle/Maven 与 Media3 FFmpeg 扩展）、A5 许可证原文包、根 README C-05 等仍未关闭；最终放行须按 WINDOWS_PACKAGING §11 与 [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) 执行并留证。**结论仍为不可放行。**
