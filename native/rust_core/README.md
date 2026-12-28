@@ -249,3 +249,130 @@ pm-audio help
 - **引擎/FRB**：`AudioEngine::set_eq(enabled, band_gains, preamp_db)` 校验后通过 `EngineCommand::SetEq` 更新 worker 与活跃 RenderState，不重建/不重开输出流、不动位置/增益/计数；设置跨会话保留；`EngineSnapshot/AudioSnapshot` 新增 `eq_active`；FRB `audioSetEq` 由 codegen 生成（`apps/pc/rust/src/api/audio.rs` + `apps/pc/lib/src/rust/*`）。
 - **验证（本机 2026-12-25）**：`cargo fmt --check` 0、`cargo test --offline` **84 passed**（原 61 + 新 23：dsp 13、playback 7、engine 3；含读取 19 个黄金向量 case 的系数 1e-6 相对/输出 1e-4 绝对比对、bypass 逐位、`single_1k_boost_manual_48000` RMS 0.1442→0.2317 可测）、`cargo clippy --offline --all-targets -- -D warnings` 0；`apps/pc/rust cargo check --offline` 0（FRB codegen 后）。真实引擎集成见 [S2-02 证据](../../docs/evidence/2026-12-25-pc-eq-s2-02.md)（预设/开关不重开流）。
 - **限制**：共享向量为 19 个单声道 64 帧 case（多声道独立状态由 Dart/Rust 单测覆盖，无立体声黄金向量）；参考为 f64、产品处理器按 1e-4 容差比对；未做回环/人耳频响与“爆音”听感验证（仅向量/样本级/真实引擎计数与无 NaN 检查）；当前引擎源采样率=流采样率（无重采样），系数按源采样率计算；EQ 位于音量增益之前；App EQ 实现属 S3；默认 enabled=true+flat 即 bypass。
+
+## S2-03 写回/身份探针（Windows，2026-12-28 定稿）
+
+> 历史 WIP 记录见 [`docs/evidence/2026-12-25-pc-s2-03-wip.md`](../../docs/evidence/2026-12-25-pc-s2-03-wip.md)（第 9 轮中断时快照，未完成/未验收）；本节与 [`2026-12-28-pc-s2-03-writeback.md`](../../docs/evidence/2026-12-28-pc-s2-03-writeback.md)、[`s2-03-probe-run.log`](../../docs/evidence/s2-03-probe-run.log) 是最终定稿。探针是 S2-03 一次性 spike（`src/bin/writeback_probe.rs` + `tests/writeback_probe.rs`），**不是生产写回代码**，不修改 `pm_audio` 库模块、应用或真实曲库。
+
+### 用途与边界
+
+ - 在生成的临时副本上验证：`FILE_ID_INFO`（卷序列号 + 128 位 FileId）、`ReplaceFileW` 替换及 FileID 变化、journal 两检查点强杀恢复、`std::fs::rename` 覆盖行为与 `MoveFileExW(flags=0)` 不覆盖原语、`ReplaceFileW` 实测失败码（2/32/5/1175）与 `MoveFileExW` 码（183/17）、1175–1177 映射、按 journal+内容哈希恢复。
+- 输入夹具只有固定字符串内容（`probe-track.flac` 是伪造载荷，非真实音频）；所有写入限定在 `--dir`（以及 `--other-volume` 指定的跨卷夹具目录）内。真实曲库、真实数据库、真实音乐文件不读不写。
+- 与生产 lib 的关系：bin 不调用 `pm_audio` 库模块；仅新增 `[[bin]]` 目标和 `windows` 的 `Win32_Storage_FileSystem` feature（见 `Cargo.toml`），无新 crate。
+
+### 命令
+
+```text
+pm-writeback-probe run --dir <dir> [--crash none|after-replace-before-db|after-db-before-cleanup]
+pm-writeback-probe recover --dir <dir>
+pm-writeback-probe rename-tests --dir <dir> [--other-volume <dir>]
+pm-writeback-probe replace-failure-tests --dir <dir> [--other-volume <dir>]
+pm-writeback-probe identity --path <file>
+pm-writeback-probe help
+```
+
+- 每次调用 stdout **恰好一个 JSON 文档**；出错也输出 JSON：`{"ok":false,"probe":"pm-writeback-probe","command":"...","error":{"message","win32_code","win32_code_name","hresult"},"usage":"..."}`。
+- 退出码：`0` 命令完成且 `ok=true`（`recover` 的 `recovery_failed` 不算成功）；`1` 命令级错误或 `ok=false`；`--crash` 的两种子进程模式打印 JSON 后真实 `abort`，本机退出码 `0xC0000409`（十进制 `3221226505`），不是正常的 0/1。
+- `run --dir`：先校验 `--crash`；目录已有非终态 journal 时拒绝启动（exit 1，提示先 `recover`）；已有终态 journal 时只重置探针自有文件；无 journal 但目录里已有探针文件名时拒绝启动，避免误删。
+- `recover --dir`：只读取 `--dir/writeback.journal.json`；journal 中记录绝对路径并以其为准。journal 缺失 → exit 1 错误 JSON。终态 journal 的 `recover` 返回 `action=already_terminal`。
+- `rename-tests` / `replace-failure-tests`：`--dir` 下创建干净工作目录并重跑全部场景；`--other-volume` 缺省/不是目录/与 `--dir` 同卷时，跨卷场景输出 `skipped=true` 和 `reason`（不是静默通过）。
+- 夹具目录内固定文件名：`probe-track.flac`（目标）、`probe-track.flac.tmp`（替换/临时）、`probe-track.flac.bak`（备份）、`writeback.journal.json`（journal）、`probe-library.db.json`（fake DB）；journal/DB 原子写入时另有同名 `.tmp` 瞬态文件。
+
+### JSON 契约（字段摘要）
+
+- `identity`：`ok, probe, command, path, len, content_sha256, identity{volume_serial_number(u64), volume_serial_hex("0x…16位"), file_id_hex(32 位小写 hex，原始 16 字节 FILE_ID_INFO 顺序), file_id_decimal(仅显示用), source}, api`；`api` 写明 `GetFileInformationByHandleEx(FileIdInfo) -> FILE_ID_INFO`，不使用 64 位 `BY_HANDLE_FILE_INFORMATION`。
+- `run`：`ok, probe, command="run", crash_mode, dir, track_id, original_title, new_title, original_metadata_version, new_metadata_version, original_sha256, written_sha256, original_identity, replacement_identity, final_identity, target_path, temp_path, backup_path, journal_path, db_path, replace_api, target_after_replace, temp_after_replace, backup_after_replace, checks{8 项}, phase, journal_state, db_on_disk, completed`；正常完成另有 `target_final, temp_exists_after_cleanup, backup_exists_after_cleanup`。`phase` 为 `completed` / `after_replace_before_db_commit` / `after_db_commit_before_cleanup`；两种崩溃文档含 `crash_checkpoint, aborting_process=true, completed=false`。
+  - `checks`：`replace_succeeded, target_content_matches_written_sha256, target_identity_equals_replacement_pre_replace_identity, target_identity_differs_from_original, backup_content_matches_original_sha256, backup_identity_equals_original_identity, replacement_path_consumed, backup_created`。
+- `recover`（以及 `replace-failure-tests` 中每个 `recovery`）：`ok, command, dir, journal_path, action, state, state_before, state_after, target_hash_before, target_hash_class_before("written"|"original"|"unknown"|"missing"), backup_hash_before, backup_was_original_before, temp_existed_before, db_before, db_after, db_version_before, db_version_after, db_changed, target, backup, temp, target_hash_class_after, journal_final_identity, journal_written_sha256, journal_original_sha256, checks{5 项}, messages, error`（`target`/`backup`/`temp` 每个文件含 `path, exists, len, sha256, identity`，不存在时仅 `path, exists=false`）。
+  - `checks`：`target_matches_db_content, target_matches_db_identity, journal_final_identity_matches_target, target_matches_written_sha256, target_matches_original_sha256`。
+  - `action`：`already_terminal, rolled_forward, completed_after_db_commit, redid_db_commit, rolled_back_from_backup, failed_original_intact, recovery_failed`。
+  - 注意：`replace-failure-tests` 的夹具 journal 在 `ReplaceFileW` 前未写 `final_identity`（成功替换后才会记录），因此这些场景的 `recover` 报告中 `journal_final_identity_matches_target=false` 属预期；`rolled_forward` 提交 DB 时使用的是恢复时从目标实时读到的 FileID。`journal_final_identity` 只在 `run` 的替换成功后或从该状态恢复的 journal 中存在。
+- `rename-tests`：`ok, probe, command, dir, work_dir, platform{os:"windows"}, scenarios{std_fs_rename_overwrite, move_no_replace_existing_destination, same_volume_part_to_final, cross_volume_without_copy_allowed}, scanner_exclusion_note`。
+  - 每个场景含 `description, result{ok, win32_code, win32_code_name, hresult, message}, ...` 及各场景的路径、sha256、FileID。`std_fs_rename_overwrite` 含 `destination_was_overwritten, source_exists_after`；不覆盖场景含 `move_file_ex_flags{value:0, MOVEFILE_REPLACE_EXISTING:false, MOVEFILE_COPY_ALLOWED:false}, source_intact, destination_unchanged, failed_with_expected_code_and_state`；同卷场景含 `same_volume_serial, moved_ok, destination_identity_after`；跨卷场景含 `skipped, distinct_volumes, source_intact, destination_exists_after, failed_with_error_not_same_device_17`（被跳过时只有 `skipped, reason...`）。
+- `replace-failure-tests`：`ok, probe, command, dir, work_dir, documented_failure_codes{1175,1176,1177}, observed_1175_1177_codes, scenarios[6], notes, scanner_exclusion_note`。
+  - `documented_failure_codes[code]`：`code, name, class, documented_state, recovery_rule, atomicity_guaranteed=false`（1175 `unable_to_remove_replaced`、1176 `unable_to_move_replacement`、1177 `unable_to_move_replacement_2`）。
+  - 每个场景：`name, description, scenario_dir, journal_path, db_path, pre_replace{target_original_identity, replacement_pre_replace_identity, backup_before, db_before, journal_state_before}, replace_file_w{ok, win32_code, win32_code_name, hresult, message}, replace_failure_mapping, triggered_1175_1177_code, file_states_after_replace{target, temp, backup, target_hash_class}, recovery`。跨卷 backup 被跳过时只有 `name, skipped, reason, ...`。
+  - `observed_1175_1177_codes` 从本次实际返回的 `triggered_1175_1177_code` 派生，只列真实观察到的码；1175–1177 映射表不是“已触发”声明。
+
+### journal、fake DB 与恢复决策
+
+- journal JSON：`schema_version=1, probe, state, track_id, original_title, new_title, original_metadata_version, new_metadata_version, original_sha256, written_sha256, original_identity, replacement_identity, final_identity, target_path, temp_path, backup_path, db_path`；`new_metadata_version` 必须等于 `original_metadata_version + 1`，否则读取失败。
+- 状态：`replacing`（ReplaceFileW 之前写入）→ `finalizing`（ReplaceFileW 成功并记录 `final_identity` 后、DB 提交前）→ `completed`（DB 提交且清理后）；终态还有 `rolled_back`、`failed`。终态 = `completed | rolled_back | failed`。
+- fake DB（`probe-library.db.json`）：`track_id, title, metadata_version, file_id(同一个 FILE_ID_INFO 结构), content_sha256`；`metadata_version` 1→2。它**不是 SQLite**，没有事务/WAL/并发控制；只是探针用的 JSON 文件。
+- journal 和 fake DB 都通过“写 `<文件>.tmp` → `sync_all` → `MoveFileExW(MOVEFILE_REPLACE_EXISTING)` → 再 `sync_all`”写入；`write_synced` 也 `sync_all`。没有目录/卷级 fsync，也不是电源故障级崩溃一致性证明。
+- 决策只看 journal 状态 + 目标/备份内容哈希，**不根据 ReplaceFileW 错误码决定**（`HASH_RECOVERY_RULE`：`target hash == written_sha256` → 前滚；`== original_sha256` → 标记失败并清理；都不是且 backup 哈希为原始 → 从 backup 还原；其它 → 保留全部文件并报 `recovery_failed`）。目标哈希分类为 `written | original | unknown | missing`。
+
+| journal 状态 | 目标哈希 | DB 状态 | 备份 | 动作 | 新 journal 状态 | DB/文件处理 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 任一终态 | 任意 | 任意 | 任意 | `already_terminal` | 不变 | 不改任何文件/DB |
+| `replacing` | `written` | 非新记录 | 任意 | `rolled_forward` | `completed` | 读取目标实时 FileID 提交新 DB；清理 temp/backup |
+| `replacing` | `written` | 已是新记录 | 任意 | `rolled_forward` | `completed` | 不重复递增 DB；清理 temp/backup |
+| `replacing` | `original` | 非新记录 | 任意 | `failed_original_intact` | `failed` | DB 不变；清理 temp/backup |
+| `replacing` | `original` | 已是新记录 | 任意 | `recovery_failed` | 保持 `replacing` | 保留全部文件；exit 1（安全优先，真实检查点不可达） |
+| `replacing` | `unknown`/`missing` | 非新记录 | 哈希为原始内容 | `rolled_back_from_backup` | `rolled_back` | `MoveFileExW(REPLACE_EXISTING)` 把 backup 移回目标并复核哈希；DB 不变；清理 temp/backup |
+| `replacing` | `unknown`/`missing` | 非新记录 | 无有效原始备份 | `recovery_failed` | 保持 `replacing` | 保留全部文件；exit 1 |
+| `replacing` | `unknown`/`missing` | 已是新记录 | 任意 | `recovery_failed` | 保持 `replacing` | 保留全部文件；exit 1 |
+| `finalizing` | `written` | 已是新记录 | 任意 | `completed_after_db_commit` | `completed` | 只清理 temp/backup；DB 版本不变 |
+| `finalizing` | `written` | 非新记录 | 任意 | `redid_db_commit` | `completed` | 读取目标实时 FileID 补提交新 DB；清理 temp/backup |
+| `finalizing` | `original` | 非新记录 | 任意 | `failed_original_intact` | `failed` | DB 不变；清理 temp/backup |
+| `finalizing` | `original` | 已是新记录 | 任意 | `recovery_failed` | 保持 `finalizing` | 保留全部文件；exit 1（安全优先） |
+| `finalizing` | `unknown`/`missing` | 任意 | 任意 | `recovery_failed` | 保持 `finalizing` | 保留全部文件；exit 1 |
+| 未知状态 | 任意 | 任意 | 任意 | `recovery_failed` | 不写 journal | 保留文件；exit 1（未知 journal 状态） |
+
+- `failed_original_intact` 即“写回失败、原目标内容仍在”：真实 `ReplaceFileW` 失败时目标未被替换，原目标字节与原 FileID 保持不变，DB 仍为旧版本；journal 终态为 `failed`（之后 `recover` 只返回 `already_terminal`）。若是人为把原字节原地写回已被替换的目标，则内容哈希仍为 `original` 并得到同一动作，但目标 FileID 可能仍是替换文件的 FileID（见“限制与未验证”）。
+- `run` 的顺序：写原目标+DB v1 → 写 temp → 写 `replacing` journal → `ReplaceFileW(target, temp, backup)` → 记录 `final_identity` → 写 `finalizing` journal → 原子提交 DB v2（`file_id` 用目标当前 FileID）→ 清理 temp/backup → 写 `completed` journal。`--crash after-replace-before-db` 在 A 点 `abort`，`--crash after-db-before-cleanup` 在 B 点 `abort`。
+
+### 实际 Windows 观测（2026-12-28，本机）
+
+环境：Windows 11 10.0.26300 / AMD64，`rustc 1.101.0`、`cargo 1.101.0`（MSVC），debug 构建 `pm-writeback-probe.exe`（SHA-256 `C460603CFDDF6918A06E9CE75BE5CA24CD51B8E62BC5E7A20CAABD4BE0DC7DF8`）。手动运行完整日志：[`s2-03-probe-run.log`](../../docs/evidence/s2-03-probe-run.log)（全部夹具在 `D:\toolchains\cache\pm-s2-03-manual` 与 `E:\pm-s2-03-other-volume`，运行后已删除）。卷序列号：D: `0xC6A22763A2275769`，E: `0x06C03B6DC03B625B`。以下 FileID 为一次运行值，每次运行都会分配新值，但关系/码值可复现。
+
+- **FILE_ID_INFO**：`identity` 对同一文件两次返回相同 `file_id_hex`、`volume_serial`（32 个 hex 字符 = 128 位；例如夹具 `04920500000002000000000000000000`）；`content_sha256` 与外部 `sha256("abc")` 一致。
+- **正常 ReplaceFileW（run）**：原目标 FileID `08920500000002000000000000000000` → 替换文件/最终目标 FileID `0b920500000004000000000000000000`（与替换前 replacement 相同、与原目标不同）；backup 保留原 FileID 和原始字节；temp 路径被消耗；8 项 `checks` 全 true；DB `metadata_version=2`、`title="S2-03 New Title"`、`file_id` 为最终 FileID；清理后 temp/backup 不存在；再次 `recover` → `already_terminal`。
+- **检查点 A（after-replace-before-db）**：子进程真实 `abort`（exit `0xC0000409`）；磁盘 journal=`replacing`、DB=`v1`、目标新内容/新 FileID、backup 原内容、temp 不存在。`recover` → `rolled_forward`（replacing→completed），DB 1→2，目标与 DB 内容/FileID 一致；再次 `recover` → `already_terminal`，DB 仍为 2。非终态 journal 时再次 `run` 被拒绝（exit 1，不覆盖）。
+- **检查点 B（after-db-before-cleanup）**：子进程真实 `abort`；journal=`finalizing`、DB=`v2`（已新记录）、backup 仍在。`recover` → `completed_after_db_commit`（finalizing→completed），DB 2→2（不重复 +1，`db_changed=false`），backup/temp 清理；再次 `recover` → `already_terminal`。
+- **回滚分支（人为改坏目标）**：检查点 A 后用未知字节原地覆盖目标（目标 FileID 仍是替换后的 FileID），备份仍是原始哈希；`recover` → `rolled_back_from_backup`（replacing→rolled_back），把 backup 移回目标并把原字节与**原 FileID** 还原（`20920500000002000000000000000000`），DB 仍为 v1；再次 `recover` → `already_terminal`。
+- **recovery_failed 分支**：检查点 A + 未知目标 + 删除备份后 `recover` → exit 1、`action=recovery_failed`、journal 保持 `replacing`、DB v1 不变、文件保留（不清理）。
+- **不覆盖改名**：`std::fs::rename(src, 已存在 dst)` 在本机**实际覆盖目标**（`destination_was_overwritten=true`，源消失，目标哈希变源哈希）→ 上传发布不得用它。`MoveFileExW(flags=0)` 对已存在目标失败 **183 ERROR_ALREADY_EXISTS**（HRESULT `0x800700B7`），源完好、目标不变；同卷 `incoming/upload_0001.part → library/final_track.flac` 成功（`moved_ok=true`，新 FileID `38920500000003000000000000000000`）；跨卷（D: 源 → E: 目标）失败 **17 ERROR_NOT_SAME_DEVICE**（HRESULT `0x80070011`），源完好、目标未出现。`std::fs::rename` 与 `MoveFileExW` 均在本机实测，不依赖文档推断。
+- **ReplaceFileW 失败场景**（`replace-failure-tests --other-volume E:\pm-s2-03-other-volume`；每次失败后先快照再按上表恢复）：
+
+| 场景 | ReplaceFileW 结果 | 调用后磁盘状态 | recover 动作 / 结果 |
+| --- | --- | --- | --- |
+| `missing_replacement` | 失败 2 `ERROR_FILE_NOT_FOUND` | 目标原始字节/原 FileID，temp 不存在 | `failed_original_intact`；DB v1，终态 `failed` |
+| `locked_target`（目标只共享读） | 失败 32 `ERROR_SHARING_VIOLATION` | 目标原始字节/原 FileID，temp（新字节）仍在 | `failed_original_intact`；清理 temp，DB v1 |
+| `locked_replacement` | 失败 32 `ERROR_SHARING_VIOLATION` | 目标原始字节/原 FileID，temp 仍在 | `failed_original_intact`；清理 temp，DB v1 |
+| `readonly_target` | 失败 5 `ERROR_ACCESS_DENIED` | 目标原始字节/原 FileID，temp 仍在 | `failed_original_intact`；清理 temp，DB v1 |
+| `existing_backup` | **成功**（先有备份文件也不报错，原目标内容写入 backup） | 目标新字节/新 FileID，backup 为原始内容，temp 被消耗 | `rolled_forward`；DB 1→2，终态 `completed` |
+| `backup_on_other_volume`（backup 在 E:，目标/temp 在 D:） | 失败 **1175 ERROR_UNABLE_TO_REMOVE_REPLACED**（HRESULT `0x80070497`） | 目标原始字节/原 FileID；temp（新字节）仍在；E: 上没有创建 backup | `failed_original_intact`；清理 temp，DB v1，终态 `failed` |
+
+- 本次 `observed_1175_1177_codes=[1175]`。**1176、1177 没有在此次运行中实际触发**；只有确定性映射（文档化状态 + 同一 `HASH_RECOVERY_RULE`）和 bin 单测 `replace_failure_mapping_covers_1175_1177` 覆盖，二者都不把错误码当作磁盘状态的证明。跨卷 backup 的 1175 是本机（Windows 11 26300/NTFS）实际观察；恢复决策本身不依赖 1175。
+- `replace-failure-tests` 的跨卷 backup 场景会生成 `other_volume_backup.bak` 的路径但不会在另一卷创建它（失败后 `exists=false`）。本机观测与测试预期一致。
+- 探针未实现 `.personal-music-incoming` 目录扫描排除：S2-03 只说明 temp/backup 用 `.tmp/.bak` 后缀（非音频扩展名），同卷改名夹具使用普通 `incoming/`；扫描排除是 S4 工作。
+
+### 限制与未验证
+
+- **fake DB 不是 SQLite/WAL**：`probe-library.db.json` 是单文件 JSON；无真实 schema、事务、并发读写、锁、迁移或回滚日志；DB“提交”只是原子替换该 JSON。生产需把 journal/版本递增与 SQLite 事务/幂等键结合（见下节 S4 结论）。
+- **没有 lofty 写回、没有真实音频**：目标与替换内容是短文本载荷（文件名仅为 `.flac` 演示）；不验证标签/封面写入、音频校验、编码/解码、文件大小/时长、`lofty` 保存失败、写后回读、真实文件哈希。S4 的真实写回必须把本探针的“写 temp”换成真实元数据写入并复核。
+- **失败分支多数是人工构造**：锁定/只读/已有备份/删除备份/篡改目标/手工改 DB 都是测试或手动夹具制造；真实世界中的杀毒软件干扰、磁盘满、ACL/权限、SMB/UNC、加密/压缩文件、网络驱动器、文件被占用等未覆盖。1176/1177 未实际触发；`redid_db_commit` 仅在测试中通过把 DB 改回旧版构造，真实两检查点不产生；“DB 已是新版本”与“未知 journal 状态”等安全分支由代码与新增集成测试覆盖（见最终证据），但正常崩溃路径不可达。
+- **人工“原字节原地写回”不校验 FileID**：真实 `ReplaceFileW` 失败时目标未被替换，内容与 FileID 都保持原样；但若人为把原字节原地写回已被替换的目标，内容哈希会分类为 `original` 并触发 `failed_original_intact`，此时目标 FileID 可能仍是替换文件的 FileID，而 DB 仍是旧 FileID（`target_matches_db_identity=false`）。两个真实崩溃点不会产生该组合；集成测试 `original_target_after_checkpoint_a_fails_intact_and_cleans_up` 只断言内容哈希/DB/清理，没有断言这种人工场景的 FileID 一致。
+- **非原子、非电源故障级**：`ReplaceFileW`、journal 与 DB 提交之间没有跨文件事务，只靠 journal 状态和内容哈希恢复；只验证了进程 `abort` 的两个检查点，没有真实断电/断网/蓝屏/写缓存丢失测试。写入使用 `sync_all`，但没有目录/卷级 fsync 或 NTFS 事务保证；`MoveFileExW(MOVEFILE_REPLACE_EXISTING)` 在 journal/DB 原子替换中的元数据持久性未在断电条件下验证。
+- **跨卷限制**：`MoveFileExW(flags=0)` 跨卷返回 17，`ReplaceFileW` 的 backup 跨卷返回 1175（本机观察）；因此 staging/backup 必须与目标同卷。跨卷测试在缺第二卷时会跳过（`rename-tests` 输出 `skipped=true`；集成测试 `cross_volume_move...` 在无 `D:\toolchains\cache` / `PM_S2_03_OTHER_VOLUME` 时直接返回而不失败）；本机确有 D:/E: 两卷，跨卷场景实际执行。其它文件系统（exFAT/FAT32/ReFS/SMB）的 FILE_ID_INFO 与错误码未测。
+- **硬编码观测**：集成测试对跨卷 backup 断言 `win32_code == 1175`（本机观察，注释已写明）；`std::fs::rename` 覆盖断言同样只代表本机 Windows/NTFS；另一 Windows 版本或文件系统可能不同，但恢复逻辑不以错误码判断结果。
+- **探针本身非生产**：`run` 的夹具内容是内置常量、固定 `track_id`/版本 1→2、单文件；不支持多曲目、真实并发扫描、取消/重试；终态 journal 存在时再次 `run` 会重置探针自有文件；真实日志/指标/UI 集成、`.personal-music-incoming` 的扫描排除、真实上传去重/冲突体验均属 S4。
+- **测试与 CI**：探针测试依赖 Windows API 与本地两卷（本机通过；无远端/CI 运行记录）。手动日志使用 debug 二进制，墙钟毫秒只用于显示，不是性能基线（`abort` 子进程约 2.9 s 是该机器 abort 处理开销）。未另派独立 QA（本轮由同一开发者完成收尾与自验）。
+- 探针 JSON 报告包含本机绝对路径；这是探针报告，不是面向用户的应用日志。
+
+### 为 S4（写回实现）提供的结论
+
+1. **替换原语**：同卷目标用 `ReplaceFileW(target, temp, backup)`（flags 0）替换；替换后目标 FileID 变为替换文件 FileID，**不是原 FileID**，必须用 `GetFileInformationByHandleEx(FileIdInfo)` 读取替换后的 FILE_ID_INFO（卷序列号 + 128 位 `FileId.Identifier`）并写入 DB；backup 保留原目标字节与本机测试中的原 FileID。不要使用 `BY_HANDLE_FILE_INFORMATION` 的 32 位文件索引。
+2. **发布/改名原语**：不要用 `std::fs::rename` 发布上传（本机会静默覆盖已存在目标）；用 `MoveFileExW(..., flags=0)`（不带 `MOVEFILE_REPLACE_EXISTING`、不带 `MOVEFILE_COPY_ALLOWED`），已存在目标时把 183/80 当作明确的“目标已存在/冲突”处理，不覆盖。staging 目录 `.personal-music-incoming` 必须与目标库同卷（否则 17）；`ReplaceFileW` 的 backup 也必须与目标同卷（跨卷 backup 实测 1175）。
+3. **journal + 恢复**：在调用 `ReplaceFileW` 前把 `replacing` journal（原始/新哈希、原 FileID、路径、版本）原子落盘；替换成功后立刻记录 `final_identity`，再写 `finalizing`，再提交 DB，最后清理 backup/temp 并写 `completed`。启动/重试时按“journal 状态 + 目标/备份内容哈希”恢复，不按 ReplaceFileW 错误码；规则：written→前滚提交 DB 一次（用目标实时 FileID）；original→标记失败、清理（DB 不变）；unknown 且有原始 backup→恢复原始字节并记录其 FileID/状态；其它→保留全部文件并明确报 `recovery_failed` 供人工处理。确保 DB 版本/幂等键使“DB 已是新版本”时绝不重复 +1。
+4. **清理时机**：只有 DB 确认新版本后才删除 backup/temp；检查点 B 证明 commit 后崩溃可由 `completed_after_db_commit` 只清理、不重复提交；检查点 A 证明替换后 DB 前崩溃可前滚。回滚恢复把原 backup 移回目标时，目标 FileID 回到原 FileID（本机观测），DB 若引用 FileID 需确认仍一致。
+5. **失败处理**：`ReplaceFileW` 失败时保持 `replacing` journal 并让用户/恢复流程走同一恢复规则；`failed_original_intact` 的终态是 `failed`，不自动重试，也不要在失败后假报写回成功。1175–1177 仅作为诊断映射与日志提示（1175 文档状态：被替换文件无法删除而保留原名；1176/1177 见映射），不能代替哈希检查；若实际遇到 1176/1177，先记录实际磁盘状态，再按恢复表处理。
+6. **S4-03 待补验证**：在真实曲库副本上验证 lofty 写回（temp 同卷、写后复核）、SQLite 事务与 journal/版本幂等、真实文件被占用/权限/磁盘满、网络盘与其它文件系统、断电级故障、`.personal-music-incoming` 的扫描排除与清理、真实用户曲库的回归与 UI 错误呈现。S2-03 的结论是“同卷 ReplaceFileW + MoveFileExW 不覆盖 + journal/hash 恢复在本机可行，ReplaceFileW 非原子且需完整处理失败与恢复”，不是真实写回已交付。
+
+### 验证（本机 2026-12-28，最终 WIP 收尾）
+
+- 工具链：`rustc 1.101.0` / `cargo 1.101.0`，MSVC；`CARGO_TARGET_DIR=D:\toolchains\cache\cargo-target-msvc`；`cargo fmt --check` 通过（0）；`cargo clippy --offline --all-targets -- -D warnings` 通过（0 warning）；`cargo test --offline` **102 passed**（lib 84 + main 0 + bin 4 + 集成 14 + doc 0；0 failed/0 ignored）。
+- 本次收尾修复/补强（未弱化安全断言）：bin 的 `is_replace_failure_1175_1177` 把 `matches!(code, 1175 | 1176 | 1177)` 改为 `matches!(code, 1175..=1177)`（clippy `manual_range_patterns`，行为完全相同）；集成测试删除 3 行重复注释并新增 2 个安全优先分支测试（`already_new_db_with_written_target_rolls_forward_without_incrementing`、`already_new_db_with_original_target_is_recovery_failed_and_keeps_files`），使“DB 已是新版本”场景的恢复有直接测试。
+- 手动运行 `pm-writeback-probe` 的完整记录（identity / run / 检查点 A、B / 回滚 / recovery_failed / rename-tests / replace-failure-tests）见 [`s2-03-probe-run.log`](../../docs/evidence/s2-03-probe-run.log)。
+- 最终证据（起点提交、WIP 哈希、命令/计数/耗时、恢复分支表、限制、S4 建议）：[`2026-12-28-pc-s2-03-writeback.md`](../../docs/evidence/2026-12-28-pc-s2-03-writeback.md)。

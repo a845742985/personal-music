@@ -6,6 +6,8 @@ target/
 .idea/
 *.iml
 *.log
+# 证据目录保留小型可复核日志（大日志仍应外置并写路径/哈希）
+!docs/evidence/*.log
 .DS_Store
 Thumbs.db
 

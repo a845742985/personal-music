@@ -14,6 +14,11 @@ path = "src/lib.rs"
 name = "pm-audio"
 path = "src/main.rs"
 
+# S2-03 isolated writeback/identity probe (Windows-only, spike code; see README).
+[[bin]]
+name = "pm-writeback-probe"
+path = "src/bin/writeback_probe.rs"
+
 [dependencies]
 cpal = "=0.18.2"
 symphonia = { version = "=0.6.1", default-features = false, features = ["mp3", "flac", "wav", "pcm", "id3v1", "id3v2"] }
@@ -29,6 +34,8 @@ windows = { version = "=0.62.2", features = [
     "Win32_Media",
     "Win32_Media_Audio",
     "Win32_Devices_Properties",
+    # S2-03 writeback probe: ReplaceFileW, MoveFileExW, GetFileInformationByHandleEx(FileIdInfo).
+    "Win32_Storage_FileSystem",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Variant",
