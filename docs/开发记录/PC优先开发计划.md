@@ -62,10 +62,12 @@
 - [x] **PC2 更新核心与 UI（带限制）**：`packages/pm_update` 126 tests；PC 版本/构建 define、固定 GitHub HTTPS transport、首次说明/自动检查门禁、关于/更新状态、4 条离线法律文档、Esc/焦点回退接入；unit 30、`about_update_test` 10、受影响集成通过；提交 `b9df15e`/`35ae2e7`。未验证真实 GitHub/Release/默认浏览器。
 - [x] **PC9-A 数据底座**：schema v7 一次迁移（tracks 身份/版本/哈希、upload_settings/tasks、cover_stage、tag_write_jobs）、目录校验/任务存储/扫描排除/ingest；pc_core 275 tests；提交 `8960ce6`。
 - [x] **PC9-B Rust 文件原语与上传探测**：FILE_ID_INFO、目录探测、MoveFileExW 不覆盖、ReplaceFileW+备份、inspect_upload 五格式；Rust 149+5（当时）；提交 `671c1d7`；FRB 适配与集成 6 项提交 `329fe64`。
-- [ ] **PC9-C 上传服务/HTTP**：UploadService/5 端点/恢复清理/pm_contract 进行中（task-24）；完成后需提交+全量复跑；**未验收**。
-- [ ] **PC9-D 设置上传目录/任务列表 UI**：未开始；生产上传服务尚未注入 `main.dart`/`home_shell.dart`（FRB 适配器已可用）。
+- [x] **PC9-C 上传服务/HTTP**：UploadService（init/chunk/status/complete/abort、恢复/清理、任务/目录锁、`.part` 自检文件兼容）、5 个 HTTP 端点（Bearer/私网/错误封套/416 头/日志脱敏）、pm_contract `apiVersion s2-05` + `capabilities.upload/tagEdit` + 15 个 UPLOAD_* 错误码；提交 `b3afc5d`；lead 复跑 pc_core **359**、pm_contract **18**；干净 app 全量集成 **90 passed + 2 skipped**。限制：真实手机/LAN/真实 FRB 上传链路/宿主内嵌 HTTP 未验收；`.part` 兼容方案记录偏离。
+- [x] **PC9-D 设置上传目录/任务列表 UI**：设置页“媒体库”上传目录/确认弹层/7 类错误/警告/后台重扫/打开文件夹/恢复状态 + 任务弹层（等待启动恢复→cleanup→列表；取消/重新入库/清理/打开文件夹/刷新/忙碌禁用）；`main.dart` 注入 `FrbUploadPlatform`、HomeShell 唯一 `UploadService`+启动 `recoverAndCleanup`；提交 `b7f736a`；实现者 unit **61**、`upload_ui_test` **17**、6 项既有回归；lead 干净 worktree analyze/unit/upload_ui 通过；**干净全量** 106+2 中 1 项 `output_device_test` 超时（并行 GUI 争抢焦点），隔离 10/10，待无并行时复跑。限制：真实手机上传/LAN/真实 explorer/picker 未验证；用测试平台而非真实 FrbUploadPlatform 跑 UI 全流程。
 - [x] **WB-B Rust 标签写回**：tag_encoding/tag_write，五格式文本+封面往返，GBK 可疑只读，173+5；提交 `f3d23cb`；WB FRB API 提交 `1578937`（Rust 19 tests）。
-- [ ] **WB-A Dart 写回服务/journal/恢复**：未开始（依赖 v7 与 WB-B，接口冻结）；**WB-C 故障注入**、**WB-D HTTP/App3** 未开始；PC 标签编辑器 UI 属 1.x，不做。
+- [x] **WB-A Dart 写回服务/journal/恢复**：TagWriteService（editSnapshot/apply/stageCover/recover/cleanupCoverStages、全局串行写队列、两检查点/journal 状态机、412/幂等/文件指纹/ReplaceFileW 后哈希身份分类/身份 fail-closed/路径边界/封面 stage 归一化+TTL+claim/版本+1+排序搜索/封面缓存/扫描互斥）；提交 `daa25fd`；lead 复跑 **pc_core 465 passed**（+106）。限制：fake 平台（真实 FRB/lofty 由 WB-C 补）；真实 OS 强杀/真实第二卷未做；标题空白/原地改文件保留 FileID 边界记录。
+- [x] **WB FRB 平台适配器**：`FrbTagWritePlatform` 实现 TagWritePlatform（tag_capabilities/writeTemp/readWrittenCover/sha256File/fileIdentity/freeBytes/probeDirectory/replaceTarget/rollback）；真实 Windows 集成 7 项（五格式写回/GBK/封面/replace/rollback/mp3 服务端到端）；提交 `135bdaa`；lead 干净 worktree analyze/unit/7 项 exit 0。限制见证据。
+- [ ] **WB-D HTTP/App3**（task-29）与 **WB-C 跨层故障注入**（task-30）进行中；PC 标签编辑器 UI 属 1.x，不做；真实进程强杀/真实第二卷待补或如实保留未验证。
 - [x] **S5 部分**：SBOM/第三方声明/法律文本/FFmpeg 校验（`e0260e0`，325 组件）、Inno 7.1.1 与打包脚本/安装器定义/合成干跑（`daaf0d8`）；**S5-02 未完成**（Android Gradle+Media3 FFmpeg P1、根 README 下载说明已完成本轮但法律审核/发布清单/实际安装升级演练未做；release `--strict` 未重跑）。
 - [ ] **发布演练/PC1–PC9 证据与验收**：真实安装/卸载/升级、更新检查真实网络、PC9 上传故障注入、WB 恢复强杀、最终全量集成与复跑均未完成；P3 不通过。
 
