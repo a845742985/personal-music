@@ -295,6 +295,9 @@
 - **判定**：**PC12 本地收口通过（带限制）**；S3-02 PC 侧与 P3 核心维持原判定。**S5/S5-02 发布门禁仍未通过，不是正式发布**；S1-07、S3 全片/Android/App、真实第二卷/跨盘/磁盘满/断电/ACL/SMB、真实新版本 GitHub Release/更新网络、clean Win11/标准用户/签名/SmartScreen、法务/所有者放行（A2/A6/D8）与正式发布/双端 SHA256SUMS 未关闭。
 - **证据**：[PC12 综合](../evidence/2026-12-28-pc12.md)、[合规](../evidence/2026-12-28-pc12-compliance.md)、[真实强杀](../evidence/2026-12-28-pc12-kill-recovery.md)、[安装走查](../evidence/2026-12-28-pc12-installed-smoke.md)、[QA](../evidence/2026-12-28-pc12-qa.md)、[P3 索引](../evidence/P3.md)、[S3 索引](../evidence/S3.md)、[release README](../release/README.md)、[release checklist](../release/RELEASE_CHECKLIST.md)。日志/截图路径与哈希见各证据。
 
-## 22. PC12 最终 HEAD 复验与收尾（待补）
+## 22. PC12 最终 HEAD 复验与收尾（2026-12-28 晚）
 
-- 待最终提交后补写：最终 HEAD 干净克隆复验、最终重新打包哈希与已走查安装版载荷差异、QA 最终复核结论、里程碑 tag。
+- **最终干净克隆（HEAD `05271a1`）**：autocrlf=false/true 两个 `--no-local` 克隆均 clean；validator 0 错误（146/266/4,051,177 B）、关键哈希一致；autocrlf=true 的 `LICENSE-other.md` 仍为 6,176 B/124 CRLF；crlf 克隆 package preflight exit 0（staging 12,331/286.1 MB）；lf 克隆 `flutter pub get --offline` + 生成器 release strict exit 0 且无 diff（log `pc12-final-clone-*.log`，哈希见整体证据 §4）。
+- **最终重新打包（clean tree HEAD 05271a1）**：安装器 **66,164,845 B / SHA-256 `0426843395d9ac7314075a7f59fcfe3791767494ab5fa3f45f4e8bb421f16bb2`**（未签名）；与已完整 UI 走查安装器（66,164,101 B / `5e3b32d0…65c6`）分别静默安装到独立测试目录逐文件比较：**仅 `README.md` 与安装时生成的 `unins000.dat` 不同，其余 12,331 文件逐字节一致**；最终安装器安装/卸载 exit 0。故安装版走查结论适用于最终安装器的同一运行载荷（非正式发布）。
+- **QA 最终复核**：待补（qa-pc12 对修复/干净克隆/最终打包证据复核后写入 QA 报告与整体证据 §4）。
+- **里程碑 tag**：待文档/QA 收尾后打 annotated `pc12-local-closure-2026-12-28`（本地收口，非发布）。

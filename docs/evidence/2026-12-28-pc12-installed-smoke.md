@@ -80,6 +80,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File P:\scripts\package-windows.p
 - 远程访问：未做真实手机/物理 LAN、防火墙弹窗、PIN 配对成功/锁定/撤销在安装版中的走查（S3-02 真实回环集成已覆盖）；未启用 allowLan。
 - 未验证第二卷/磁盘满/断电/真实 ACL/SMB 等（见 `2026-12-28-pc12-kill-recovery.md` 的 not_executed）；正式发布门禁/S5-02 仍不通过。
 
-## 6. 待最终 HEAD 复验
+## 6. 最终 HEAD 复验与产物差异
 
-- 生成器 P2/P3 修复（仅校验逻辑，不改输出）与文档提交完成后，lead 将在最终 HEAD 重新执行干净树打包，确认安装器哈希是否仍为 `5e3b32d0…65c6`（app 载荷/合规材料字节未变）；若哈希不同则记录新产物并说明差异来源。
+- 最终文档提交后 HEAD `05271a1`（工作树 clean）重新执行 `package-windows.ps1 -Version 0.5.0 -Build 5 -SkipBuild -OutputDir D:\toolchains\cache\pm12-dist-final` → exit 0；产物 **66,164,845 B / SHA-256 `0426843395d9ac7314075a7f59fcfe3791767494ab5fa3f45f4e8bb421f16bb2`**，未签名；`SHA256SUMS.txt` 哈希一致；log `pc12-final-package.log`（7,030 B `1d7bbc6c…1271`）。未重新构建 Release（runner 仍为 `@8683daa` 构建的同一文件）。
+- **载荷差异核对**：把 §1 已走查安装器（`5e3b32d0…65c6`）与最终 HEAD 安装器（`04268433…16bb2`）分别静默安装到独立测试目录（`/DIR=D:\toolchains\cache\pm12-compare-old|final`、`/NOICONS`；均 exit 0、各 12,333 文件），逐文件 SHA-256 比较：**仅 2 处不同**——`README.md`（21,397→24,655 B；本轮文档更新）与 `unins000.dat`（3,343,511→3,394,319 B；安装器安装时按安装路径/日志生成，非应用载荷）。其余 `personal_music_pc.exe`、`data\app.so`、`data\flutter_assets\assets\legal\*`、`ffmpeg\*`、`pm_bridge.dll`、`sqlite3*.dll`、`licenses\third-party-texts\*`、`licenses\ffmpeg\compliance\*`、`sbom.cdx.json`、`THIRD_PARTY_NOTICES.md` 等**全部逐字节一致**（12,331 个共同文件）。因此 §3 的已安装版 UI 走查适用于最终安装器的同一运行载荷；最终安装器本身也已在测试目录完成静默安装/卸载（exit 0，目录删除）。
+- **最终 HEAD 干净克隆复验**（`pm12-clone-final-lf/crlf`，`git clone --no-local`，HEAD 05271a1）：core.autocrlf=false/true 下均 `git status` 干净；validator 均 146 组件/266 文件/4,051,177 B、`validation_errors=0`；SBOM `17fa919e…508a`、通知 `dcc88e44…c2c1`、manifest `67d491ab…3a82` 均与仓库一致；`LICENSE-other.md` 保持 6,176 B/124 CRLF；log `pc12-final-clone-validate.log`（1,260 B `6cc5d49c…e67d`）。crlf 克隆 `package-windows.ps1 -SkipBuild -SkipInstallerCompile` preflight exit 0（staging 12,331 文件/286.1 MB；log `pc12-final-clone-preflight.log` 4,884 B `51036d3c…01f9`）；lf 克隆 `flutter pub get --offline` + 生成器 `--scope release --strict` exit 0，产物无 diff（log `pc12-final-clone-generator.log` 5,832 B `934ae464…4702`）。
+- **QA 复核**：见 [QA 报告](2026-12-28-pc12-qa.md) 的修复复核/最终 HEAD 节；仍未验证项与 S5 不可放行结论保持不变。
+
