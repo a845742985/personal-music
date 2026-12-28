@@ -29,8 +29,8 @@
 ## 2. 当前自动核对结果（2026-12-28）
 
 - 锁定文件：8 个 Dart `pubspec.lock`（412 条目、133 唯一组件：hosted 118、sdk 8、path 7）+ 2 个 Cargo `Cargo.lock`（288 条目、193 唯一组件）；合计 326 个唯一锁定组件（第三方 317、项目自有 9），`UNRESOLVED` 0。相对上次生成：新增 `packages/pm_client/pubspec.lock`（50 条目；其中 49 个 hosted 组件均已在唯一集合中，1 个 path 组件为 `pm_contract`）；`apps/pc/pubspec.lock` 76→78 条目，新增 `pm_client@0.1.0`（`direct dev`，仅测试使用）与 `pm_update@0.1.0`（`direct main`，随 PC2 依赖进入 lockfile），`pm_contract` 由 `0.0.1-s0.6` 升至 `0.1.0-s3.02`。第三方唯一组件数未变（317），项目自有 7→9（新增 `pm_client`、`pm_update`）。
-- SBOM：`components` 327 个 = 326 个锁定组件 + 1 个 `FFmpeg` 组件（`bom-ref=ffmpeg-sidecar@9.1`、`purl=pkg:generic/ffmpeg@9.1`、`licenses=[{expression: LGPL-2.1-or-later}]`、两个二进制的 SHA-256、来源 externalReferences、configure/重链接材料/源码归档等属性；本次该组件内容未变）。`serialNumber=urn:uuid:012e1a7a-0081-5285-b7b5-2073b3283591`。
-- SBOM 大小 667,275 字节，sha256 `a9fc8392f9aa26dfeecbf7eb7cf6eb975c6f908bcd5e07b6ac04adf5623e9a38`；通知 203,867 字节，sha256 `698e17b6ec2432b184a7194f023c1f8c08552dc45eb292df65c760759c5b9e82`。上次生成（325 组件）：SBOM 660,125 字节 / `6b7a4d63…8ef9`，通知 203,669 字节 / `715e4e55…b80c`（旧值仅作对照）。
+- SBOM：`components` 327 个 = 326 个锁定组件 + 1 个 `FFmpeg` 组件（`bom-ref=ffmpeg-sidecar@9.1`、`purl=pkg:generic/ffmpeg@9.1`、`licenses=[{expression: LGPL-2.1-or-later}]`、两个二进制的 SHA-256、来源 externalReferences、configure/重链接材料/源码归档等属性；本次该组件内容未变）。`serialNumber=urn:uuid:9bb74d89-3729-52e1-b541-11d8a98587ae`（候选 0.5.0+5 再生成；R1b 时的 327 组件版为 `012e1a7a-…`）。
+- 候选 0.5.0+5 再生成后：SBOM 大小 667,275 字节，sha256 `aa5341b1a74823c15d04e087d00c4210c860d15fda576ac1c73f6a88829f038c`；通知 203,867 字节，sha256 `698e17b6ec2432b184a7194f023c1f8c08552dc45eb292df65c760759c5b9e82`。R1b（0.4.0+4，327 组件）：SBOM `a9fc8392…3e9a38`、serial `012e1a7a-…`。上次生成（325 组件）：SBOM 660,125 字节 / `6b7a4d63…8ef9`，通知 203,669 字节 / `715e4e55…b80c`（旧值仅作对照）。
 - FFmpeg PC sidecar：状态 `ok`（已执行实际 `ffmpeg.exe`/`ffprobe.exe -version`）。版本一致性：manifest、`config/ffmpeg-version.txt`、`source/ffmpeg-9.1`、源码归档名与实际二进制输出均为 9.1；二进制与清单/SHA256SUMS 相符。
   - `ffmpeg.exe`：2,935,296 B，sha256 `88fae6abc7d4fe1d71b7c263ccc2bfadcdc2c9ba2b0ec2cb0a6f3c26d52d52ee`
   - `ffprobe.exe`：2,712,064 B，sha256 `263767a37bed72b1706fd6f74eeae5c0919374d116342c96335ec81e8f826a1d`

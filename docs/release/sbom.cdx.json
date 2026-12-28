@@ -1,14 +1,14 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:012e1a7a-0081-5285-b7b5-2073b3283591",
+  "serialNumber": "urn:uuid:9bb74d89-3729-52e1-b541-11d8a98587ae",
   "version": 1,
   "metadata": {
     "component": {
       "type": "application",
       "bom-ref": "application:personal-music",
       "name": "personal-music",
-      "version": "0.4.0+4",
+      "version": "0.5.0+5",
       "description": "personal-music: 本地优先的 Windows 桌面端 + Android 音乐库/播放器（V1）",
       "properties": [
         {

@@ -34,7 +34,7 @@
 
 - **发布 tag**：稳定版 `vX.Y.Z`（例如 `v1.0.0`），无预发布/构建元数据；资产名与 `pm_update` 契约一致，使用不带 `v` 的 `X.Y.Z`。
 - **`-Version`**：必填，严格 `X.Y.Z`（禁止 `v` 前缀、`-dev`、预发布、`+build`；不允许前导零；每段 ≤ 65535）。脚本没有默认开发版本；不传 `-Version` 直接非零退出。
-- **`-Build`**：可选整数 0–65535；不传时从 `apps/pc/pubspec.yaml` 的 `version: X.Y.Z+N` 自动取 N；传了必须与 pubspec 一致。当前开发版本为 `0.4.0+4`。
+- **`-Build`**：可选整数 0–65535；不传时从 `apps/pc/pubspec.yaml` 的 `version: X.Y.Z+N` 自动取 N；传了必须与 pubspec 一致。当前版本为候选演练版 `0.5.0+5`（2026-12-28；非正式发布/tag）。
 - **单一版本来源**：打包要求 `apps/pc/pubspec.yaml` 的 version、`docs/release/sbom.cdx.json` 的 `metadata.component.version` 都等于 `X.Y.Z+N`。因此发布版本前必须：
   1. 将 `apps/pc/pubspec.yaml` 的 `version` 改为目标 `X.Y.Z+N`（由 lead/所有者执行，不在本任务范围）；
   2. 重新运行 `scripts/generate-release-compliance.py ... --strict` 生成通知/SBOM（并按 README §5 复跑固定 1.5 schema 校验）；

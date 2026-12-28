@@ -9,7 +9,7 @@
 /// --dart-define=PM_BUILD=<build number/label>
 /// ```
 ///
-/// The defaults describe the current development build (version 0.4.0,
+/// The defaults describe the current development build (version 0.5.0,
 /// build `dev`, not a release build). Release pipelines MUST pass all three
 /// defines; see `apps/pc/README.md`.
 class AppInfo {
@@ -35,7 +35,7 @@ class AppInfo {
   static const String appName = 'personal-music';
 
   /// Default development version when `PM_VERSION` is not passed.
-  static const String defaultVersion = '0.4.0';
+  static const String defaultVersion = '0.5.0';
 
   /// Default development build label when `PM_BUILD` is not passed.
   static const String defaultBuild = 'dev';
