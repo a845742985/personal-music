@@ -1,6 +1,6 @@
 # Windows 发布打包与安装器运行说明（S5-03，准备稿）
 
-> 状态（2026-12-28）：**打包工具、干跑与真实验证记录已准备（lead 已在干净 worktree @a9f8e61 完成 0.4.0+4 真实 Release 构建、安装器产出与静默安装/卸载验证；R2 已在干净树 @68ff4a0 完成候选 0.5.0+5 构建、未签名安装器打包、0.4.0+4→0.5.0+5 覆盖升级、旧/新已安装 exe 启动与数据保留演练，均未签名、非正式发布，详见 [安装验证](../evidence/2026-12-28-windows-install-validation.md)、[候选安装演练](../evidence/2026-12-28-pc-install-drill.md)）；带 tag 的正式发布打包尚未执行，S5 发布门禁仍未通过，不得把本文件当作放行结论。**
+> 状态（2026-12-28）：**打包工具、干跑与真实验证记录已准备（lead 已在干净 worktree @a9f8e61 完成 0.4.0+4 真实 Release 构建、安装器产出与静默安装/卸载验证；R2 已在干净树 @68ff4a0 完成候选 0.5.0+5 构建、未签名安装器打包、0.4.0+4→0.5.0+5 覆盖升级、旧/新已安装 exe 启动与数据保留演练，均未签名、非正式发布，详见 [安装验证](../evidence/2026-12-28-windows-install-validation.md)、[候选安装演练](../evidence/2026-12-28-pc-install-drill.md)）；带 tag 的正式发布打包尚未执行，S5 发布门禁仍未通过，不得把本文件当作放行结论。PC12（2026-12-28）已将 A5 许可证原文包与发布级依赖拆分接入打包脚本并完成 staging 干跑（未编译新安装器）；记录见 [PC12 合规证据](../evidence/2026-12-28-pc12-compliance.md)。**
 > 实际发布由 lead 在 PC2 UI、PC9-A/PC9-B、S4-03 合并及 S5-02 阻塞关闭后执行；执行步骤见 §11，验证证据见 [docs/evidence/2026-12-28-windows-packaging.md](../../docs/evidence/2026-12-28-windows-packaging.md)。
 
 ## 1. 交付物与角色
@@ -26,7 +26,7 @@
    - `ffmpeg.exe` SHA-256 `88fae6abc7d4fe1d71b7c263ccc2bfadcdc2c9ba2b0ec2cb0a6f3c26d52d52ee`（2,935,296 B）
    - `ffprobe.exe` SHA-256 `263767a37bed72b1706fd6f74eeae5c0919374d116342c96335ec81e8f826a1d`（2,712,064 B）
    - 打包脚本会重新核验 pinned 哈希、manifest、LGPL-only configure（`--disable-gpl --disable-nonfree --disable-version3`）、版本记录、relink/source/config 材料以及 `SHA256SUMS.txt` 全部 51 条（含全部大文件与源码归档）。材料不在仓库内，必须随安装器分发。
-4. **发布合规材料**：`LICENSE`、`README.md`、`docs/release/THIRD_PARTY_NOTICES.md`、`docs/release/sbom.cdx.json`、`docs/release/legal/{learning,disclaimer,privacy,licenses}.md` 必须存在且非空；脚本检查 SBOM 为 CycloneDX 1.5、根组件为 `personal-music`、根版本等于 `X.Y.Z+N`，并检查 LICENSE 为 MIT、通知含 FFmpeg。若存在 `docs/release/license-texts/`（S5-02 清单 A5 的每组件许可证原文包），会复制到安装目录 `licenses\third-party-texts\`；当前该目录**不存在**，脚本只告警，不阻断（发布门禁仍需关闭）。
+4. **发布合规材料**：`LICENSE`、`README.md`、`docs/release/THIRD_PARTY_NOTICES.md`、`docs/release/sbom.cdx.json`、`docs/release/legal/{learning,disclaimer,privacy,licenses}.md` 必须存在且非空；脚本检查 SBOM 为 CycloneDX 1.5、根组件为 `personal-music`、根版本等于 `X.Y.Z+N`，并检查 LICENSE 为 MIT、通知含 FFmpeg。`docs/release/license-texts/`（A5 每组件许可证原文包）与 `license-texts/manifest.json` **必须存在**；preflight 校验 manifest 与 SBOM 的 serialNumber/组件一一对应、全部文件的字节数/SHA-256、totals、无缺失/空包/未列文件；缺失或不一致直接失败（不再只告警）。staging 时复制整个目录到 `licenses\third-party-texts\` 并复核暂存 manifest 哈希与文件数。
 5. **临时目录与磁盘**：默认工作根 `D:\toolchains\cache\pm-package`（可在 D 盘用 `-WorkRoot` 改），每次运行创建唯一子目录，默认退出时清理；输出默认 `<repo>\dist`（可 `-OutputDir` 指定）。构建/暂存/编译过程不写 E 盘工作副本（除仓库自身构建输出 `apps/pc/build` 由 Flutter 写入，与既有构建一致）。
 6. **PowerShell**：Windows PowerShell 5.1（`powershell.exe`）；脚本为 ASCII-only。
 
@@ -37,7 +37,7 @@
 - **`-Build`**：可选整数 0–65535；不传时从 `apps/pc/pubspec.yaml` 的 `version: X.Y.Z+N` 自动取 N；传了必须与 pubspec 一致。当前版本为候选演练版 `0.5.0+5`（2026-12-28；非正式发布/tag）。
 - **单一版本来源**：打包要求 `apps/pc/pubspec.yaml` 的 version、`docs/release/sbom.cdx.json` 的 `metadata.component.version` 都等于 `X.Y.Z+N`。因此发布版本前必须：
   1. 将 `apps/pc/pubspec.yaml` 的 `version` 改为目标 `X.Y.Z+N`（由 lead/所有者执行，不在本任务范围）；
-  2. 重新运行 `scripts/generate-release-compliance.py ... --strict` 生成通知/SBOM（并按 README §5 复跑固定 1.5 schema 校验）；
+  2. 加载 `scripts\env.ps1` 后重新运行 `scripts/generate-release-compliance.py --scope release --strict` 生成发布口径通知/SBOM/`license-texts/`（并按 README §5 复跑固定 1.5 schema 校验、A5 manifest 校验）；
   3. 提交后再打 tag/打包。pubspec 与 SBOM 任一不匹配时脚本在构建前失败并给出明确原因。
 - **向构建注入**：`scripts\pc-build.ps1 -Release -PmVersion X.Y.Z -PmBuild N` 执行 `flutter build windows --release --build-name X.Y.Z --build-number N --dart-define=PM_VERSION=X.Y.Z --dart-define=PM_BUILD=N --dart-define=PM_RELEASE_BUILD=true [--dart-define=...]`。`AppInfo` 读取三个 `PM_*` define；Windows 版本资源由 Flutter 的 `--build-name/--build-number` 生成的 `FLUTTER_VERSION=X.Y.Z+N` 驱动（见 §7）。开发构建（无 `-Release`）保持原行为：默认 `PM_VERSION=0.4.0`、`PM_BUILD=dev`、`PM_RELEASE_BUILD=false`，不参与更新提示；打包脚本不会接受这种 dev 版本。
 - **文件版本**：`personal_music_pc.exe` 的二进制版本为 `X,Y,Z,N`，字符串版本为 `X.Y.Z+N`；安装器 PE 版本同为 `X,Y,Z,N`（`VersionInfoVersion`/`VersionInfoProductVersion`），文本版本 `X.Y.Z+N`，Add/Remove Programs 的 `DisplayVersion` 为 `X.Y.Z`（`AppVersion`）。打包脚本在构建后检查 exe 的 File/Product 四段版本，编译后检查安装器的四段版本，不一致即失败。
@@ -95,7 +95,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-windows.ps1 
 2. FFmpeg sidecar 全量校验（pinned 二进制、manifest、LGPL 配置、51 条 SHA256SUMS、relink/source/config 材料）；任一不符立即失败。
 3. 除非 `-SkipBuild`：调用 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\pc-build.ps1 -Release -PmVersion ... -PmBuild ...`（子进程隔离环境；设置 `PM_FFMPEG_SIDECAR=<sidecar>\bin` 使构建复制同一已校验包）。
 4. 检查 Release Runner：`personal_music_pc.exe`、`flutter_windows.dll`、`data\icudtl.dat`、`data\app.so`、`data\flutter_assets` 非空；**拒绝**含 `data\flutter_assets\kernel_blob.bin` 的 Debug/JIT 输出；exe 的四段 File/Product 版本必须等于 `X.Y.Z.N`；`ffmpeg\` 四个文件必须与已校验 sidecar 包字节一致且为 pinned 哈希。
-5. 组装暂存树（见 §6）。复制用 robocopy 排除 `*.pdb,*.lib,*.exp,*.ilk,*.iobj,*.ipdb`；暂存后再清理 `.dart_tool/pm-test-tmp/__pycache__` 并断言无 PDB/构建中间产物。生成 `licenses\install-notes.txt`（未签名披露、安装/升级/卸载数据保留、LGPL 材料位置、更新策略）。复制全部 FFmpeg compliance 与每组件许可证原文包（若存在）。逐项断言暂存文件后统计文件数/大小。
+5. 组装暂存树（见 §6）。复制用 robocopy 排除 `*.pdb,*.lib,*.exp,*.ilk,*.iobj,*.ipdb`；暂存后再清理 `.dart_tool/pm-test-tmp/__pycache__` 并断言无 PDB/构建中间产物。生成 `licenses\install-notes.txt`（未签名披露、安装/升级/卸载数据保留、LGPL 材料位置、更新策略）。强制校验并复制全部 FFmpeg compliance 与每组件许可证原文包（`docs/release/license-texts/` → `licenses\third-party-texts\`，含 manifest）。逐项断言 stagedRequired、暂存 SBOM/通知/manifest 与源发布文件哈希一致、第三方法律原文文件数匹配后统计文件数/大小。
 6. 编译：`ISCC.exe --quiet --define=... --define=StagingDir=... --define=OutputDir=<work>\setup-out --define=OutputBaseName=personal-music-<Version>-windows-x64-setup --define=Compression=... scripts\installer\personal-music.iss`（`-Sign` 时附 `--define=SignToolName=... --signtool=Name=Command`）。完整输出写 `<work>\iscc.log`；失败打印尾部 30 行并非零退出。
 7. 检查编译产物存在、四段版本正确；`-Sign` 时要求 Authenticode `Valid`。计算 SHA-256 与大小。复制到 OutputDir 并复核哈希；写 `SHA256SUMS.txt`（ASCII，LF，无 BOM：`<sha256>  <assetName>\n`）。
 8. 打印摘要（路径、大小、SHA-256、版本、签名状态、工作目录清理/保留）；默认删除工作目录。失败时清理本次创建的目标 setup，不留下半成品；已存在输出未传 `-Force` 时在构建前即拒绝。
@@ -145,7 +145,7 @@ if ($expected -ne $actual) { throw 'SHA-256 mismatch' } else { 'SHA-256 OK' }
 - Release Runner 产物（`personal_music_pc.exe`、`flutter_windows.dll`、`data\**`、插件 DLL、`native_assets.json` 等），排除 `*.pdb`、`*.lib`、`*.exp`、`*.ilk`、`*.iobj`、`*.ipdb` 与测试缓存（`.dart_tool`、`pm-test-tmp`、`__pycache__`）。
 - `ffmpeg\{ffmpeg.exe,ffprobe.exe,manifest.json,SHA256SUMS.txt}`：运行时 sidecar（`PM_FFMPEG_SIDECAR` 无需设置，按 exe 同目录下 `ffmpeg\` 发现）。
 - 根目录：`LICENSE`（MIT）、`README.md`（仓库根 README 原样；下载说明的 C-05 缺口仍需在根 README 关闭）、`THIRD_PARTY_NOTICES.md`、`sbom.cdx.json`。
-- `licenses\`：`learning.md`、`disclaimer.md`、`privacy.md`、`licenses.md`、`install-notes.txt`；若存在 `docs/release/license-texts/` 则复制为 `licenses\third-party-texts\`（当前缺失，A5 未关闭）。
+- `licenses\`：`learning.md`、`disclaimer.md`、`privacy.md`、`licenses.md`、`install-notes.txt`；`licenses\third-party-texts\` 为 A5 每组件许可证原文包（`docs/release/license-texts/` 的完整副本，含 `manifest.json`；preflight/staging 均强制校验，缺失即失败）。
 - `licenses\ffmpeg\`：`manifest.json`、`SHA256SUMS.txt`、`bin\{ffmpeg.exe,ffprobe.exe}` 与 `compliance\` 完整副本（`README.md`、`config\`、`licenses\`、`relink\`、`source\` 含完整构建树与源码归档）。保留与源包一致的相对路径，使 `SHA256SUMS.txt`/`compliance\README.md` 中路径仍可核对/复现。
 
 ### 6.4 FFmpeg LGPL 材料与义务（发布必须随包）
@@ -186,7 +186,7 @@ if ($expected -ne $actual) { throw 'SHA-256 mismatch' } else { 'SHA-256 OK' }
 - 干跑用 `-Compression lzma2/fast` 控制耗时（合成包约 77 MB）；默认 `lzma2/max` 的真实 Release 包体积与编译耗时未测（预计明显更大、更久，需 lead 最终预留时间）。
 - 未安装到系统（按要求只验证编译与结构）；所以快捷方式、卸载器实际行为、CloseApplications、升级覆盖、数据保留均为设计/脚本文本层面的约定，必须由 lead 在干净 Windows 11 x64 环境实测。
 - 签名接口未测试（无证书）；未签名路径已验证输出 `AuthenticodeStatus=NotSigned`。
-- S5-02 阻塞（Android 依赖/Media3 FFmpeg 扩展、A5 每组件许可证原文、C-05 正式下载页/Android 发布资产、Android 端离线文档入口等）未由本任务关闭；PC 端关于页离线法律文档已接入（内容仍需法务复核），S3-02/候选合规材料已重生成，固定 1.5 schema 已由 R1b 复跑通过（327 组件版，`validation_errors=0`；候选 0.5.0+5 SBOM 复核亦 0 错误）；R2 候选 0.5.0+5 已在独立测试目录完成覆盖升级/已安装 exe 启动/数据保留（仍非正式发布）；脚本告警不替代门禁，最终发布前必须逐项关闭。
+- S5-02 剩余阻塞（Android 依赖/Media3 FFmpeg 扩展、C-05 正式下载页/Android 发布资产、Android 端离线文档入口、人工/法务复核等）未由本任务关闭；PC 端关于页离线法律文档已接入（内容仍需法务复核）。A5 许可证原文包与发布级依赖拆分已于 2026-12-28（PC12）关闭 PC 侧自动项：发布口径 146 组件 SBOM 与全量审计 327 组件 SBOM 均通过固定 1.5 schema（`validation_errors=0`），A5 manifest/文件校验 0 错误，打包脚本强制校验并复制 `licenses\third-party-texts\`，staging 干跑通过（未编译新安装器）。R2 候选 0.5.0+5 的覆盖升级/已安装 exe 启动/数据保留结果仍成立，但该候选早于 PC12 发布口径与 A5 原文包，仍非正式发布；发布前必须重新构建并逐项关闭剩余门禁。
 
 ## 10. 关键风险
 
@@ -204,7 +204,7 @@ if ($expected -ne $actual) { throw 'SHA-256 mismatch' } else { 'SHA-256 OK' }
 
 ## 11. 最终发布执行步骤（lead，待 PC2/PC9/S4-03 合并后）
 
-1. **关闭发布前缺口**：S5-02 P1（Android Gradle/Maven 依赖、Android Media3 FFmpeg 扩展或所有者裁定的替代方案）、A5 每组件许可证原文包（建议落到 `docs/release/license-texts/`）、C-05 正式下载页/Android 发布资产、Android 端离线文档入口、U-02 等；重新运行 `scripts/generate-release-compliance.py ... --strict` 与固定 1.5 schema 校验（R1b 对 327 组件版 schema 已复跑通过 0 错误；发布版本变更后仍须重新校验）；取得所有者/法务对许可证、FFmpeg、隐私和通知的复核。PC 端关于页离线法律文档已接入（内容仍需法务复核）。
+1. **关闭发布前缺口**：S5-02 P1（Android Gradle/Maven 依赖、Android Media3 FFmpeg 扩展或所有者裁定的替代方案）、C-05 正式下载页/Android 发布资产、Android 端离线文档入口、U-02 等；提交本轮 PC12 合规改动后加载 `scripts\env.ps1` 重新运行 `scripts/generate-release-compliance.py --scope release --strict`（生成发布口径 SBOM/通知/`license-texts/`）、执行 `docs/release/tools/validate_license_texts.py`、固定 1.5 schema 校验（146 组件与 327 组件版均已通过，发布版本变更后仍须复跑）与 `sync-legal-assets.py --check`；取得所有者/法务对许可证、FFmpeg、隐私和通知的复核（A2/A6/D8）。PC 端关于页离线法律文档已接入（内容仍需法务复核）。
 2. **版本与构建号**：选定稳定版本 `X.Y.Z` 与单调递增的 `N`；把 `apps/pc/pubspec.yaml` 的 `version` 改为 `X.Y.Z+N`；重新生成 `docs/release` 并确认 SBOM 根版本为 `X.Y.Z+N`；提交（不要提交 dist/、密钥、构建产物）。
 3. **可选补丁**：如决定采用 `windows-version-resource.patch`，在 PC2 合并后应用、提交，并做一次 clean Release 构建验证版本资源；否则保持零补丁（pc-build 已传 `--build-name/--build-number`）。
 4. **打 tag**：在干净提交上创建稳定 tag `vX.Y.Z`；确认 `git status` 干净、tag 指向 HEAD；确认 `D:\toolchains\ffmpeg-sidecar` 材料完整且与 pinned 哈希一致；确认 Inno 7.1.1 在 `D:\toolchains\inno-setup\ISCC.exe`。

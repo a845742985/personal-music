@@ -1,11 +1,25 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-'''Generate release compliance materials for personal-music (S5-02).
+'''Generate release compliance materials for personal-music (S5-02 / C2 / A5).
 
-Reads locked dependency manifests and local dependency caches only. No network access.
+Default scope is the PC release scope (Windows x64): the runtime Dart dependency
+graph of apps/pc, the normal Rust dependency graph of apps/pc/rust (pm_bridge,
+the crate actually built by cargokit) and the PC FFmpeg sidecar. Dev/test/build
+dependencies and Android/App artifacts are not part of the release scope.
+`--scope full` reproduces the older lockfile-wide audit scope (not a release
+scope) and must be written to a different output directory.
+
+Reads locked dependency manifests, local dependency caches and (for release
+scope) the dependency graphs produced by `flutter pub deps --json` and
+`cargo metadata` for the Windows target. The generator never accesses the
+network itself; `--dart-deps-json` / `--cargo-metadata-json` can supply
+pre-generated graphs for offline, reproducible runs.
+
 Outputs deterministic, UTF-8, stdlib-only artifacts:
   <out-dir>/THIRD_PARTY_NOTICES.md
   <out-dir>/sbom.cdx.json  (CycloneDX 1.5)
+  <out-dir>/license-texts/<ecosystem>/<name>@<version>/... + manifest.json
+  (the license-texts directory is generated for release scope only)
 
 Environment tested: Python 3.12 on Windows; paths default to the project toolchain layout.
 '''
@@ -17,6 +31,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import uuid
@@ -26,7 +41,7 @@ from typing import Any, Iterable, Optional
 from urllib.parse import quote as urlquote
 
 GENERATOR_NAME = 'generate-release-compliance.py'
-GENERATOR_VERSION = '1.0.0'
+GENERATOR_VERSION = '2.1.0'
 PROJECT_NAME = 'personal-music'
 REPO_URL = 'https://github.com/a845742985/personal-music'
 RELEASES_API_URL = REPO_URL + '/releases/latest'
@@ -36,10 +51,31 @@ UNRESOLVED = 'UNRESOLVED'
 DEFAULT_PUB_CACHE = Path('D:/toolchains/cache/pub/hosted/pub.dev')
 DEFAULT_CARGO_REGISTRY = Path('D:/toolchains/rust/cargo/registry/src')
 DEFAULT_FFMPEG_COMPLIANCE_DIR = Path('D:/toolchains/ffmpeg-sidecar/compliance')
+DEFAULT_RUSTUP_HOME = Path('D:/toolchains/rust/rustup')
 DEFAULT_FLUTTER_ROOTS = (
     Path('D:/toolchains/flutter/flutter'),
     Path('D:/toolchains/flutter'),
 )
+DEFAULT_RELEASE_DART_DIR = 'apps/pc'
+DEFAULT_RELEASE_CARGO_MANIFEST = 'apps/pc/rust/Cargo.toml'
+RELEASE_TARGET = 'x86_64-pc-windows-msvc'
+SCOPE_RELEASE = 'release'
+SCOPE_FULL = 'full'
+RELEASE_SCOPE_LABEL = 'PC release (Windows x64)'
+FULL_SCOPE_LABEL = 'full lockfile audit (not a release scope)'
+LEGAL_CORE_PREFIXES = ('LICENSE', 'COPYING', 'UNLICENSE')
+LEGAL_COMPANION_PREFIXES = ('NOTICE', 'AUTHORS', 'PATENTS', 'COPYRIGHT')
+NESTED_LEGAL_NAME_RE = re.compile(
+    r'^(?:LICENSE|COPYING|UNLICENSE|NOTICE|AUTHORS|PATENTS|COPYRIGHT)|licen[sc]e',
+    re.IGNORECASE,
+)
+MAX_NESTED_LEGAL_FILE_BYTES = 8 * 1024 * 1024
+MAX_NESTED_LEGAL_FILES_PER_COMPONENT = 64
+MAX_NESTED_SCAN_DEPTH = 16
+CANONICAL_FALLBACK_LICENSE_IDS = ('Apache-2.0', 'MIT')
+LICENSE_TEXTS_DIRNAME = 'license-texts'
+LICENSE_MANIFEST_NAME = 'manifest.json'
+LICENSE_TEXT_MANIFEST_SCHEMA = '1.0'
 
 WORKSPACE_ROOTS = ('apps', 'packages', 'services', 'plugins', 'native')
 PRUNE_DIR_NAMES = {
@@ -80,6 +116,10 @@ class LicenseFile:
     notice: str
     path: Optional[Path] = field(default=None, repr=False, compare=False)
     raw_copyleft_hits: list[str] = field(default_factory=list)
+    role: str = 'license'
+    origin: str = 'component'
+    source_ref: str = ''
+    nested: bool = False
 
 
 @dataclass
@@ -107,6 +147,10 @@ class Component:
     license_guidance: str = ''
     bom_ref: str = ''
     hashes: list[dict[str, str]] = field(default_factory=list)
+    bundle_files: list[LicenseFile] = field(default_factory=list)
+    bundle_source_category: str = ''
+    bundle_source_ref: str = ''
+    bundle_fallback: bool = False
 
     @property
     def unresolved(self) -> bool:
@@ -140,6 +184,26 @@ def rel_posix(path: Path, start: Path) -> str:
         return path.resolve().relative_to(start.resolve()).as_posix()
     except Exception:
         return path.as_posix()
+
+
+def display_project_path(path: Path, project_root: Path) -> str:
+    """Repository-relative POSIX path for display; never leaks an absolute path."""
+    try:
+        return path.resolve().relative_to(project_root.resolve()).as_posix()
+    except Exception:
+        return path.name
+
+
+def resolve_project_relative(value: Optional[Path], project_root: Path, default_rel: str) -> Path:
+    if value is None:
+        return (project_root / default_rel).resolve()
+    path = value.expanduser()
+    if path.is_absolute():
+        return path.resolve()
+    candidate = (project_root / path)
+    if candidate.exists():
+        return candidate.resolve()
+    return (Path.cwd() / path).resolve()
 
 
 def fmt_bytes(count: int) -> str:
@@ -286,6 +350,166 @@ def find_license_files(package_dir: Path) -> list[Path]:
         if entry.is_file() and upper.startswith(('LICENSE', 'COPYING', 'UNLICENSE')):
             result.append(entry)
     return result
+
+
+def legal_file_role(name: str) -> str:
+    upper = name.upper()
+    if upper.startswith(LEGAL_CORE_PREFIXES):
+        return 'license'
+    if upper.startswith('NOTICE'):
+        return 'notice'
+    if upper.startswith('AUTHORS'):
+        return 'authors'
+    if upper.startswith('PATENTS'):
+        return 'patents'
+    if upper.startswith('COPYRIGHT'):
+        return 'copyright'
+    if re.search(r'licen[sc]e', name, re.IGNORECASE):
+        return 'license'
+    return 'other'
+
+
+def list_legal_files(directory: Path) -> tuple[list[Path], list[Path]]:
+    """Return (license texts, companion legal files) directly under a directory.
+
+    Companion files (NOTICE/AUTHORS/PATENTS/COPYRIGHT) are bundled verbatim but
+    are deliberately never fed to the license-identification heuristic.
+    """
+    try:
+        entries = sorted(directory.iterdir(), key=lambda p: (p.name.lower(), p.name))
+    except OSError:
+        return [], []
+    licenses: list[Path] = []
+    companions: list[Path] = []
+    for entry in entries:
+        if not entry.is_file():
+            continue
+        upper = entry.name.upper()
+        if upper.startswith(LEGAL_CORE_PREFIXES):
+            licenses.append(entry)
+        elif upper.startswith(LEGAL_COMPANION_PREFIXES):
+            companions.append(entry)
+    return licenses, companions
+
+
+def nested_legal_sniff_problem(path: Path) -> Optional[str]:
+    """Return why a nested legal-like candidate is not a usable text file, or None."""
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        return '读取失败: ' + str(exc)
+    if not data:
+        return '空文件'
+    if b'\x00' in data[:8192]:
+        if data.startswith(b'\xff\xfe') or data.startswith(b'\xfe\xff'):
+            try:
+                data.decode('utf-16')
+                return None
+            except UnicodeDecodeError:
+                return '二进制/UTF-16 解码失败'
+        return '二进制文件（含 NUL 字节）'
+    try:
+        data.decode('utf-8-sig')
+        return None
+    except UnicodeDecodeError:
+        sample = data[:8192]
+        controls = sum(1 for byte in sample if byte < 32 and byte not in (9, 10, 12, 13))
+        if controls * 50 > len(sample):
+            return '二进制文件（控制字节比例过高）'
+        # Non-UTF-8 legacy text (e.g. cp1252): accept bytes verbatim; copying does
+        # not depend on decoding, and the manifest never stores decoded content.
+        return None
+
+
+def discover_nested_legal_files(root: Path) -> tuple[list[Path], list[str]]:
+    """Recursively find nested legal-like text files below a package root.
+
+    Only basenames that start with a legal prefix (LICENSE/COPYING/UNLICENSE/
+    NOTICE/AUTHORS/PATENTS/COPYRIGHT) or contain "license"/"licence" are
+    candidates. Paths are confined to the package root (no symlink following,
+    no top-level files), bounded by depth/count/size, and files with binary
+    content or unusable empty content are skipped with a warning. Returned
+    paths are absolute and deterministically sorted.
+    """
+    root = root.resolve()
+    if not root.is_dir():
+        return [], []
+    candidates: list[tuple[str, Path]] = []
+    warnings: list[str] = []
+    for current, dirnames, filenames in os.walk(root, followlinks=False):
+        current_path = Path(current)
+        try:
+            depth = len(current_path.relative_to(root).parts)
+        except ValueError:
+            continue
+        kept: list[str] = []
+        for dirname in sorted(dirnames):
+            child = current_path / dirname
+            if child.is_symlink():
+                warnings.append('跳过目录符号链接: ' + rel_posix(child, root))
+                continue
+            if dirname in ('.git', '.svn', '.hg'):
+                continue
+            if depth >= MAX_NESTED_SCAN_DEPTH:
+                continue
+            kept.append(dirname)
+        dirnames[:] = kept
+        for filename in sorted(filenames):
+            path = current_path / filename
+            rel = path.relative_to(root)
+            if len(rel.parts) < 2:
+                continue
+            if not NESTED_LEGAL_NAME_RE.search(filename):
+                continue
+            if path.is_symlink():
+                warnings.append('跳过符号链接文件: ' + rel.as_posix())
+                continue
+            try:
+                resolved = path.resolve()
+                resolved.relative_to(root)
+            except (OSError, ValueError):
+                warnings.append('跳过越界路径: ' + rel.as_posix())
+                continue
+            if not path.is_file():
+                continue
+            candidates.append((rel.as_posix(), path))
+    candidates.sort(key=lambda item: (item[0].casefold(), item[0]))
+    if len(candidates) > MAX_NESTED_LEGAL_FILES_PER_COMPONENT:
+        warnings.append(
+            '嵌套 legal-like 候选超过上限 ' + str(MAX_NESTED_LEGAL_FILES_PER_COMPONENT) +
+            '，仅按路径排序取前 ' + str(MAX_NESTED_LEGAL_FILES_PER_COMPONENT) + ' 个'
+        )
+        candidates = candidates[:MAX_NESTED_LEGAL_FILES_PER_COMPONENT]
+    accepted: list[Path] = []
+    for rel, path in candidates:
+        try:
+            size = path.stat().st_size
+        except OSError as exc:
+            warnings.append('跳过无法 stat 的文件 ' + rel + ': ' + str(exc))
+            continue
+        if size <= 0:
+            warnings.append('跳过空文件 ' + rel)
+            continue
+        if size > MAX_NESTED_LEGAL_FILE_BYTES:
+            warnings.append(
+                '跳过超过大小上限 ' + str(MAX_NESTED_LEGAL_FILE_BYTES) + ' 字节的文件 ' + rel +
+                '（' + str(size) + ' 字节）'
+            )
+            continue
+        problem = nested_legal_sniff_problem(path)
+        if problem:
+            warnings.append('跳过 ' + rel + ': ' + problem)
+            continue
+        accepted.append(path)
+    return accepted, warnings
+
+
+def safe_path_segment(value: str) -> str:
+    return re.sub(r'[^A-Za-z0-9._+-]', '_', value)
+
+
+def bundle_relative_dir(ecosystem: str, name: str, version: str) -> str:
+    return ecosystem.lower() + '/' + safe_path_segment(name.lower()) + '@' + safe_path_segment(version)
 
 
 def license_file_infos(paths: Iterable[Path], base: Path) -> tuple[list[LicenseFile], list[str]]:
@@ -861,6 +1085,936 @@ def build_rust_components(
         components.append(component)
     components.sort(key=lambda c: (c.source_kind, c.name.lower(), c.name, c.version))
     return components, lock_stats
+
+
+class ComplianceError(RuntimeError):
+    pass
+
+
+@dataclass
+class DartReleaseGraph:
+    root_name: str
+    root_version: str
+    root_direct: list[str]
+    reachable: dict[str, str]
+    excluded: list[str]
+    candidates: int
+    graph_sha256: str
+    source_method: str
+    lockfile: Path
+    lock_total: int
+
+
+@dataclass
+class CargoReleaseGraph:
+    root_name: str
+    root_version: str
+    reachable: list[tuple[str, str, str]]
+    excluded: list[str]
+    candidates: int
+    graph_sha256: str
+    source_method: str
+    manifest: Path
+    lockfile: Path
+    lock_total: int
+    lock_not_in_graph: int
+
+
+def _tail_text(text: str, limit: int = 1500) -> str:
+    stripped = (text or '').strip()
+    if len(stripped) <= limit:
+        return stripped
+    return '...' + stripped[-limit:]
+
+
+def _env_set(env: dict[str, str], name: str, value: str) -> None:
+    for existing in list(env):
+        if existing.upper() == name.upper():
+            env[existing] = value
+            return
+    env[name] = value
+
+
+def find_flutter_executable(explicit: Optional[Path], flutter_root: Optional[Path]) -> Path:
+    if explicit is not None:
+        path = resolve_user_path(explicit)
+        if path.is_file():
+            return path
+        raise ComplianceError('--flutter-exe 不存在：' + str(path))
+    candidates: list[Path] = []
+    if flutter_root is not None:
+        candidates.extend([flutter_root / 'bin' / 'flutter.bat', flutter_root / 'bin' / 'flutter'])
+    for name in ('flutter.bat', 'flutter'):
+        found = shutil.which(name)
+        if found:
+            candidates.append(Path(found))
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise ComplianceError(
+        '无法找到 Flutter 可执行文件，无法生成 Dart 发布依赖图。请先加载本机环境（. scripts/env.ps1）或使用 --flutter-exe，'
+        '或用 --dart-deps-json 提供在 apps/pc 预先生成的 flutter pub deps --json 输出。生成器不会静默退回全量 lockfile 口径。'
+    )
+
+
+def build_flutter_env(flutter_root: Optional[Path], pub_cache: Path) -> dict[str, str]:
+    env = dict(os.environ)
+    if flutter_root is not None:
+        _env_set(env, 'FLUTTER_ROOT', str(flutter_root))
+    if len(pub_cache.parts) >= 2 and pub_cache.parts[-2:] == ('hosted', 'pub.dev'):
+        _env_set(env, 'PUB_CACHE', str(pub_cache.parent.parent))
+    entries: list[str] = []
+    if flutter_root is not None:
+        entries.extend([str(flutter_root / 'bin'), str(flutter_root / 'bin' / 'cache' / 'dart-sdk' / 'bin')])
+    path_key = next((key for key in env if key.upper() == 'PATH'), 'PATH')
+    entries.append(env.get(path_key, ''))
+    env[path_key] = os.pathsep.join(part for part in entries if part)
+    return env
+
+
+def infer_cargo_home(cargo_registry: Path) -> Optional[Path]:
+    if len(cargo_registry.parts) >= 2 and cargo_registry.name == 'src' and cargo_registry.parent.name == 'registry':
+        return cargo_registry.parent.parent
+    return None
+
+
+def find_cargo_executable(explicit: Optional[Path], cargo_registry: Path) -> Path:
+    if explicit is not None:
+        path = resolve_user_path(explicit)
+        if path.is_file():
+            return path
+        raise ComplianceError('--cargo-exe 不存在：' + str(path))
+    candidates: list[Path] = []
+    env_cargo_home = os.environ.get('CARGO_HOME')
+    if env_cargo_home:
+        candidates.append(Path(env_cargo_home) / 'bin' / 'cargo.exe')
+    inferred = infer_cargo_home(cargo_registry)
+    if inferred is not None:
+        candidates.append(inferred / 'bin' / 'cargo.exe')
+    candidates.append(Path('D:/toolchains/rust/cargo/bin/cargo.exe'))
+    for name in ('cargo.exe', 'cargo'):
+        found = shutil.which(name)
+        if found:
+            candidates.append(Path(found))
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise ComplianceError(
+        '无法找到 cargo 可执行文件，无法生成 Rust 发布依赖图。请先加载本机环境（. scripts/env.ps1）或使用 --cargo-exe，'
+        '或用 --cargo-metadata-json 提供 cargo metadata 输出。生成器不会静默退回全量 lockfile 口径。'
+    )
+
+
+def build_cargo_env(cargo_registry: Path) -> dict[str, str]:
+    env = dict(os.environ)
+    cargo_home = infer_cargo_home(cargo_registry)
+    if cargo_home is not None and cargo_home.is_dir():
+        _env_set(env, 'CARGO_HOME', str(cargo_home))
+        entries = [str(cargo_home / 'bin')]
+        if not env.get('RUSTUP_HOME') and DEFAULT_RUSTUP_HOME.is_dir():
+            _env_set(env, 'RUSTUP_HOME', str(DEFAULT_RUSTUP_HOME))
+        path_key = next((key for key in env if key.upper() == 'PATH'), 'PATH')
+        entries.append(env.get(path_key, ''))
+        env[path_key] = os.pathsep.join(part for part in entries if part)
+    return env
+
+
+def run_tool_command(argv: list[str], cwd: Path, env: dict[str, str], timeout: int, label: str) -> str:
+    try:
+        result = subprocess.run(argv, cwd=str(cwd), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+    except FileNotFoundError as exc:
+        raise ComplianceError(label + ' 无法执行：找不到可执行文件（' + str(exc) + '）')
+    except subprocess.TimeoutExpired:
+        raise ComplianceError(label + ' 超时（' + str(timeout) + ' 秒）')
+    except OSError as exc:
+        raise ComplianceError(label + ' 无法执行：' + str(exc))
+    stdout = result.stdout.decode('utf-8', errors='replace')
+    stderr = result.stderr.decode('utf-8', errors='replace')
+    if result.returncode != 0:
+        raise ComplianceError(
+            label + ' 失败（退出码 ' + str(result.returncode) + '）：' + ' '.join(argv) +
+            '；stderr: ' + (_tail_text(stderr) or '(empty)') + '；stdout: ' + (_tail_text(stdout, 400) or '(empty)')
+        )
+    return stdout
+
+
+def read_pubspec_field(path: Path, field: str) -> str:
+    if not path.is_file():
+        return ''
+    match = re.search(r'(?m)^' + re.escape(field) + r':\s*(.+?)\s*$', read_text(path))
+    return match.group(1).strip().strip('"').strip("'") if match else ''
+
+
+def load_dart_release_graph(
+    args: argparse.Namespace,
+    project_root: Path,
+    app_dir: Path,
+    flutter_root: Optional[Path],
+    pub_cache: Path,
+) -> DartReleaseGraph:
+    lockfile = app_dir / 'pubspec.lock'
+    if not lockfile.is_file():
+        raise ComplianceError('发布口径缺少 Dart 锁文件：' + rel_posix(lockfile, project_root))
+    if args.dart_deps_json:
+        graph_path = resolve_user_path(args.dart_deps_json)
+        if not graph_path.is_file():
+            raise ComplianceError('--dart-deps-json 不存在：' + str(graph_path))
+        try:
+            data = json.loads(read_text(graph_path))
+        except Exception as exc:
+            raise ComplianceError('--dart-deps-json 不是合法 JSON：' + str(exc))
+        source_method = '预生成 flutter pub deps --json 依赖图（通过 --dart-deps-json 提供；调用方须保证与 apps/pc 当前 pubspec.lock 一致）'
+    else:
+        flutter_exe = find_flutter_executable(args.flutter_exe, flutter_root)
+        env = build_flutter_env(flutter_root, pub_cache)
+        stdout = run_tool_command([str(flutter_exe), 'pub', 'deps', '--json'], app_dir, env, 300, 'flutter pub deps --json')
+        try:
+            data = json.loads(stdout)
+        except Exception as exc:
+            raise ComplianceError('flutter pub deps --json 输出不是合法 JSON：' + str(exc) + '；stdout: ' + _tail_text(stdout, 500))
+        source_method = 'flutter pub deps --json（在 apps/pc 执行；读取现有 pubspec.lock/.dart_tool，不联网解析新版本）'
+    if not isinstance(data, dict) or not isinstance(data.get('packages'), list):
+        raise ComplianceError('Dart 依赖图缺少 packages 数组；请确认使用 flutter pub deps --json 的当前输出')
+    packages: dict[str, dict[str, Any]] = {}
+    for item in data['packages']:
+        if not isinstance(item, dict) or not item.get('name') or not item.get('version'):
+            raise ComplianceError('Dart 依赖图包含缺少 name/version 的包条目')
+        name = str(item['name'])
+        if name in packages:
+            raise ComplianceError('Dart 依赖图中包名重复：' + name)
+        packages[name] = item
+    roots = [item for item in packages.values() if item.get('kind') == 'root']
+    if len(roots) != 1:
+        raise ComplianceError('Dart 依赖图必须恰好包含一个 kind=root 的包（实际 ' + str(len(roots)) + ' 个）')
+    root = roots[0]
+    root_name = str(root['name'])
+    root_version = str(root['version'])
+    direct = root.get('directDependencies')
+    if not isinstance(direct, list):
+        raise ComplianceError('Dart 依赖图 root 缺少 directDependencies（需要包含运行期直接依赖的 pub deps --json 输出）；已拒绝退回全量口径')
+    direct_names = sorted({str(name) for name in direct})
+    graph_pubspec_name = read_pubspec_field(app_dir / 'pubspec.yaml', 'name')
+    graph_pubspec_version = read_pubspec_field(app_dir / 'pubspec.yaml', 'version')
+    if graph_pubspec_name and root_name != graph_pubspec_name:
+        raise ComplianceError('Dart 依赖图 root 名称 ' + root_name + ' 与 ' + rel_posix(app_dir / 'pubspec.yaml', project_root) + ' 的 name ' + graph_pubspec_name + ' 不一致')
+    if graph_pubspec_version and root_version != graph_pubspec_version:
+        raise ComplianceError('Dart 依赖图 root 版本 ' + root_version + ' 与 ' + rel_posix(app_dir / 'pubspec.yaml', project_root) + ' 的 version ' + graph_pubspec_version + ' 不一致；请先更新依赖图或重新解析')
+    reachable: dict[str, str] = {}
+    stack = list(direct_names)
+    while stack:
+        name = stack.pop()
+        if name == root_name or name in reachable:
+            continue
+        item = packages.get(name)
+        if item is None:
+            raise ComplianceError('Dart 依赖图引用了不存在的包：' + name)
+        reachable[name] = str(item['version'])
+        dependencies = item.get('dependencies')
+        if dependencies is None:
+            dependencies = []
+        if not isinstance(dependencies, list):
+            raise ComplianceError('Dart 依赖图包 ' + name + ' 的 dependencies 不是数组')
+        for dependency in dependencies:
+            dependency = str(dependency)
+            if dependency == root_name or dependency in reachable:
+                continue
+            if dependency not in packages:
+                raise ComplianceError('Dart 依赖图包 ' + name + ' 引用了不存在的依赖：' + dependency)
+            stack.append(dependency)
+    excluded = sorted(name + '@' + str(packages[name]['version']) for name in set(packages) - set(reachable) - {root_name})
+    candidates = len(packages) - 1
+    lock_entries = parse_pubspec_lock(lockfile)
+    lock_map = {entry['name']: entry for entry in lock_entries}
+    if len(lock_map) != len(lock_entries):
+        raise ComplianceError('pubspec.lock 中存在重复包名，无法与发布依赖图对齐：' + rel_posix(lockfile, project_root))
+    for name in sorted(reachable):
+        entry = lock_map.get(name)
+        if entry is None:
+            raise ComplianceError('发布依赖图中的包不在锁文件中：' + name + '@' + reachable[name] + '（请更新 pubspec.lock 或重新生成图）')
+        if entry['version'] != reachable[name]:
+            raise ComplianceError('发布依赖图与锁文件版本不一致：' + name + ' 图中 ' + reachable[name] + '，锁文件 ' + entry['version'])
+        graph_source = str(packages[name].get('source') or '')
+        if graph_source != entry['source'] or graph_source not in ('hosted', 'sdk', 'path'):
+            raise ComplianceError('发布依赖图来源与锁文件不一致或不受支持：' + name + '（图 source=' + graph_source + '，锁 source=' + entry['source'] + '）')
+    edges: list[str] = []
+    for name in direct_names:
+        if name in reachable:
+            edges.append(root_name + ' -> ' + name)
+    for name in sorted(reachable):
+        dependencies = packages[name].get('dependencies') or []
+        for dependency in dependencies:
+            dependency = str(dependency)
+            if dependency in reachable:
+                edges.append(name + ' -> ' + dependency)
+    canonical = {
+        'format': 'pm-flutter-pub-deps-json-v1',
+        'root': root_name + '@' + root_version,
+        'direct': direct_names,
+        'reachable': sorted(name + '@' + reachable[name] for name in reachable),
+        'excluded': excluded,
+        'edges': sorted(edges),
+    }
+    graph_sha256 = sha256_bytes(json.dumps(canonical, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8'))
+    return DartReleaseGraph(
+        root_name=root_name,
+        root_version=root_version,
+        root_direct=direct_names,
+        reachable=reachable,
+        excluded=excluded,
+        candidates=candidates,
+        graph_sha256=graph_sha256,
+        source_method=source_method,
+        lockfile=lockfile,
+        lock_total=len(lock_entries),
+    )
+
+
+def same_cargo_source(left: Optional[str], right: Optional[str]) -> bool:
+    if left == right:
+        return True
+    if not left or not right:
+        return False
+    return 'crates.io' in left and 'crates.io' in right
+
+
+def same_file_path(left: Path, right: Path) -> bool:
+    try:
+        return os.path.samefile(left, right)
+    except OSError:
+        return os.path.normcase(os.path.normpath(str(left))) == os.path.normcase(os.path.normpath(str(right)))
+
+
+def load_cargo_release_graph(
+    args: argparse.Namespace,
+    project_root: Path,
+    manifest: Path,
+    cargo_registry: Path,
+) -> CargoReleaseGraph:
+    manifest = manifest.resolve()
+    if not manifest.is_file():
+        raise ComplianceError('发布口径 Cargo manifest 不存在：' + str(manifest))
+    lockfile = manifest.parent / 'Cargo.lock'
+    if not lockfile.is_file():
+        raise ComplianceError('发布口径缺少 Cargo.lock：' + rel_posix(lockfile, project_root))
+    if args.cargo_metadata_json:
+        graph_path = resolve_user_path(args.cargo_metadata_json)
+        if not graph_path.is_file():
+            raise ComplianceError('--cargo-metadata-json 不存在：' + str(graph_path))
+        try:
+            data = json.loads(read_text(graph_path))
+        except Exception as exc:
+            raise ComplianceError('--cargo-metadata-json 不是合法 JSON：' + str(exc))
+        source_method = (
+            '预生成 cargo metadata --format-version 1 --filter-platform ' + RELEASE_TARGET + ' 依赖图（通过 --cargo-metadata-json 提供；'
+            '调用方须保证过滤平台=' + RELEASE_TARGET + ' 且 manifest=' + display_project_path(manifest, project_root) + '）'
+        )
+    else:
+        cargo_exe = find_cargo_executable(args.cargo_exe, cargo_registry)
+        env = build_cargo_env(cargo_registry)
+        argv = [
+            str(cargo_exe), 'metadata', '--format-version', '1', '--offline', '--locked',
+            '--filter-platform', RELEASE_TARGET, '--manifest-path', str(manifest),
+        ]
+        stdout = run_tool_command(argv, manifest.parent, env, 300, 'cargo metadata')
+        try:
+            data = json.loads(stdout)
+        except Exception as exc:
+            raise ComplianceError('cargo metadata 输出不是合法 JSON：' + str(exc) + '；stdout: ' + _tail_text(stdout, 500))
+        source_method = (
+            'cargo metadata --format-version 1 --offline --locked --filter-platform ' + RELEASE_TARGET +
+            ' --manifest-path ' + display_project_path(manifest, project_root) + '（只沿普通 kind=null 依赖遍历）'
+        )
+    if not isinstance(data, dict) or not isinstance(data.get('packages'), list):
+        raise ComplianceError('Cargo 元数据缺少 packages 数组')
+    package_list = data['packages']
+    packages: dict[str, dict[str, Any]] = {}
+    for item in package_list:
+        if not isinstance(item, dict) or not item.get('id') or not item.get('name') or not item.get('version'):
+            raise ComplianceError('Cargo 元数据包含缺少 id/name/version 的包条目')
+        packages[str(item['id'])] = item
+    resolve = data.get('resolve')
+    if not isinstance(resolve, dict) or not isinstance(resolve.get('nodes'), list):
+        raise ComplianceError('Cargo 元数据缺少 resolve.nodes；无法计算发布依赖图')
+    nodes = {str(node.get('id')): node for node in resolve['nodes'] if isinstance(node, dict) and node.get('id')}
+    root_id = resolve.get('root')
+    if not root_id:
+        matches = [item for item in packages.values() if item.get('manifest_path') and same_file_path(Path(str(item['manifest_path'])), manifest)]
+        if len(matches) != 1:
+            raise ComplianceError('无法确定 Cargo 根包（resolve.root 缺失，按 manifest_path 匹配到 ' + str(len(matches)) + ' 个包）')
+        root_id = str(matches[0]['id'])
+    root_id = str(root_id)
+    if root_id not in packages:
+        raise ComplianceError('Cargo 根包 id 不在 packages 中：' + root_id)
+    root_package = packages[root_id]
+    root_manifest = Path(str(root_package.get('manifest_path') or ''))
+    if not root_manifest.name or not same_file_path(root_manifest, manifest):
+        raise ComplianceError('Cargo 依赖图根包 manifest_path 与 --cargo-manifest 不一致：图中 ' + str(root_manifest) + '，参数 ' + str(manifest))
+    reachable_ids: set[str] = {root_id}
+    stack = [root_id]
+    while stack:
+        node_id = stack.pop()
+        node = nodes.get(node_id)
+        if node is None:
+            raise ComplianceError('Cargo 元数据 resolve.nodes 缺少节点：' + node_id)
+        for dependency in node.get('deps') or []:
+            if not isinstance(dependency, dict):
+                raise ComplianceError('Cargo 节点依赖格式异常：' + node_id)
+            kinds = dependency.get('dep_kinds')
+            if not isinstance(kinds, list) or not kinds:
+                raise ComplianceError('cargo metadata 依赖缺少 dep_kinds（需要支持 dep_kinds 的 Cargo）；无法排除 dev/build 依赖：' + node_id)
+            if not any(kind_info.get('kind') is None for kind_info in kinds if isinstance(kind_info, dict)):
+                continue
+            target_id = str(dependency.get('pkg') or '')
+            if target_id not in packages:
+                raise ComplianceError('Cargo 依赖图引用了不存在的包：' + target_id)
+            if target_id not in reachable_ids:
+                reachable_ids.add(target_id)
+                stack.append(target_id)
+    reachable = sorted(
+        (str(packages[item]['name']), str(packages[item]['version']), str(packages[item].get('source') or ''))
+        for item in reachable_ids
+    )
+    excluded = sorted(
+        str(packages[item]['name']) + '@' + str(packages[item]['version'])
+        for item in packages if item not in reachable_ids
+    )
+    lock_entries = parse_cargo_lock(lockfile)
+    for name, version, source in reachable:
+        matches = [entry for entry in lock_entries if entry['name'] == name and entry['version'] == version]
+        compatible = [entry for entry in matches if same_cargo_source(entry.get('source'), source or None)]
+        if not compatible:
+            raise ComplianceError(
+                '发布依赖图与 Cargo.lock 不一致：' + name + '@' + version + '（图 source=' + (source or 'local') + '，锁文件匹配 ' + str(len(matches)) + ' 条）'
+            )
+    metadata_name_versions = {(str(item['name']), str(item['version'])) for item in packages.values()}
+    lock_not_in_graph = sum(1 for entry in lock_entries if (str(entry['name']), str(entry['version'])) not in metadata_name_versions)
+    edges: list[str] = []
+    for node_id in sorted(reachable_ids):
+        package = packages[node_id]
+        node = nodes[node_id]
+        parent = str(package['name']) + '@' + str(package['version'])
+        for dependency in node.get('deps') or []:
+            kinds = dependency.get('dep_kinds') or []
+            normal = [kind_info for kind_info in kinds if isinstance(kind_info, dict) and kind_info.get('kind') is None]
+            if not normal:
+                continue
+            target_id = str(dependency.get('pkg') or '')
+            if target_id not in reachable_ids:
+                continue
+            target = packages[target_id]
+            edge = parent + ' -> ' + str(target['name']) + '@' + str(target['version'])
+            targets = sorted({str(kind_info.get('target') or '*') for kind_info in normal})
+            edges.append(edge + ' [' + ','.join(targets) + ']')
+    canonical = {
+        'format': 'pm-cargo-metadata-graph-v1',
+        'platform': RELEASE_TARGET,
+        'root': str(root_package['name']) + '@' + str(root_package['version']),
+        'reachable': sorted(name + '@' + version + ('#' + source if source else '') for name, version, source in reachable),
+        'excluded': excluded,
+        'edges': sorted(edges),
+    }
+    graph_sha256 = sha256_bytes(json.dumps(canonical, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8'))
+    return CargoReleaseGraph(
+        root_name=str(root_package['name']),
+        root_version=str(root_package['version']),
+        reachable=reachable,
+        excluded=excluded,
+        candidates=len(packages),
+        graph_sha256=graph_sha256,
+        source_method=source_method,
+        manifest=manifest,
+        lockfile=lockfile,
+        lock_total=len(lock_entries),
+        lock_not_in_graph=lock_not_in_graph,
+    )
+
+
+def select_release_components(
+    dart_all: list[Component],
+    cargo_all: list[Component],
+    dart_graph: DartReleaseGraph,
+    cargo_graph: CargoReleaseGraph,
+) -> tuple[list[Component], list[Component]]:
+    dart_selected = [component for component in dart_all if dart_graph.reachable.get(component.name) == component.version]
+    selected_dart_names = {component.name for component in dart_selected}
+    missing_dart = sorted(set(dart_graph.reachable) - selected_dart_names)
+    if missing_dart or len(dart_selected) != len(dart_graph.reachable):
+        raise ComplianceError(
+            'Dart 发布范围筛选结果与依赖图不一致：图可达 ' + str(len(dart_graph.reachable)) + '，已解析 ' + str(len(dart_selected)) +
+            '；缺失：' + (', '.join(missing_dart) or '(none)')
+        )
+    cargo_counts: dict[tuple[str, str], int] = {}
+    for name, version, _source in cargo_graph.reachable:
+        cargo_counts[(name, version)] = cargo_counts.get((name, version), 0) + 1
+    cargo_selected = [component for component in cargo_all if (component.name, component.version) in cargo_counts]
+    selected_cargo_counts: dict[tuple[str, str], int] = {}
+    for component in cargo_selected:
+        key = (component.name, component.version)
+        selected_cargo_counts[key] = selected_cargo_counts.get(key, 0) + 1
+    if selected_cargo_counts != cargo_counts:
+        missing = sorted(str(key) for key in set(cargo_counts) - set(selected_cargo_counts))
+        extra = sorted(str(key) for key in set(selected_cargo_counts) - set(cargo_counts))
+        raise ComplianceError(
+            'Rust 发布范围筛选结果与依赖图不一致：图可达 ' + str(len(cargo_graph.reachable)) + '，已解析 ' + str(len(cargo_selected)) +
+            '；缺失：' + (', '.join(missing) or '(none)') + '；多出：' + (', '.join(extra) or '(none)')
+        )
+    return dart_selected, cargo_selected
+
+
+
+def _bundle_info(
+    path: Path,
+    base_dir: Path,
+    category: str,
+    origin: str,
+    ref_root: Optional[str] = None,
+    nested: bool = False,
+) -> LicenseFile:
+    if ref_root is None:
+        ref_root = ''
+    rel = rel_posix(path, base_dir)
+    source_ref = (ref_root.rstrip('/') + '/' + rel) if ref_root else rel
+    return LicenseFile(
+        name=rel,
+        size=path.stat().st_size,
+        sha256=sha256_file(path),
+        detected_ids=[],
+        notice='',
+        path=path,
+        raw_copyleft_hits=[],
+        role=legal_file_role(path.name),
+        origin=origin,
+        source_ref=source_ref,
+        nested=nested,
+    )
+
+
+def populate_bundle_files(
+    components: list[Component],
+    project_root: Path,
+    pub_cache: Path,
+    cargo_registry: Path,
+    flutter_root: Optional[Path],
+) -> list[str]:
+    """Attach top-level and nested legal files to components (release scope only).
+
+    Fallback canonical license texts are still selected only from the
+    component's top-level files and exactly as before. Nested legal-like files
+    are then collected recursively for pub-cache and cargo-registry package
+    roots (Flutter SDK packages keep their dedicated LICENSE/AUTHORS layout).
+    Returns deferred scan warnings for the caller to attach to the report.
+    """
+    repo_core, repo_comp = list_legal_files(project_root)
+    repo_paths = repo_core + repo_comp
+    for component in components:
+        entries: list[LicenseFile] = []
+        category = ''
+        component_ref = ''
+        if component.ecosystem == 'dart' and component.source_kind == 'hosted':
+            category = 'pub-cache'
+            package_dir = pub_cache / (component.name + '-' + component.version)
+            component_ref = 'pub.dev/' + package_dir.name
+            if package_dir.is_dir():
+                core, companions = list_legal_files(package_dir)
+                for path in core + companions:
+                    entries.append(_bundle_info(path, package_dir, category, 'component', component_ref))
+        elif component.ecosystem == 'dart' and component.source_kind == 'sdk':
+            category = 'flutter-sdk'
+            component_ref = 'flutter-sdk'
+            if flutter_root is not None:
+                if component.name == 'flutter':
+                    primary = flutter_root / 'packages' / 'flutter'
+                elif component.name == 'sky_engine':
+                    primary = flutter_root / 'bin' / 'cache' / 'pkg' / 'sky_engine'
+                else:
+                    primary = flutter_root / 'packages' / component.name
+                core, companions = list_legal_files(primary)
+                if not core:
+                    root_core, root_comp = list_legal_files(flutter_root)
+                    core = root_core
+                    companions = companions + root_comp
+                included = set()
+                for path in core + companions:
+                    key = str(path.resolve()).casefold()
+                    if key in included:
+                        continue
+                    included.add(key)
+                    entries.append(_bundle_info(path, flutter_root, category, 'flutter-sdk', ''))
+                roles = {info.role for info in entries}
+                _root_core, root_comp = list_legal_files(flutter_root)
+                for path in root_comp:
+                    role = legal_file_role(path.name)
+                    if role in roles:
+                        continue
+                    key = str(path.resolve()).casefold()
+                    if key in included:
+                        continue
+                    included.add(key)
+                    entries.append(_bundle_info(path, flutter_root, category, 'flutter-sdk', ''))
+                    roles.add(role)
+        elif component.ecosystem == 'dart' and component.source_kind == 'path':
+            category = 'repository'
+            component_ref = 'LICENSE'
+            for path in repo_paths:
+                entries.append(_bundle_info(path, project_root, category, 'repository-license', ''))
+        elif component.ecosystem == 'rust' and component.source_kind == 'registry':
+            category = 'cargo-registry'
+            crate_dir = find_cargo_crate_dir(cargo_registry, component.name, component.version)
+            component_ref = rel_posix(crate_dir, cargo_registry) if crate_dir is not None else component.name + '-' + component.version
+            if crate_dir is not None:
+                core, companions = list_legal_files(crate_dir)
+                for path in core + companions:
+                    entries.append(_bundle_info(path, crate_dir, category, 'component', component_ref))
+                cargo_toml = crate_dir / 'Cargo.toml'
+                if cargo_toml.is_file():
+                    match = re.search(r'(?m)^license-file\s*=\s*"([^"]*)"', read_text(cargo_toml))
+                    if match:
+                        license_path = (crate_dir / match.group(1)).resolve()
+                        if license_path.is_file():
+                            try:
+                                license_path.relative_to(crate_dir.resolve())
+                            except ValueError:
+                                license_path = None
+                            if license_path is not None and not any(info.path is not None and same_file_path(info.path, license_path) for info in entries):
+                                entries.append(_bundle_info(license_path, crate_dir, category, 'component', component_ref))
+        elif component.ecosystem == 'rust' and component.source_kind == 'local':
+            category = 'repository'
+            component_ref = 'LICENSE'
+            for path in repo_paths:
+                entries.append(_bundle_info(path, project_root, category, 'repository-license', ''))
+        entries.sort(key=lambda info: (info.name.casefold(), info.name))
+        component.bundle_files = entries
+        component.bundle_source_category = category
+        component.bundle_source_ref = component_ref
+
+    # Components whose crate archives ship no license file but declare a
+    # standard SPDX license get the canonical text from another cached crate
+    # with the same, exactly detected license. This is explicitly marked as a
+    # fallback and requires human review (A6).
+    detection_cache: dict[str, list[str]] = {}
+
+    def detected_ids(path: Path) -> list[str]:
+        key = str(path)
+        if key not in detection_cache:
+            detection_cache[key] = detect_license_ids(read_text(path))
+        return detection_cache[key]
+
+    for component in components:
+        if component.bundle_files or component.unresolved:
+            continue
+        if component.ecosystem != 'rust' or component.source_kind != 'registry':
+            continue
+        ids = list(component.license_ids)
+        if not ids or any(license_id not in CANONICAL_FALLBACK_LICENSE_IDS for license_id in ids):
+            continue
+        used_names: set[str] = set()
+        chosen: list[LicenseFile] = []
+        for license_id in ids:
+            candidates: list[tuple[str, str, str, str, str, LicenseFile]] = []
+            for other in components:
+                if other.ecosystem != 'rust' or other.source_kind != 'registry':
+                    continue
+                for info in other.bundle_files:
+                    if info.role != 'license' or info.origin != 'component' or info.path is None or not info.path.is_file():
+                        continue
+                    if info.name.casefold() in used_names:
+                        continue
+                    if detected_ids(info.path) != [license_id]:
+                        continue
+                    candidates.append((other.name.lower(), other.name, other.version, info.name.casefold(), info.name, info))
+            if not candidates:
+                chosen = []
+                break
+            candidates.sort(key=lambda item: item[:5])
+            picked = candidates[0][5]
+            used_names.add(picked.name.casefold())
+            chosen.append(LicenseFile(
+                name=picked.name,
+                size=picked.size,
+                sha256=picked.sha256,
+                detected_ids=[license_id],
+                notice='',
+                path=picked.path,
+                raw_copyleft_hits=[],
+                role='license',
+                origin='canonical-license-fallback',
+                source_ref=str(picked.source_ref),
+            ))
+        if not chosen or len(chosen) != len(ids):
+            continue
+        component.bundle_files = sorted(chosen, key=lambda info: (info.name.casefold(), info.name))
+        component.bundle_fallback = True
+        details = '; '.join(info.name + ' <- cargo-registry/' + str(info.source_ref) for info in component.bundle_files)
+        component.notes.append(
+            'A5 许可证原文包：该 crate 发布包未包含 LICENSE 文件；使用本机缓存中已按许可证文本精确识别为 ' +
+            ', '.join(ids) + ' 的标准原文替代（' + details + '），并非该 crate 自带文件；发布前须人工复核（A6）'
+        )
+        for info in component.bundle_files:
+            info.source_ref = str(info.source_ref)
+
+    scan_warnings: list[str] = []
+    for component in components:
+        source_root: Optional[Path] = None
+        if component.ecosystem == 'dart' and component.source_kind == 'hosted':
+            source_root = pub_cache / (component.name + '-' + component.version)
+        elif component.ecosystem == 'rust' and component.source_kind == 'registry':
+            source_root = find_cargo_crate_dir(cargo_registry, component.name, component.version)
+        if source_root is None or not source_root.is_dir():
+            continue
+        found, scan_problems = discover_nested_legal_files(source_root)
+        label = component.name + '@' + component.version
+        for problem in scan_problems:
+            scan_warnings.append(label + ': ' + problem)
+        existing_names = {info.name.casefold() for info in component.bundle_files}
+        for path in found:
+            relative_name = rel_posix(path, source_root)
+            key = relative_name.casefold()
+            if key in existing_names:
+                continue
+            component.bundle_files.append(_bundle_info(
+                path,
+                source_root,
+                component.bundle_source_category,
+                'component',
+                component.bundle_source_ref,
+                nested=True,
+            ))
+            existing_names.add(key)
+        component.bundle_files.sort(key=lambda info: (info.name.casefold(), info.name))
+    return scan_warnings
+
+
+@dataclass
+class LicenseBundlePlan:
+    entries: list[dict[str, Any]]
+    writes: dict[str, Path]
+    totals: dict[str, Any]
+    errors: list[str]
+    warnings: list[str]
+
+
+def plan_license_bundle(
+    components: list[Component],
+    ffmpeg: dict[str, Any],
+    scope_info: dict[str, Any],
+) -> LicenseBundlePlan:
+    errors: list[str] = []
+    warnings: list[str] = []
+    entries: list[dict[str, Any]] = []
+    writes: dict[str, Path] = {}
+    used_dirs: set[str] = set()
+    fallback_component_names: list[str] = []
+    fallback_files = 0
+    missing_components: list[str] = []
+
+    def add_component(
+        *,
+        bom_ref: str,
+        ecosystem: str,
+        source_type: str,
+        name: str,
+        version: str,
+        scope: str,
+        directory: str,
+        source_category: str,
+        source_ref: str,
+        license_status: str,
+        license_ids: list[str],
+        license_expression: Optional[str],
+        license_display: str,
+        files: list[LicenseFile],
+        fallback: bool,
+        missing_reason: str = '',
+    ) -> None:
+        nonlocal fallback_files
+        key_dir = directory.casefold()
+        if key_dir in used_dirs:
+            errors.append('许可证原文包目录冲突：' + directory)
+        used_dirs.add(key_dir)
+        file_dicts: list[dict[str, Any]] = []
+        seen_names: set[str] = set()
+        sorted_files = sorted(files, key=lambda info: (info.name.casefold(), info.name))
+        for info in sorted_files:
+            if info.path is None or not info.path.is_file():
+                errors.append('许可证原文源文件缺失：' + name + '@' + version + ' ' + info.name)
+                continue
+            name_key = info.name.casefold()
+            if name_key in seen_names:
+                errors.append('同一组件许可证原文文件名大小写冲突：' + name + '@' + version + ' ' + info.name)
+                continue
+            seen_names.add(name_key)
+            rel_path = directory + '/' + info.name
+            if rel_path in writes:
+                errors.append('许可证原文输出路径重复：' + rel_path)
+                continue
+            writes[rel_path] = info.path
+            if info.size <= 0:
+                errors.append('许可证原文文件为空：' + rel_path)
+            file_entry: dict[str, Any] = {
+                'path': rel_path,
+                'originalName': info.name.split('/')[-1],
+                'role': info.role,
+                'bytes': info.size,
+                'sha256': info.sha256,
+                'origin': info.origin,
+            }
+            if info.origin == 'canonical-license-fallback':
+                file_entry['sourceRef'] = 'canonical-license-text'
+                file_entry['fallbackSource'] = info.source_ref
+                fallback_files += 1
+            else:
+                file_entry['sourceRef'] = info.source_ref
+            if info.nested:
+                file_entry['nested'] = True
+            file_dicts.append(file_entry)
+        if not file_dicts:
+            missing_components.append(name + '@' + version)
+            if not missing_reason:
+                missing_reason = '未找到可用许可证/法律原文文件'
+            errors.append('许可证原文包缺少组件文件：' + name + '@' + version + ' — ' + missing_reason)
+        elif not any(item['role'] == 'license' for item in file_dicts):
+            missing_reason = missing_reason or '组件目录中只有 NOTICE/AUTHORS 等附属文件，没有 LICENSE 原文'
+            errors.append('许可证原文包缺少许可证原文文件：' + name + '@' + version + ' — ' + missing_reason)
+        entry: dict[str, Any] = {
+            'bomRef': bom_ref,
+            'ecosystem': ecosystem,
+            'sourceType': source_type,
+            'name': name,
+            'version': version,
+            'scope': scope,
+            'directory': directory,
+            'sourceCategory': source_category,
+            'sourceRef': source_ref,
+            'licenseStatus': license_status,
+            'licenseIds': license_ids,
+            'licenseDisplay': license_display,
+            'fallback': bool(fallback),
+            'files': file_dicts,
+        }
+        if license_expression:
+            entry['licenseExpression'] = license_expression
+        if missing_reason:
+            entry['missing'] = missing_reason
+        entries.append(entry)
+        if fallback:
+            fallback_component_names.append(name + '@' + version)
+
+    for component in sorted(components, key=sbom_sort_key):
+        directory = bundle_relative_dir(component.ecosystem, component.name, component.version)
+        reason = ''
+        if component.unresolved:
+            reason = '许可证未解析：' + (component.unresolved_reason or 'UNRESOLVED')
+        elif component.ecosystem == 'dart' and component.source_kind == 'hosted' and not component.bundle_files:
+            reason = '缺少 pub 缓存源码或许可证文件'
+        elif not component.bundle_files:
+            reason = '缺少许可证/法律原文文件'
+        add_component(
+            bom_ref=component.bom_ref,
+            ecosystem=component.ecosystem,
+            source_type=component.source_kind,
+            name=component.name,
+            version=component.version,
+            scope=component.scope,
+            directory=directory,
+            source_category=component.bundle_source_category,
+            source_ref=component.bundle_source_ref,
+            license_status='UNRESOLVED' if component.unresolved else 'RESOLVED',
+            license_ids=list(component.license_ids),
+            license_expression=component.license_expression,
+            license_display=component.license_display,
+            files=component.bundle_files,
+            fallback=component.bundle_fallback,
+            missing_reason=reason,
+        )
+
+    if ffmpeg.get('status') == 'ok':
+        ffmpeg_version = str(ffmpeg.get('version') or '')
+        compliance_dir = Path(ffmpeg['compliance_dir'])
+        licenses_dir = compliance_dir / 'licenses'
+        core, companions = list_legal_files(licenses_dir)
+        ffmpeg_files: list[LicenseFile] = []
+        for path in core + companions:
+            ffmpeg_files.append(_bundle_info(path, licenses_dir, 'ffmpeg-compliance', 'ffmpeg-compliance', 'compliance/licenses'))
+        add_component(
+            bom_ref='ffmpeg-sidecar@' + ffmpeg_version,
+            ecosystem='ffmpeg',
+            source_type='ffmpeg-compliance',
+            name='FFmpeg',
+            version=ffmpeg_version,
+            scope='third-party',
+            directory=bundle_relative_dir('ffmpeg', 'ffmpeg', ffmpeg_version),
+            source_category='ffmpeg-compliance',
+            source_ref='compliance/licenses',
+            license_status='RESOLVED',
+            license_ids=['LGPL-2.1-or-later'],
+            license_expression='LGPL-2.1-or-later',
+            license_display='LGPL-2.1-or-later',
+            files=ffmpeg_files,
+            fallback=False,
+            missing_reason='' if ffmpeg_files else 'FFmpeg compliance/licenses 中没有许可证文本',
+        )
+    totals = {
+        'components': len(entries),
+        'files': len(writes),
+        'bytes': sum(int(item['bytes']) for entry in entries for item in entry['files']),
+        'missingComponents': len(missing_components),
+        'fallbackComponents': len(fallback_component_names),
+        'fallbackFiles': fallback_files,
+        'nestedFiles': sum(1 for entry in entries for item in entry['files'] if item.get('nested')),
+        'nestedComponents': sum(1 for entry in entries if any(item.get('nested') for item in entry['files'])),
+    }
+    return LicenseBundlePlan(entries=entries, writes=writes, totals=totals, errors=errors, warnings=warnings)
+
+
+def finalize_license_manifest(plan: LicenseBundlePlan, sbom: dict[str, Any], scope_info: dict[str, Any]) -> dict[str, Any]:
+    manifest: dict[str, Any] = {
+        'schemaVersion': LICENSE_TEXT_MANIFEST_SCHEMA,
+        'generator': {
+            'name': GENERATOR_NAME,
+            'version': GENERATOR_VERSION,
+        },
+        'scope': {
+            'mode': 'pc-release',
+            'label': RELEASE_SCOPE_LABEL,
+            'dartRoot': scope_info.get('dart_app_dir', DEFAULT_RELEASE_DART_DIR),
+            'dartGraph': 'flutter pub deps --json (root directDependencies closure)',
+            'dartGraphSha256': scope_info.get('dart_graph_sha256', ''),
+            'cargoManifest': scope_info.get('cargo_manifest', DEFAULT_RELEASE_CARGO_MANIFEST),
+            'cargoGraph': 'cargo metadata --filter-platform ' + RELEASE_TARGET + ' (normal kind=null dependencies)',
+            'cargoGraphSha256': scope_info.get('cargo_graph_sha256', ''),
+            'excluded': {
+                'dart': scope_info.get('dart_excluded_count', 0),
+                'cargoGraph': scope_info.get('cargo_excluded_count', 0),
+                'cargoLockOutsidePlatformGraph': scope_info.get('cargo_lock_not_in_graph', 0),
+            },
+            'notCovered': 'Android/App, Android Gradle/Maven dependencies, Android Media3 FFmpeg extension, full lockfile dev/test/build dependencies',
+        },
+        'sbom': {
+            'format': 'CycloneDX',
+            'specVersion': str(sbom.get('specVersion', '')),
+            'serialNumber': str(sbom.get('serialNumber', '')),
+            'componentCount': len(sbom.get('components', [])),
+        },
+        'sourceCategories': {
+            'pub-cache': 'PUB_CACHE/hosted/pub.dev (relative paths use pub.dev/<name>-<version>)',
+            'cargo-registry': 'CARGO_HOME/registry/src (relative paths keep the registry index directory)',
+            'flutter-sdk': 'FLUTTER_ROOT (relative paths use the Flutter SDK layout)',
+            'repository': 'repository root',
+            'ffmpeg-compliance': 'FFmpeg sidecar package root (compliance/licenses/...)',
+        },
+        'components': plan.entries,
+        'totals': plan.totals,
+        'notes': [
+            'Each SBOM component (including Flutter SDK packages, first-party workspace packages and the FFmpeg sidecar) has exactly one directory here; manifest.components matches sbom.components by bomRef/name/version.',
+            'File names are preserved. Top-level LICENSE/COPYING/UNLICENSE files and NOTICE/AUTHORS/PATENTS/COPYRIGHT companions are bundled; companions are never used for license identification.',
+            'Nested legal-like files (file entry nested=true) are recursively collected from pub-cache and cargo-registry component roots; candidates are text files whose basename starts with LICENSE/COPYING/UNLICENSE/NOTICE/AUTHORS/PATENTS/COPYRIGHT or contains license/licence, bounded by depth, 64 files per component and 8 MiB per file, with paths confined below the component root. They preserve relative paths and are never used for license identification.',
+            'origin=canonical-license-fallback means the upstream crate archive contained no top-level license file; the canonical text was copied from another cached crate with the exact same license id and chosen before nested files were added. This is a documented limitation requiring human review (A6), not the crate own file.',
+            'Root application LICENSE is distributed at the package root and in every first-party component directory; the app itself is SBOM metadata.component, not an SBOM components entry.',
+            'No timestamps or local absolute paths are recorded; output is deterministic for the same inputs.',
+        ],
+    }
+    return manifest
+
 
 
 FFMPEG_METADATA_KEYS = {
@@ -1585,8 +2739,9 @@ def source_cell(component: Component) -> str:
     return '缺 purl；' + (component.source_url or '来源不明')
 
 
-def component_table_rows(components: list[Component]) -> list[list[Any]]:
+def component_table_rows(components: list[Component], scope_info: Optional[dict[str, Any]] = None) -> list[list[Any]]:
     rows: list[list[Any]] = []
+    release = bool(scope_info and scope_info.get('mode') == 'release')
     for index, component in enumerate(components, 1):
         license_text = component.license_display
         if component.unresolved:
@@ -1595,14 +2750,20 @@ def component_table_rows(components: list[Component]) -> list[list[Any]]:
             license_text += ' †'
         elif component.ecosystem == 'rust' and component.source_kind in ('registry', 'other') and 'license-file' in component.license_resolution:
             license_text += ' ‡'
-        lock_files = sorted(component.lockfile_deps)
-        all_deps = sorted({dep for deps in component.lockfile_deps.values() for dep in deps})
-        if len(lock_files) <= 2:
-            lock_cell = '；'.join(rel + ' [' + ', '.join(sorted(component.lockfile_deps[rel])) + ']' for rel in lock_files)
+        if release:
+            if component.ecosystem == 'dart':
+                lock_cell = str(scope_info.get('dart_lockfile', 'apps/pc/pubspec.lock')) + '（运行期依赖图可达）'
+            else:
+                lock_cell = str(scope_info.get('cargo_lockfile', 'apps/pc/rust/Cargo.lock')) + '（normal 依赖可达）'
         else:
-            lock_cell = str(len(lock_files)) + ' 个锁文件；依赖类型: ' + ', '.join(all_deps)
-        if not lock_cell:
-            lock_cell = '；'.join(component.lockfiles)
+            lock_files = sorted(component.lockfile_deps)
+            all_deps = sorted({dep for deps in component.lockfile_deps.values() for dep in deps})
+            if len(lock_files) <= 2:
+                lock_cell = '；'.join(rel + ' [' + ', '.join(sorted(component.lockfile_deps[rel])) + ']' for rel in lock_files)
+            else:
+                lock_cell = str(len(lock_files)) + ' 个锁文件；依赖类型: ' + ', '.join(all_deps)
+            if not lock_cell:
+                lock_cell = '；'.join(component.lockfiles)
         rows.append([
             index,
             component.name,
@@ -1616,16 +2777,18 @@ def component_table_rows(components: list[Component]) -> list[list[Any]]:
 
 
 COMPONENT_TABLE_HEADERS = ['#', '组件', '版本', '许可证', '来源（purl 或本地来源）', '锁文件（依赖类型）', '本地许可证文本摘要']
+RELEASE_COMPONENT_TABLE_HEADERS = ['#', '组件', '版本', '许可证', '来源（purl 或本地来源）', '发布依赖图输入（锁文件）', '本地许可证文本摘要']
 
 
-def render_component_section(title: str, note: str, components: list[Component]) -> list[str]:
+def render_component_section(title: str, note: str, components: list[Component], scope_info: Optional[dict[str, Any]] = None) -> list[str]:
     lines = ['### ' + title + '（' + str(len(components)) + ' 个）', '']
     if note:
         lines.extend([note, ''])
     if not components:
         lines.extend(['_无_', ''])
         return lines
-    lines.append(md_table(COMPONENT_TABLE_HEADERS, component_table_rows(components), max_len=260))
+    headers = RELEASE_COMPONENT_TABLE_HEADERS if (scope_info and scope_info.get('mode') == 'release') else COMPONENT_TABLE_HEADERS
+    lines.append(md_table(headers, component_table_rows(components, scope_info), max_len=260))
     lines.append('')
     return lines
 
@@ -1747,7 +2910,8 @@ def render_notices_overview(
         '',
         '> 自动生成，请勿手工编辑。生成器：`scripts/generate-release-compliance.py` v' + GENERATOR_VERSION + '（仅 Python 标准库，无网络访问）。',
         '> 配套机器可读清单：[sbom.cdx.json](sbom.cdx.json)（CycloneDX 1.5）。本文件为确定性输出：固定排序、不写入运行时间戳。',
-        '> 覆盖状态：Dart/Rust 锁定依赖与 PC FFmpeg sidecar 材料已纳入本生成器核对；Android Gradle/Maven 依赖与 Android Media3 FFmpeg 扩展尚未覆盖（**S5-02 未完成，S5 发布门禁未通过**，详见 `docs/release/README.md`）。',
+        '> **范围：全量 lockfile 审计口径（`--scope full`，不是发布口径）** — 包含所发现全部 Dart/Rust 锁文件及其 dev/test/build 依赖；默认发布口径为 `--scope release`（PC release 依赖图）。本口径不生成也不校验 `license-texts/`。',
+        '> Android Gradle/Maven 依赖与 Android Media3 FFmpeg 扩展未被任何口径覆盖；发布前仍需人工/法务复核与 Android 合规（S5 发布门禁未通过，详见 `docs/release/README.md`）。',
         '',
         '## 1. 仓库许可证、纳入范围与数量对账',
         '',
@@ -1839,6 +3003,191 @@ def render_notices_overview(
         '',
     ])
     return lines
+
+
+def render_notices_overview_release(
+    components: list[Component],
+    groups: dict[str, list[Component]],
+    repo_license: dict[str, Any],
+    readme_check: dict[str, Any],
+    ffmpeg: dict[str, Any],
+    scope_info: dict[str, Any],
+    bundle_summary: Optional[dict[str, Any]],
+) -> list[str]:
+    lines: list[str] = []
+    dart_total = sum(len(groups[key]) for key in ('dart_hosted', 'dart_sdk', 'dart_path', 'dart_other'))
+    rust_total = sum(len(groups[key]) for key in ('rust_registry', 'rust_local', 'rust_other'))
+    first_party = len(groups['first_party'])
+    third_party = len(groups['third_party'])
+    ffmpeg_present = ffmpeg.get('status') == 'ok'
+    total_sbom = len(components) + (1 if ffmpeg_present else 0)
+    lines.extend([
+        '# 第三方组件与开源许可证声明（THIRD_PARTY_NOTICES）',
+        '',
+        '> 自动生成，请勿手工编辑。生成器：`scripts/generate-release-compliance.py` v' + GENERATOR_VERSION + '（仅 Python 标准库；除调用本机 `flutter`/`cargo` 生成发布依赖图外不访问网络）。',
+        '> 配套机器可读清单：[sbom.cdx.json](sbom.cdx.json)（CycloneDX 1.5）与 `license-texts/manifest.json`（A5 每组件许可证原文包清单）。本文件为确定性输出：固定排序、不写入运行时间戳。',
+        '> **范围：PC release（Windows x64）** — `apps/pc` 运行期 Dart 依赖可达集合 + `apps/pc/rust`（`pm_bridge`，cargokit 实际构建根）normal Rust 依赖可达集合 + PC FFmpeg sidecar。dev/test/build 依赖、Android/App、Android Gradle/Maven 与 Android Media3 FFmpeg 扩展不在本文件覆盖内。',
+        '> **状态**：PC 发布口径的第三方声明、SBOM 与 A5 许可证原文包已由本生成器生成并自检；所有者/法务人工复核（A2/A6/D8）、Android 合规与正式双端发布仍未完成，**S5 发布门禁未通过**。',
+        '',
+        '## 1. 仓库许可证、发布范围与数量对账',
+        '',
+        '- 项目自身许可证：**MIT**，版权人 `a845742985`，版权年份 `2026`；全文见 [LICENSE](../../LICENSE)。',
+    ])
+    if repo_license['pass']:
+        lines.append('- 仓库 LICENSE 校验：**PASS** — 自动识别为 MIT；包含版权人 `a845742985`；版权行：`' + (repo_license['copyright_line'] or '') + '`。')
+    else:
+        lines.append('- 仓库 LICENSE 校验：**FAIL** — ' + '；'.join(repo_license['problems']) + '。发布前必须修正；`--strict` 会阻断发布。')
+    if readme_check['pass']:
+        lines.append('- README 一致性辅助检查：**PASS** — README.md 提及 MIT 与版权人 a845742985，且包含根下载/隐私指引。')
+    else:
+        lines.append('- README 一致性辅助检查：**WARN（非门禁）** — ' + '；'.join(readme_check['issues']) + '。')
+    lines.extend([
+        '- 配套产品声明（离线文案）：[学习声明](legal/learning.md)、[免责声明](legal/disclaimer.md)、[隐私说明](legal/privacy.md)、[开源许可与第三方声明](legal/licenses.md)。',
+        '- 说明：学习声明是开发目的说明，不构成额外许可限制；项目自身代码仍按 MIT 许可证提供。',
+        '',
+        '### 1.1 发布范围输入与依赖图（scope=release）',
+        '',
+    ])
+    dart_method = str(scope_info.get('dart_graph_method') or '')
+    cargo_method = str(scope_info.get('cargo_graph_method') or '')
+    graph_rows = [
+        [
+            'Dart',
+            '`' + str(scope_info.get('dart_lockfile')) + '`（root `' + str(scope_info.get('dart_root_name')) + '@' + str(scope_info.get('dart_root_version')) + '`；' + str(scope_info.get('dart_lock_total')) + ' 条）',
+            dart_method,
+            str(scope_info.get('dart_candidates')),
+            str(scope_info.get('dart_reachable')) + '（不含 root；root 位于 SBOM `metadata.component`）',
+            str(scope_info.get('dart_excluded_count')),
+            '从 root 的 `directDependencies` 出发沿各包 `dependencies` 遍历；未纳入 root 的 dev 依赖及其独占传递依赖。',
+        ],
+        [
+            'Rust',
+            '`' + str(scope_info.get('cargo_manifest')) + '`（root `' + str(scope_info.get('cargo_root_name')) + '@' + str(scope_info.get('cargo_root_version')) + '`；锁文件 `' + str(scope_info.get('cargo_lockfile')) + '` ' + str(scope_info.get('cargo_lock_total')) + ' 条）',
+            cargo_method,
+            str(scope_info.get('cargo_candidates')) + '（含 root）',
+            str(scope_info.get('cargo_reachable')) + '（含 root；registry ' + str(len(groups['rust_registry'])) + ' + 自有 ' + str(len(groups['rust_local'])) + '）',
+            '图内 ' + str(scope_info.get('cargo_excluded_count')) + '（dev/build-only）；另有 ' + str(scope_info.get('cargo_lock_not_in_graph')) + ' 个 Cargo.lock 条目不在该 Windows 平台过滤图内',
+            '从 root 仅沿 `dep_kinds.kind == null` 的 normal 依赖遍历；排除 dev/build 与目标平台过滤掉的依赖。',
+        ],
+        [
+            'FFmpeg',
+            'PC sidecar 合规材料（仓库外；见 §7）',
+            '实际二进制执行 / manifest / SHA256SUMS 校验（§7）',
+            '1',
+            '1' if ffmpeg_present else '0（状态 ' + str(ffmpeg.get('status')) + '）',
+            '0',
+            '仅 PC sidecar（ffmpeg.exe/ffprobe.exe）；Android Media3 FFmpeg 扩展不在范围内。',
+        ],
+    ]
+    lines.append(md_table(['生态', '根与锁文件', '依赖图（生成方式，可由 --dart-deps-json/--cargo-metadata-json 提供预生成图）', '图候选', '发布可达', '排除', '规则与说明'], graph_rows, max_len=420))
+    lines.extend([
+        '',
+        '- Dart 依赖图 SHA-256（规范化依赖图 JSON 的 SHA-256）：`' + str(scope_info.get('dart_graph_sha256')) + '`。',
+        '- Rust 依赖图 SHA-256（规范化依赖图 JSON 的 SHA-256）：`' + str(scope_info.get('cargo_graph_sha256')) + '`。',
+        '- Dart 排除明细（' + str(scope_info.get('dart_excluded_count')) + '）：' + ('、'.join('`' + name + '`' for name in scope_info.get('dart_excluded', [])) or '无') + '。',
+        '- Rust 图内排除明细（' + str(scope_info.get('cargo_excluded_count')) + '）：' + ('、'.join('`' + name + '`' for name in scope_info.get('cargo_excluded', [])) or '无') + '。',
+        '- Rust 发布根为 `' + str(scope_info.get('cargo_manifest')) + '`（`pm_bridge`，cargokit 在 Windows 构建中实际编译的根；`native/rust_core` 的 `pm-audio` 通过路径依赖纳入）。**不使用 `native/rust_core` 单根**：单根图会遗漏 `pm_bridge`、`flutter_rust_bridge` 等实际链接进 exe 的 crate，并可能与 `apps/pc/rust/Cargo.lock` 的依赖版本不一致；可用 `--cargo-manifest` 审计其他根，但默认发布口径固定为实际构建根。',
+        '- Rust 锁文件共 ' + str(scope_info.get('cargo_lock_total')) + ' 条；`cargo metadata --filter-platform ' + RELEASE_TARGET + '` 解析出 ' + str(scope_info.get('cargo_candidates')) + ' 个候选包，其中 normal 可达 ' + str(scope_info.get('cargo_reachable')) + ' 个、图内排除 ' + str(scope_info.get('cargo_excluded_count')) + ' 个；其余 ' + str(scope_info.get('cargo_lock_not_in_graph')) + ' 个锁文件条目不在此平台过滤图内（其他目标/未解析为当前平台依赖）。',
+        '- 全量审计口径（`--scope full`：' + str(scope_info.get('full_audit_dart_locks')) + ' 个 Dart + ' + str(scope_info.get('full_audit_cargo_locks')) + ' 个 Cargo 锁文件）仅供审计、包含 dev/test/build 依赖，**不是发布口径**；`--scope full` 必须输出到 `docs/release` 之外的目录，避免覆盖发布产物。',
+    ])
+    dev_marked = scope_info.get('dart_runtime_dev_marked', [])
+    if dev_marked:
+        lines.append('- 依赖图可达集合中有组件在 `apps/pc/pubspec.lock` 中标记为 dev 依赖，但被运行期依赖可达，因此按图保留：' + '、'.join('`' + name + '`' for name in dev_marked) + '（是否随包以运行期依赖图可达性为准，而非仅看 lockfile 的 dependency 字段）。')
+    lines.extend([
+        '',
+        '### 1.2 数量对账',
+        '',
+    ])
+    aggregate_rows = [
+        ['Dart', 'hosted（pub.dev）', len(groups['dart_hosted']), '第三方'],
+        ['Dart', 'sdk（Flutter SDK）', len(groups['dart_sdk']), '第三方（SDK）'],
+        ['Dart', 'path', len(groups['dart_path']), '项目自有（非第三方）'],
+        ['Dart', 'other', len(groups['dart_other']), '第三方（来源未知）'],
+        ['Rust', 'registry（crates.io）', len(groups['rust_registry']), '第三方'],
+        ['Rust', 'local', len(groups['rust_local']), '项目自有（非第三方）'],
+        ['Rust', 'other', len(groups['rust_other']), '第三方（来源未知）'],
+        ['合计（Dart+Rust）', '—', len(components), '第三方 ' + str(third_party) + '；项目自有 ' + str(first_party)],
+    ]
+    lines.append(md_table(['生态', '来源', '发布范围唯一组件数', '归类'], aggregate_rows))
+    bundle_text = ''
+    if bundle_summary:
+        bundle_text = ('许可证原文包：**' + str(bundle_summary.get('components')) + '** 个组件目录、**' + str(bundle_summary.get('files')) + '** 个文件、**' + fmt_bytes(int(bundle_summary.get('bytes', 0))) + '**；清单 `license-texts/manifest.json`（见 §8）。')
+    sbom_extra = ' + FFmpeg sidecar 组件 1 个' if ffmpeg_present else '；FFmpeg 侧未纳入（状态非 ok）'
+    lines.extend([
+        '',
+        '- 发布范围组件合计（Dart+Rust）：**' + str(len(components)) + '** = 第三方 **' + str(third_party) + '**（hosted ' + str(len(groups['dart_hosted'])) + '、Flutter SDK ' + str(len(groups['dart_sdk'])) + '、Rust registry ' + str(len(groups['rust_registry'])) + '、其他 ' + str(len(groups['dart_other']) + len(groups['rust_other'])) + '）+ 项目自有 **' + str(first_party) + '**（Dart path ' + str(len(groups['dart_path'])) + '、Rust local ' + str(len(groups['rust_local'])) + '）。Dart ' + str(dart_total) + '、Rust ' + str(rust_total) + '。',
+        '- UNRESOLVED：**' + str(len(groups['unresolved'])) + '**（清单见 §5）。',
+        '- FFmpeg sidecar 合规材料：**' + str(ffmpeg.get('status_label', ffmpeg.get('status', ''))) + '**（`' + str(ffmpeg.get('status', '')) + '`；见 §7）。',
+        '- 配套 SBOM：`sbom.cdx.json`（CycloneDX 1.5，`components` 共 **' + str(total_sbom) + '** 个 = 发布范围组件 ' + str(len(components)) + ' 个' + sbom_extra + '；根应用在 `metadata.component`，不是 `components` 条目；组件属性记录生态、来源、发布范围/可达方式、许可证、文件 SHA-256、图输入与排除信息）。',
+        ('- ' + bundle_text) if bundle_text else '',
+        '',
+        '### 1.3 排除项与发布范围限制',
+        '',
+        '- 排除的 Dart 包（' + str(scope_info.get('dart_excluded_count')) + '）仅因不在 root 运行期依赖闭包内而排除；其中包括 `apps/pc` 的 dev_dependencies（如 `flutter_test`、`flutter_lints`、`integration_test`、`pm_client`）及其独占传递依赖。`pm_client` 不在发布 SBOM 或许可证原文包中。',
+        '- 排除的 Rust 图内候选（' + str(scope_info.get('cargo_excluded_count')) + '）为 dev/build-only 或当前平台不适用依赖；Build 工具（如 `cargokit` 的 build_tool）不随产品分发。',
+        '- 不在自动清单内：Android Gradle/Maven 依赖（Media3/ExoPlayer、AndroidX、Kotlin 等）与 Android Media3 FFmpeg 扩展材料；本轮不构建 Android。Android 发布前必须用 Gradle 依赖报告补入并单独处理 FFmpeg 扩展。',
+        '- 项目自有包（Dart path 与 Rust local）适用仓库根 MIT LICENSE，已包含在许可证原文包的各自组件目录中；根应用自身的 LICENSE 随安装包根目录分发。',
+        '- 本文件与 SBOM 只覆盖 PC（Windows x64）发布范围；不表示 S5 发布门禁通过，也不替代所有者/法务的人工复核（A2/A6/D8）。',
+        '',
+        '## 2. 许可证识别方法、限制与复核',
+        '',
+        '- 本文件与 SBOM 的组件集合由上述发布依赖图确定；许可证标识与原文来自本机依赖缓存（`--pub-cache`、`--cargo-registry`、`--flutter-root`）与仓库内容；生成器本身不访问网络。依赖图在工具模式下由本机 `flutter pub deps --json` / `cargo metadata --offline --locked` 生成，也可通过 `--dart-deps-json` / `--cargo-metadata-json` 复用预生成图。',
+        '- Dart（hosted）：`pubspec.lock` 不记录许可证。生成器优先读取包内 `pubspec.yaml` 的 `license` 字段；否则读取 `LICENSE*`/`COPYING*`/`UNLICENSE*` 文本并按常见许可证特征识别（表中标 †）。一个包有多个许可证文件或多个许可证家族时全部列出。',
+        '- Rust（registry）：优先采用 `Cargo.toml` 的 `license` 字段（SPDX 风格表达式；`MIT/Apache-2.0` 这类斜杠写法规范化为 `OR`）；缺失时读取 `license-file` 指向的文件（标 ‡），再回退到 `LICENSE*` 文本识别。`Cargo.lock` 中无 `source` 的本地包按项目自有包处理。',
+        '- Flutter SDK（sdk）：子包在 lockfile 中的版本为 `0.0.0`，实际 SDK 版本记入组件属性。许可证取自本地 Flutter SDK：`flutter` 用包内 LICENSE，`sky_engine` 用 `bin/cache/pkg/sky_engine/` 下的合并许可证文件，其余子包无独立 LICENSE 时回退 SDK 根 LICENSE。',
+        '- 项目自有（Dart path、Rust local）：适用仓库根 MIT LICENSE，在 SBOM 中标记 `pm:scope=first-party`，不计入第三方数量。',
+        '- 自动识别是工程辅助，不是法律意见。`UNRESOLVED` 仅表示生成器未能从本地缓存确定许可证；0 个 UNRESOLVED 不等于已经完成法律审查。发布前必须人工复核许可证、版权行与义务，尤其 Dart 多许可证文件与 Flutter SDK 合并声明。',
+        '- 每行“本地许可证文本摘要”列出文件名、字节数、内容 SHA-256 前 16 位与版权行（或“未找到版权行”提示；不把许可正文当版权行）；完整 SHA-256 与文件路径记入 `sbom.cdx.json` 的 `pm:license-files` 属性。代表性许可证全文见附录 A。',
+        '- 许可证对象：Dart 多许可证组件在 SBOM 中写为多个 `license.id`/`license.name` 对象，仅表示本地许可证文件中识别出的许可证家族，不表示 SPDX `OR`/`AND` 结论；对应属性为 `pm:license-multi-note`。',
+        '- CycloneDX 1.5 固定 SPDX 枚举（`spdx.schema.json` v1.0-3.21）不包含的标识（当前为 `Unicode-3.0`）以 `license.name` 表示，保证 1.5 schema 合法；Rust `expression` 保持原表达式。',
+        '- 版权行提取只接受形如 Copyright/© + 年份的声明，并跳过许可正文中的模板/定义行；代表性全文优先选择含版权行的文件。',
+        '- 发布包必须随附 `license-texts/` 全部组件原文与 `THIRD_PARTY_NOTICES.md`。生成器将每个发布范围组件的 LICENSE/COPYING/UNLICENSE/NOTICE/AUTHORS/PATENTS/COPYRIGHT 等顶层原文，以及 pub/cargo 包内的嵌套合法声明文件（manifest 中 `nested=true`），复制到 `license-texts/<ecosystem>/<name>@<version>/`，并生成一一对应清单；`scripts/package-windows.ps1` 强制校验后复制到安装包 `licenses/third-party-texts/`。',
+        '',
+    ])
+    return lines
+
+
+def render_license_texts_section(
+    components: list[Component],
+    scope_info: dict[str, Any],
+    bundle_summary: Optional[dict[str, Any]],
+) -> list[str]:
+    lines = ['## 8. 许可证原文包（A5）', '']
+    if not bundle_summary:
+        lines.extend(['_本口径未生成许可证原文包（仅 --scope release 生成）。_', ''])
+        return lines
+    fallback = list(bundle_summary.get('fallbackComponentNames', []))
+    missing = list(bundle_summary.get('missingComponentNames', []))
+    nested_names = list(bundle_summary.get('nestedFileNames', []))
+    nested_count = int(bundle_summary.get('nestedFiles', len(nested_names)))
+    nested_components = int(bundle_summary.get('nestedComponents', 0))
+    lines.extend([
+        '- 目录：`license-texts/<ecosystem>/<name>@<version>/`（本文件同目录下）；每个 SBOM 组件恰有一个目录，文件名保留来源原名，组件目录不含空包。',
+        '- 清单：`license-texts/manifest.json`（schemaVersion `' + LICENSE_TEXT_MANIFEST_SCHEMA + '`），按确定性规则排序，记录组件 bomRef、生态、来源类别、许可证、每个文件的相对路径、原文件名、role、字节数、SHA-256、origin 与 nested 标记；清单绑定本次 SBOM 的 `serialNumber` 与组件集合，不记录本机绝对路径或时间戳。',
+        '- 覆盖统计：组件 **' + str(bundle_summary.get('components')) + '**，文件 **' + str(bundle_summary.get('files')) + '**（其中嵌套合法声明文件 **' + str(nested_count) + '** 个，涉及 **' + str(nested_components) + '** 个组件），合计 **' + fmt_bytes(int(bundle_summary.get('bytes', 0))) + '**；覆盖 SBOM `components` 的全部 ' + str(len(components)) + ' 个发布组件及 ' + str(1 if bundle_summary.get('includesFfmpeg') else 0) + ' 个 FFmpeg 组件（如适用）。',
+        '- 来源与收集范围（A5 = 顶层许可证/附属文件 + 嵌套合法声明文件）：Dart hosted 来自 pub 缓存；Rust registry 来自 cargo registry；Flutter SDK 来自本地 Flutter SDK（`sky_engine` 的合并 `license` 较大，~1.3 MB，使用包内/LICENSE 与 SDK 根 `AUTHORS` 布局）；项目自有包使用仓库根 `LICENSE`；FFmpeg 使用 `compliance/licenses/` 下原文。pub 缓存与 cargo registry 的组件根会递归收集 basename 以 LICENSE/COPYING/UNLICENSE/NOTICE/AUTHORS/PATENTS/COPYRIGHT 开头或含 `licen[sc]e` 的文本文件（深度≤16、每组件≤64 个候选、单文件≤8 MiB；越界符号链接、二进制、空文件/超限文件跳过并记录警告），保留相对路径并标记 `nested=true`。`AUTHORS`/`NOTICE`/`PATENTS`/`COPYRIGHT` 等附属文件与嵌套文件保留原名随附，但**不**参与许可证自动识别，避免把 AUTHORS 或源码文件误当许可证。',
+        '- 机检命令：`python docs/release/tools/validate_license_texts.py --sbom docs/release/sbom.cdx.json --license-texts docs/release/license-texts`（校验组件一一对应、文件存在与哈希/字节数、无空包/无缺失/无 UNRESOLVED）。生成器 `--strict` 与打包脚本执行同类检查；发布前必须运行。',
+    ])
+    if fallback:
+        lines.append('- **回退声明（需 A6 人工复核）**：' + str(len(fallback)) + ' 个 Rust crate 的发布包未包含 LICENSE 文件，仅声明了 SPDX 许可证；`license-texts` 中对应目录使用缓存中内容经精确识别为同一许可证的标准原文替代（`origin=canonical-license-fallback`，`fallbackSource` 记录来源缓存相对路径），**不是该 crate 自带文件**：' + '、'.join('`' + name + '`' for name in fallback) + '。')
+    else:
+        lines.append('- 回退声明：无（所有组件均使用其缓存/仓库中的原始许可证文件）。')
+    if missing:
+        lines.append('- **缺失组件**：' + '、'.join('`' + name + '`' for name in missing) + '（`--strict` 失败；发布前必须补齐）。')
+    else:
+        lines.append('- 缺失/空包：无。')
+    if nested_names:
+        lines.append('- **嵌套合法声明文件（已随附，仍须 A6 人工复核）**：' + '、'.join('`' + name + '`' for name in nested_names) + '。这些文件属于上游子组件/示例或 SDK 子目录，可能包含顶层许可证未覆盖的条款（如 CC BY-SA 3.0、Unicode 许可、NOTICES）；A5 仅保证其原文随附，不表示已作出法律判断。')
+    else:
+        lines.append('- 嵌套合法声明文件：无。')
+    lines.append('- **A6 仍未关闭**：顶层许可证与嵌套合法声明文件均已随附，但版权/归属、嵌套第三方条款（尤其 CC BY-SA 3.0 与 Unicode 许可）、多许可证判定与标准原文回退仍需所有者/法务人工复核；A5 清单完整不等于法律审查通过。')
+    lines.extend([
+        '- FFmpeg：PC sidecar 组件在 `license-texts/ffmpeg/ffmpeg@<version>/` 下单独成目录；完整可重链接/源码材料另见安装包 `licenses/ffmpeg/`，二者不互相替代。',
+        '- Android/App 组件的许可证原文包不在本轮范围内（Android 合规未完成）。',
+        '',
+    ])
+    return lines
+
 
 
 def render_unresolved_section(groups: dict[str, list[Component]]) -> list[str]:
@@ -2035,7 +3384,14 @@ def render_appendix_b(ffmpeg: dict[str, Any]) -> list[str]:
     return lines
 
 
-def render_appendix_c(groups: dict[str, list[Component]], components: list[Component], ffmpeg: dict[str, Any]) -> list[str]:
+def render_appendix_c(
+    groups: dict[str, list[Component]],
+    components: list[Component],
+    ffmpeg: dict[str, Any],
+    scope_info: Optional[dict[str, Any]] = None,
+) -> list[str]:
+    if scope_info and scope_info.get('mode') == 'release':
+        return render_appendix_c_release(groups, components, ffmpeg, scope_info)
     ffmpeg_extra = 1 if ffmpeg.get('status') == 'ok' else 0
     total = len(components) + ffmpeg_extra
     lines = [
@@ -2094,6 +3450,66 @@ def render_appendix_c(groups: dict[str, list[Component]], components: list[Compo
     return lines
 
 
+def render_appendix_c_release(
+    groups: dict[str, list[Component]],
+    components: list[Component],
+    ffmpeg: dict[str, Any],
+    scope_info: dict[str, Any],
+) -> list[str]:
+    ffmpeg_extra = 1 if ffmpeg.get('status') == 'ok' else 0
+    total = len(components) + ffmpeg_extra
+    bundle = scope_info.get('license_bundle') or {}
+    fallback_names = list(bundle.get('fallbackComponentNames', []))
+    lines = [
+        '## 附录 C：复现方式、SBOM 说明与已知范围限制',
+        '',
+        '### C.1 复现命令（默认发布口径 = PC release）',
+        '',
+        '在仓库根目录使用 Python 3.10+（仅标准库；依赖图由本机 flutter/cargo 生成，或复用预生成 JSON；生成器不访问网络）。PowerShell 示例：',
+        '',
+        '```powershell',
+        '. .\\scripts\\env.ps1',
+        '& python scripts/generate-release-compliance.py --scope release --strict',
+        '```',
+        '',
+        '- 默认参数等价于 `--scope release --cargo-manifest apps/pc/rust/Cargo.toml --out-dir docs/release`；本机缓存/工具链路径默认见 `docs/release/README.md` §3。',
+        '- 工具图可替换为预生成图（离线复现）：`--dart-deps-json <flutter pub deps --json 输出>` 与 `--cargo-metadata-json <cargo metadata --format-version 1 --offline --locked --filter-platform x86_64-pc-windows-msvc --manifest-path apps/pc/rust/Cargo.toml 输出>`；生成器校验图根/版本与锁文件一致，不静默退回全量 lockfile 口径。',
+        '- 全量审计口径（包含 dev/test/build 依赖，非发布口径）：',
+        '',
+        '```powershell',
+        '& python scripts/generate-release-compliance.py --scope full --out-dir docs/release-full-audit --strict',
+        '```',
+        '',
+        '- 全量审计不得写入 docs/release（生成器会拒绝）；其输出不产生/不校验 license-texts。',
+        '- 其他参数：`--pub-cache`、`--cargo-registry`、`--flutter-root`、`--flutter-exe`、`--cargo-exe`、`--scope`、`--cargo-manifest`、`--dart-deps-json`、`--cargo-metadata-json`、`--ffmpeg-compliance-dir`、`--ffmpeg-metadata`、`--no-ffmpeg-exec`、`--timestamp`、`--strict`、`--extra-dart-lockfile`/`--extra-cargo-lockfile`/`--include-build-tools`（仅 full）。',
+        '- `--strict` 在任一发布门禁不满足时退出码 2（先写出供审阅的文件）：LICENSE 校验失败、UNRESOLVED > 0、检出 GPL 类表达式、原始许可证文本白名单外阻断命中、FFmpeg 不 `ok`、发布依赖图/锁文件版本不一致或图缺失、许可证原文包组件缺失/空包/无许可证原文。README 一致性检查仅告警。',
+        '- 输出采用同目录临时文件 + `os.replace` 原子替换；license-texts 先写入临时目录再原子替换。固定排序、不写运行时间戳；仅在显式 `--timestamp` 时写 `metadata.timestamp`；`serialNumber` 由根应用、组件与 metadata 属性规范化 JSON 的 SHA-256 经 UUIDv5 派生。',
+        '',
+        '### C.2 SBOM（`sbom.cdx.json`）与许可证原文包（`license-texts/`）说明',
+        '',
+        '- 格式：CycloneDX 1.5 JSON（固定 specification tag 1.5 / commit `c320fc0f0b46873864927d9d5684eea7ba439728` 的 schema，校验步骤与固定 SHA-256 见 `docs/release/README.md` §5）；`metadata.component` 为根应用 `personal-music`（版本取自 `apps/pc/pubspec.yaml`）；`components` 共 ' + str(total) + ' 个 = 发布范围组件 ' + str(len(components)) + ' 个 + ' + ('FFmpeg sidecar 组件 1 个' if ffmpeg_extra else 'FFmpeg 侧未纳入（状态非 ok）') + '，与 §1.2 对账。',
+        '- Scope 元数据：`metadata.properties` 记录 `pm:scope-mode=release`、发布范围与输入、Dart/Rust 依赖图规范化 SHA-256、候选/可达/排除数量与排除明细、许可证原文包路径与计数；组件属性 `pm:release-scope=included`、`pm:release-selection` 标明 Dart 运行期闭包或 Rust normal 闭包。',
+        '- `bom-ref` 规则：`{source-kind}/{name}@{version}`（例如 `hosted/args@2.7.0`、`registry/...`；重复时追加路径）；purl 规则与全量口径相同（hosted `pkg:pub`、crates.io `pkg:cargo`；SDK/path/local 无 purl 并在属性中明确说明缺失）。',
+        '- `licenses`：Rust 优先 `Cargo.toml` 的 SPDX 表达式；Dart 识别出的单/多许可证家族分别写入 `license.id`（`Unicode-3.0` 用 `license.name`）并附 `pm:license-multi-note`（多许可证不表示 SPDX OR/AND 结论）；项目自有包为 MIT；UNRESOLVED 不写 licenses。',
+        '- 组件属性记录：生态、来源类型、第三方/自有/sdk、许可证识别方式、发布图可达性、锁文件及原始 dependency 标记、缓存相对路径、许可证文件与 SHA-256、Flutter SDK 版本、A5 回退标记（如有）等。',
+        '- FFmpeg：状态 `ok` 时作为 `FFmpeg` 组件（`bom-ref=ffmpeg-sidecar@<version>`、`purl=pkg:generic/ffmpeg@<version>`、`licenses=[{"expression":"LGPL-2.1-or-later"}]`、两个二进制 SHA-256、externalReferences、configure/重链接/源码归档等属性）进入 `components`；否则不纳入且 `--strict` 失败。Android Media3 FFmpeg 扩展不在此 SBOM。',
+        '- 许可证原文包：`license-texts/<ecosystem>/<name>@<version>/...` 与 `license-texts/manifest.json`；manifest 的 `components` 与 SBOM `components` 一一对应（bomRef/name/version），并绑定 SBOM `serialNumber`；manifest 记录每个文件相对路径、原文件名、role、bytes、sha256、origin、来源相对路径，不含本机绝对路径/时间戳。',
+        '- 依赖范围：`components` 仅是发布依赖图可达组件（Dart 运行期闭包 + Rust normal 闭包 + FFmpeg），不包含 dev/test/build-only 组件；全量 lockfile 审计请用 `--scope full` 输出到独立目录，不能作为发布 SBOM。',
+        '',
+        '### C.3 当前已知限制',
+        '',
+        '- Dart 许可证依赖 `LICENSE*` 文本启发式识别（多许可证仅列家族，不代表 OR/AND 结论）；Rust 依赖 `Cargo.toml` 声明与本地缓存文件；两者均需发布前人工复核。`UNRESOLVED` 为 ' + str(len(groups['unresolved'])) + ' 个。',
+        ('- A5 许可证原文包中有 ' + str(len(fallback_names)) + ' 个 Rust crate 的发布包不带 LICENSE 文件，使用缓存中同一许可证的标准原文替代（`origin=canonical-license-fallback`）；不是该 crate 自带文件，需 A6 人工复核：' + '、'.join(fallback_names) + '。' if fallback_names else '- A5 许可证原文包未使用标准原文回退；所有组件均使用缓存/仓库中的原始许可证文件。'),
+        '- Rust 发布图根为 `apps/pc/rust/Cargo.toml`（pm_bridge，cargokit 实际构建根），不是 `native/rust_core` 单根；后者会漏掉 pm_bridge/flutter_rust_bridge 等并可能出现版本错配。',
+        '- 未解析 Android Gradle/Maven 依赖，也未纳入 Android Media3 FFmpeg 扩展（P1，Android 发布阻塞）；未做完整二进制扫描或源码级许可证审计。',
+        '- schema 校验依赖外部临时安装的 `jsonschema` 与固定版本 schema 文件；离线环境可按 README 的固定 SHA-256 缓存 schema 后校验。',
+        '- 计数依据本次运行时的依赖图与锁定文件快照；依赖升级、flutter/cargo 重新解析或新增包后必须重新运行并重新生成证据。',
+        '',
+    ]
+    return lines
+
+
+
 def build_notices(
     components: list[Component],
     dart_stats: list[dict[str, Any]],
@@ -2107,50 +3523,65 @@ def build_notices(
     include_build_tools: bool,
     raw_hits: Optional[list[tuple[Component, LicenseFile, list[str]]]] = None,
     raw_mentions: Optional[list[tuple[Component, LicenseFile, list[str]]]] = None,
+    scope_info: Optional[dict[str, Any]] = None,
+    bundle_summary: Optional[dict[str, Any]] = None,
 ) -> str:
+    release = bool(scope_info and scope_info.get('mode') == 'release')
     groups = component_groups(components)
     lines: list[str] = []
-    lines.extend(render_notices_overview(
-        components, groups, dart_stats, cargo_stats, skipped_dart_locks, skipped_cargo_locks,
-        unlocked_manifests, repo_license, readme_check, ffmpeg, include_build_tools,
-    ))
+    if release:
+        lines.extend(render_notices_overview_release(
+            components, groups, repo_license, readme_check, ffmpeg, scope_info or {}, bundle_summary,
+        ))
+    else:
+        lines.extend(render_notices_overview(
+            components, groups, dart_stats, cargo_stats, skipped_dart_locks, skipped_cargo_locks,
+            unlocked_manifests, repo_license, readme_check, ffmpeg, include_build_tools,
+        ))
     lines.extend(['## 3. Dart 组件', ''])
     lines.extend(render_component_section(
         '3.1 pub.dev 第三方包（hosted）',
-        '† 标记：许可证由本地 LICENSE* 文本自动识别（启发式，发布前需复核）。依赖类型取自 pubspec.lock。',
+        ('† 标记：许可证由本地 LICENSE* 文本自动识别（启发式，发布前需复核）。本表只含发布依赖图（apps/pc 运行期可达）中的包；不以 lockfile 的 dev 标记单独排除可达组件。' if release else '† 标记：许可证由本地 LICENSE* 文本自动识别（启发式，发布前需复核）。依赖类型取自 pubspec.lock。'),
         groups['dart_hosted'],
+        scope_info,
     ))
     lines.extend(render_component_section(
         '3.2 Flutter SDK 组件（sdk）',
         '† 标记同上。SDK 子包在 lockfile 中版本为 `0.0.0`；实际 Flutter SDK 版本见组件属性。许可证取自本地 Flutter SDK。',
         groups['dart_sdk'],
+        scope_info,
     ))
     lines.extend(render_component_section(
         '3.3 项目自有 Dart 包（path，非第三方）',
         '适用仓库根 MIT LICENSE，不计入第三方数量。',
         groups['dart_path'],
+        scope_info,
     ))
     if groups['dart_other']:
-        lines.extend(render_component_section('3.4 其他来源 Dart 组件', '来源不在支持列表内，需人工复核。', groups['dart_other']))
+        lines.extend(render_component_section('3.4 其他来源 Dart 组件', '来源不在支持列表内，需人工复核。', groups['dart_other'], scope_info))
     lines.extend(['## 4. Rust 组件', ''])
     lines.extend(render_component_section(
         '4.1 crates.io 第三方 crates（registry）',
         '许可证为 Cargo.toml 的 `license` 字段（SPDX 风格；斜杠写法在 SBOM 中规范化为 `OR`）；‡ 表示由 `license-file` 指定文件的文本自动识别（启发式）。',
         groups['rust_registry'],
+        scope_info,
     ))
     lines.extend(render_component_section(
         '4.2 项目自有 Rust crate（local）',
-        'Cargo.lock 中无 `source` 的 workspace 成员，适用仓库根 MIT LICENSE，不计入第三方数量。',
+        ('发布依赖图中无 `source` 的本地 crate（root 与路径依赖成员），适用仓库根 MIT LICENSE，不计入第三方数量。' if release else 'Cargo.lock 中无 `source` 的 workspace 成员，适用仓库根 MIT LICENSE，不计入第三方数量。'),
         groups['rust_local'],
+        scope_info,
     ))
     if groups['rust_other']:
-        lines.extend(render_component_section('4.3 其他来源 Rust 组件', '来源不是 crates.io registry，需人工复核。', groups['rust_other']))
+        lines.extend(render_component_section('4.3 其他来源 Rust 组件', '来源不是 crates.io registry，需人工复核。', groups['rust_other'], scope_info))
     lines.extend(render_unresolved_section(groups))
     lines.extend(render_copyleft_section(groups, components, raw_hits, raw_mentions))
     lines.extend(render_ffmpeg_section(ffmpeg))
+    if release:
+        lines.extend(render_license_texts_section(components, scope_info or {}, bundle_summary))
     lines.extend(render_appendix_a(components))
     lines.extend(render_appendix_b(ffmpeg))
-    lines.extend(render_appendix_c(groups, components, ffmpeg))
+    lines.extend(render_appendix_c(groups, components, ffmpeg, scope_info))
     return '\n'.join(lines).rstrip() + '\n'
 
 
@@ -2192,7 +3623,7 @@ def assign_bom_refs(components: list[Component]) -> None:
         component.bom_ref = ref
 
 
-def sbom_component(component: Component) -> dict[str, Any]:
+def sbom_component(component: Component, release: bool = False) -> dict[str, Any]:
     item: dict[str, Any] = {
         'type': 'library',
         'bom-ref': component.bom_ref,
@@ -2219,6 +3650,10 @@ def sbom_component(component: Component) -> dict[str, Any]:
     add_property('pm:ecosystem', component.ecosystem)
     add_property('pm:source-type', component.source_kind)
     add_property('pm:scope', component.scope)
+    if release:
+        add_property('pm:release-scope', 'included')
+        add_property('pm:release-selection', 'dart-runtime-reachable' if component.ecosystem == 'dart' else 'rust-normal-reachable')
+        add_property('pm:license-texts-directory', bundle_relative_dir(component.ecosystem, component.name, component.version))
     add_property('pm:license-status', 'UNRESOLVED' if component.unresolved else 'RESOLVED')
     add_property('pm:license-resolution', component.license_resolution)
     if not component.unresolved and component.license_expression is None and len(component.license_ids) > 1:
@@ -2232,16 +3667,26 @@ def sbom_component(component: Component) -> dict[str, Any]:
     add_property('pm:lockfile-dependencies', '; '.join(dependency_parts))
     if component.ecosystem == 'dart':
         kinds = component_dependency_kinds(component)
-        add_property('pm:dependency-kinds', ', '.join(kinds) if kinds else 'unknown')
-        if kinds == ['direct dev']:
+        if release:
+            add_property('pm:dependency-kinds', 'release-runtime-reachable')
+            add_property('pm:lockfile-dependency-kinds', ', '.join(kinds) if kinds else 'unknown')
+        else:
+            add_property('pm:dependency-kinds', ', '.join(kinds) if kinds else 'unknown')
+        if kinds == ['direct dev'] and not release:
             add_property('pm:direct-dev-only', 'true')
     else:
-        add_property('pm:dependency-kinds', 'not classified (Cargo.lock may include dev/build dependencies)')
+        if release:
+            add_property('pm:dependency-kinds', 'release-normal-reachable')
+            add_property('pm:lockfile-dependency-kinds', 'not classified (Cargo.lock may include dev/build dependencies)')
+        else:
+            add_property('pm:dependency-kinds', 'not classified (Cargo.lock may include dev/build dependencies)')
     add_property('pm:local-cache-path', component.cache_rel_dir)
     if component.license_files:
         add_property('pm:license-files', '; '.join(info.name + ' (sha256=' + info.sha256 + ')' for info in component.license_files))
     if component.license_files_missing:
         add_property('pm:license-files-missing', 'true')
+    if release and component.bundle_fallback:
+        add_property('pm:license-text-fallback', 'true')
     if component.unresolved_reason:
         add_property('pm:unresolved-reason', component.unresolved_reason)
     if component.notes:
@@ -2332,8 +3777,10 @@ def build_sbom(
     mpl_hits: list[Component],
     raw_hits: list[tuple[Component, LicenseFile, list[str]]],
     raw_mentions: list[tuple[Component, LicenseFile, list[str]]],
+    scope_info: Optional[dict[str, Any]] = None,
     timestamp: Optional[str] = None,
 ) -> dict[str, Any]:
+    release = bool(scope_info and scope_info.get('mode') == 'release')
     groups = component_groups(components)
     assign_bom_refs(components)
     root_version = read_pubspec_version(project_root, 'apps/pc/pubspec.yaml') or '0.0.0'
@@ -2343,7 +3790,7 @@ def build_sbom(
         'bom-ref': 'application:personal-music',
         'name': PROJECT_NAME,
         'version': root_version,
-        'description': 'personal-music: 本地优先的 Windows 桌面端 + Android 音乐库/播放器（V1）',
+        'description': ('personal-music PC release scope (Windows x64) SBOM; Android/App is not in scope' if release else 'personal-music: 本地优先的 Windows 桌面端 + Android 音乐库/播放器（V1）'),
         'properties': [
             {'name': 'pm:source-repository', 'value': REPO_URL},
             {'name': 'pm:root-version-source', 'value': 'apps/pc/pubspec.yaml'},
@@ -2370,18 +3817,49 @@ def build_sbom(
         'rust=' + str(len(groups['rust_registry']) + len(groups['rust_local']) + len(groups['rust_other'])) +
         ' (registry=' + str(len(groups['rust_registry'])) + ', local=' + str(len(groups['rust_local'])) +
         ', other=' + str(len(groups['rust_other'])) + '); ' +
-        'lockfile_components=' + str(len(components)) + '; ffmpeg_components=' + str(ffmpeg_extra) + '; sbom_components=' + str(len(components) + ffmpeg_extra)
+        ('release_components=' + str(len(components)) if release else 'lockfile_components=' + str(len(components))) +
+        '; ffmpeg_components=' + str(ffmpeg_extra) + '; sbom_components=' + str(len(components) + ffmpeg_extra) +
+        ('; excluded_dart=' + str(scope_info.get('dart_excluded_count', 0)) + '; excluded_cargo_graph=' + str(scope_info.get('cargo_excluded_count', 0)) +
+         '; cargo_lock_not_in_platform_graph=' + str(scope_info.get('cargo_lock_not_in_graph', 0)) if release else '')
     )
     ffmpeg_status = str(ffmpeg.get('status', '')) + ': ' + str(ffmpeg.get('status_label', ''))
     live_check_detail = next((check['detail'] for check in ffmpeg.get('checks', []) if check['name'].startswith('实际二进制')), 'not checked')
+    release_props: list[tuple[str, Any]] = []
+    if release:
+        scope = scope_info or {}
+        bundle = scope.get('license_bundle') or {}
+        lf_summary = (
+            'license-texts/manifest.json; components=' + str(bundle.get('components', 0)) +
+            '; files=' + str(bundle.get('files', 0)) + '; bytes=' + str(bundle.get('bytes', 0)) +
+            '; nestedFiles=' + str(bundle.get('nestedFiles', 0)) + '; nestedComponents=' + str(bundle.get('nestedComponents', 0)) +
+            '; fallbackComponents=' + str(bundle.get('fallbackComponents', 0)) +
+            '; validate with docs/release/tools/validate_license_texts.py and package-windows.ps1'
+        )
+        release_props = [
+            ('pm:scope-root', 'application=' + PROJECT_NAME + '@' + root_version + ' (metadata.component); dart root=' + str(scope.get('dart_root_name')) + '@' + str(scope.get('dart_root_version')) + '; rust root=' + str(scope.get('cargo_root_name')) + '@' + str(scope.get('cargo_root_version'))),
+            ('pm:scope-inputs', 'dart: lockfile=' + str(scope.get('dart_lockfile')) + '; graph=' + str(scope.get('dart_graph_method')) + '; rust: manifest=' + str(scope.get('cargo_manifest')) + '; lockfile=' + str(scope.get('cargo_lockfile')) + '; graph=' + str(scope.get('cargo_graph_method')) + '; ffmpeg: PC sidecar compliance materials'),
+            ('pm:release-graph-dart', 'root=' + str(scope.get('dart_root_name')) + '@' + str(scope.get('dart_root_version')) + '; candidates=' + str(scope.get('dart_candidates')) + '; reachable=' + str(scope.get('dart_reachable')) + '; excluded=' + str(scope.get('dart_excluded_count')) + '; canonicalGraphSha256=' + str(scope.get('dart_graph_sha256'))),
+            ('pm:release-graph-rust', 'root=' + str(scope.get('cargo_root_name')) + '@' + str(scope.get('cargo_root_version')) + '; candidates=' + str(scope.get('cargo_candidates')) + '; reachable=' + str(scope.get('cargo_reachable')) + '; excludedInGraph=' + str(scope.get('cargo_excluded_count')) + '; cargoLockEntries=' + str(scope.get('cargo_lock_total')) + '; cargoLockEntriesNotInPlatformGraph=' + str(scope.get('cargo_lock_not_in_graph')) + '; canonicalGraphSha256=' + str(scope.get('cargo_graph_sha256'))),
+            ('pm:release-excluded-dart', '; '.join(scope.get('dart_excluded', [])) or 'none'),
+            ('pm:release-excluded-cargo', '; '.join(scope.get('cargo_excluded', [])) or 'none'),
+            ('pm:release-rust-root-note', 'Rust release graph root is apps/pc/rust (pm_bridge), the crate cargokit actually builds for Windows; native/rust_core (pm-audio) is a path dependency and its normal dependencies are included. Do NOT use the native/rust_core-only graph for release SBOM: it omits pm_bridge/flutter_rust_bridge and may use different locked versions.'),
+            ('pm:license-texts', lf_summary),
+            ('pm:license-texts-fallbacks', '; '.join(bundle.get('fallbackComponentNames', [])) or 'none'),
+            ('pm:license-texts-missing', '; '.join(bundle.get('missingComponentNames', [])) or 'none'),
+            ('pm:license-texts-note', 'license-texts/<ecosystem>/<name>@<version>/ holds each SBOM component top-level LICENSE/COPYING/UNLICENSE/NOTICE/AUTHORS/PATENTS files plus nested legal-like declaration files collected recursively below pub-cache/cargo-registry component roots (manifest entries with nested=true); manifest.json binds to this SBOM serialNumber. Nested files are disclosure-only and are never used for license identification. canonical-license-fallback entries are canonical license texts from another cached crate with the same license id (upstream crate archive had no top-level LICENSE file) and require A6 human review.'),
+        ]
+    else:
+        release_props = [('pm:license-texts', 'not generated in full lockfile audit scope')]
     metadata_properties: list[tuple[str, Any]] = [
         ('pm:project', PROJECT_NAME),
-        ('pm:scope', 'V1; lockfile coverage: Dart pubspec.lock + Rust Cargo.lock; Android Gradle/Maven not covered; FFmpeg PC sidecar is a component only when verified status=ok; Android Media3 FFmpeg extension not covered'),
+        ('pm:scope', ('PC release (Windows x64): apps/pc runtime Dart dependency graph + apps/pc/rust (pm_bridge) normal Rust dependency graph + PC FFmpeg sidecar; excludes dev/test/build-only dependencies; Android/App, Android Gradle/Maven and Android Media3 FFmpeg extension are NOT covered' if release else 'full lockfile audit (NOT the release scope): all discovered Dart pubspec.lock + Rust Cargo.lock entries including dev/test/build dependencies; Android Gradle/Maven not covered; FFmpeg PC sidecar is a component only when verified status=ok; Android Media3 FFmpeg extension not covered')),
+        ('pm:scope-mode', 'release' if release else 'full'),
         ('pm:generator', GENERATOR_NAME + ' ' + GENERATOR_VERSION),
         ('pm:license-check', license_check),
         ('pm:readme-check', readme_status + ' (non-gating: root README/download docs are owned by S5-01/S5-03)'),
         ('pm:component-counts', counts),
         ('pm:lockfiles', '; '.join(lockfile_parts)),
+        *release_props,
         ('pm:unresolved-count', len(groups['unresolved'])),
         ('pm:unresolved', ', '.join(c.source_kind + '/' + c.name + '@' + c.version for c in groups['unresolved']) or 'none'),
         ('pm:gpl-scan', gpl_summary),
@@ -2389,8 +3867,8 @@ def build_sbom(
         ('pm:gpl-text-scan', raw_summary),
         ('pm:gpl-text-scan-mentions', raw_mention_summary),
         ('pm:gpl-text-scan-note', 'Raw LICENSE text scan splits blocking GPL-family/SSPL/BUSL license text from non-blocking identifier mentions; MPL-2.0 texts are whitelisted for secondary-license references; human review still required'),
-        ('pm:dependency-scope-note', 'Lockfile lists include dev/test/build dependencies and are NOT the exact shipped component set; S5-03 must derive release scope (e.g. dart pub deps / cargo metadata). Dart components that appear only as direct dev in included lockfiles: ' + str(len(direct_dev)) + '; Rust dependency kinds are not classified by this generator.'),
-        ('pm:direct-dev-only-dart', '; '.join(direct_dev) or 'none'),
+        ('pm:dependency-scope-note', ('Release scope selected by dependency graph reachability, NOT by lockfile listing: Dart = closure of apps/pc root directDependencies over dependencies (root dev dependencies and their exclusive transitive packages excluded); Rust = normal (dep_kinds.kind==null) closure of apps/pc/rust root package pm_bridge filtered for x86_64-pc-windows-msvc; FFmpeg PC sidecar included when status=ok. Full lockfile audit (dev/test/build included) requires --scope full into a separate output directory.' if release else 'Lockfile lists include dev/test/build dependencies and are NOT the exact shipped component set; S5-03 must derive release scope (e.g. dart pub deps / cargo metadata). Dart components that appear only as direct dev in included lockfiles: ' + str(len(direct_dev)) + '; Rust dependency kinds are not classified by this generator.')),
+        ('pm:direct-dev-only-dart', ('none (excluded from release scope)' if release else ('; '.join(direct_dev) or 'none'))),
         ('pm:ffmpeg-status', ffmpeg_status),
         ('pm:ffmpeg-version', ffmpeg.get('version') or 'MISSING'),
         ('pm:ffmpeg-license', ffmpeg.get('license') or 'MISSING'),
@@ -2411,14 +3889,14 @@ def build_sbom(
                 'type': 'application',
                 'name': GENERATOR_NAME,
                 'version': GENERATOR_VERSION,
-                'description': 'Generates deterministic third-party notices and CycloneDX 1.5 SBOM from lockfiles and local caches (stdlib only, no network).',
+                'description': 'Generates deterministic third-party notices, CycloneDX 1.5 SBOM and per-component license-text bundle for the PC release dependency graph (stdlib only; no network) or a full lockfile audit (--scope full).',
             }],
         },
         'properties': [{'name': name, 'value': str(value)} for name, value in metadata_properties],
     }
     if timestamp:
         metadata['timestamp'] = timestamp
-    component_dicts = [sbom_component(component) for component in sorted(components, key=sbom_sort_key)]
+    component_dicts = [sbom_component(component, release=release) for component in sorted(components, key=sbom_sort_key)]
     if ffmpeg_component is not None:
         component_dicts.append(ffmpeg_component)
     canonical = json.dumps({'root': root_component, 'components': component_dicts, 'metadata_properties': metadata['properties']}, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
@@ -2434,7 +3912,15 @@ def build_sbom(
     }
 
 
-def validate_generated_outputs(notices_text: str, sbom_text: str, components: list[Component], expect_ffmpeg_component: bool = False) -> list[str]:
+def validate_generated_outputs(
+    notices_text: str,
+    sbom_text: str,
+    components: list[Component],
+    expect_ffmpeg_component: bool = False,
+    scope_info: Optional[dict[str, Any]] = None,
+    bundle_plan: Optional[LicenseBundlePlan] = None,
+) -> list[str]:
+    release = bool(scope_info and scope_info.get('mode') == 'release')
     errors: list[str] = []
     try:
         data = json.loads(sbom_text)
@@ -2449,6 +3935,9 @@ def validate_generated_outputs(notices_text: str, sbom_text: str, components: li
     metadata = data.get('metadata')
     if not isinstance(metadata, dict) or not isinstance(metadata.get('component'), dict):
         errors.append('metadata.component 缺失')
+    metadata_properties: dict[str, str] = {}
+    if isinstance(metadata, dict) and isinstance(metadata.get('properties'), list):
+        metadata_properties = {str(prop.get('name')): str(prop.get('value')) for prop in metadata['properties'] if isinstance(prop, dict)}
     items = data.get('components')
     if not isinstance(items, list):
         errors.append('components 不是数组')
@@ -2489,6 +3978,38 @@ def validate_generated_outputs(notices_text: str, sbom_text: str, components: li
     if ffmpeg_items != expected_ffmpeg:
         errors.append('FFmpeg 组件数量与预期不一致: ' + str(ffmpeg_items) + ' != ' + str(expected_ffmpeg))
     required_markers = ['THIRD_PARTY_NOTICES', 'UNRESOLVED 清单', 'FFmpeg（LGPL）合规声明']
+    if release:
+        required_markers.extend(['scope=release', '发布范围输入与依赖图', '许可证原文包（A5）'])
+        if metadata_properties.get('pm:scope-mode') != 'release':
+            errors.append('metadata.properties 缺少正确的 pm:scope-mode=release')
+        for key in ('pm:release-graph-dart', 'pm:release-graph-rust', 'pm:license-texts', 'pm:component-counts'):
+            if not metadata_properties.get(key):
+                errors.append('metadata.properties 缺少 ' + key)
+        excluded_names = set(scope_info.get('dart_excluded', []) if scope_info else []) | set(scope_info.get('cargo_excluded', []) if scope_info else [])
+        for item in items:
+            props = {str(prop.get('name')): str(prop.get('value')) for prop in item.get('properties', []) if isinstance(prop, dict)}
+            item_key = str(item.get('name')) + '@' + str(item.get('version'))
+            if item_key in excluded_names:
+                errors.append('已排除的组件出现在发布 SBOM 中: ' + item_key)
+            is_ffmpeg = props.get('pm:ffmpeg-status') == 'ok'
+            if not is_ffmpeg and props.get('pm:release-scope') != 'included':
+                errors.append('发布 SBOM 组件缺少 pm:release-scope=included: ' + item_key)
+            if props.get('pm:direct-dev-only') == 'true':
+                errors.append('发布 SBOM 不含仅 dev 组件，但出现 pm:direct-dev-only=true: ' + item_key)
+        if bundle_plan is not None:
+            plan_refs = [str(entry.get('bomRef')) for entry in bundle_plan.entries]
+            if len(plan_refs) != len(items):
+                errors.append('许可证原文包组件数与 SBOM components 不一致: ' + str(len(plan_refs)) + ' != ' + str(len(items)))
+            if set(plan_refs) != set(refs):
+                errors.append('许可证原文包组件集合与 SBOM components 不一一对应')
+            totals = bundle_plan.totals
+            if totals.get('components') != len(bundle_plan.entries) or totals.get('files') != len(bundle_plan.writes):
+                errors.append('许可证原文包 totals 与条目/文件数不一致')
+        if not all(key in notices_text for key in ('许可证原文包（A5）', 'license-texts/manifest.json')):
+            errors.append('通知缺少 A5 许可证原文包说明')
+    else:
+        if metadata_properties.get('pm:scope-mode') != 'full':
+            errors.append('全量口径 SBOM 缺少 pm:scope-mode=full')
     for marker in required_markers:
         if marker not in notices_text:
             errors.append('通知文件缺少章节/标记: ' + marker)
@@ -2557,21 +4078,27 @@ def build_arg_parser() -> argparse.ArgumentParser:
     default_project_root = script_dir.parent
     parser = argparse.ArgumentParser(
         prog=GENERATOR_NAME,
-        description='Generate deterministic THIRD_PARTY_NOTICES.md and CycloneDX 1.5 SBOM from lockfiles and local caches (stdlib only, no network).',
+        description='Generate deterministic THIRD_PARTY_NOTICES.md, CycloneDX 1.5 SBOM and (release scope) per-component license-text bundle. Default scope is the PC release dependency graph; --scope full reproduces the lockfile-wide audit scope.',
     )
     parser.add_argument('--project-root', type=Path, default=default_project_root, help='仓库根目录（默认：脚本所在 scripts/ 的上一级）')
+    parser.add_argument('--scope', choices=['release', 'full'], default='release', help='release（默认）：PC 发布依赖图（apps/pc Dart 运行期闭包 + apps/pc/rust Rust normal 闭包 + FFmpeg），生成 license-texts；full：原全量 lockfile 审计口径（含 dev/test/build，非发布口径，必须输出到 docs/release 之外的目录）')
+    parser.add_argument('--cargo-manifest', type=Path, default=None, help='release scope 的 Rust 依赖图根 Cargo.toml（默认：<project-root>/apps/pc/rust/Cargo.toml，即 cargokit 实际构建的 pm_bridge；也可用 native/rust_core/Cargo.toml 做审计，但不得冒充发布口径）')
+    parser.add_argument('--dart-deps-json', type=Path, default=None, help='release scope：预生成 flutter pub deps --json 输出（不调用 flutter；须与 apps/pc 当前 pubspec.lock 一致）')
+    parser.add_argument('--cargo-metadata-json', type=Path, default=None, help='release scope：预生成 cargo metadata --format-version 1 --offline --locked --filter-platform x86_64-pc-windows-msvc 输出（不调用 cargo；须与 --cargo-manifest 指向的 Cargo.lock 一致）')
+    parser.add_argument('--flutter-exe', type=Path, default=None, help='release scope 调用 flutter 的可执行文件（默认从 Flutter SDK/PATH 推导；失败时报错而非回退全量口径）')
+    parser.add_argument('--cargo-exe', type=Path, default=None, help='release scope 调用 cargo 的可执行文件（默认从 CARGO_HOME/PATH 推导）')
     parser.add_argument('--pub-cache', type=Path, default=None, help='pub hosted 缓存目录（默认：D:/toolchains/cache/pub/hosted/pub.dev，其次 PUB_CACHE / 常见本地缓存）')
     parser.add_argument('--cargo-registry', type=Path, default=None, help='cargo registry src 目录（默认：D:/toolchains/rust/cargo/registry/src，其次 CARGO_HOME / ~/.cargo）')
     parser.add_argument('--flutter-root', type=Path, default=None, help='Flutter SDK 根目录（默认：D:/toolchains/flutter/flutter，其次 FLUTTER_ROOT）')
     parser.add_argument('--ffmpeg-compliance-dir', type=Path, default=None, help='FFmpeg 合规材料目录（默认：D:/toolchains/ffmpeg-sidecar/compliance）')
     parser.add_argument('--ffmpeg-metadata', type=Path, default=None, help='显式指定 FFmpeg 元数据 JSON（默认自动发现 manifest.json / ffmpeg-compliance.json）')
-    parser.add_argument('--out-dir', type=Path, default=None, help='输出目录（默认：<project-root>/docs/release）')
-    parser.add_argument('--include-build-tools', action='store_true', help='纳入 cargokit 随源码 vendored 的构建工具 pubspec.lock（默认排除）')
-    parser.add_argument('--extra-dart-lockfile', action='append', default=[], type=Path, metavar='PATH', help='额外纳入的 pubspec.lock（可重复；相对路径相对当前工作目录）')
-    parser.add_argument('--extra-cargo-lockfile', action='append', default=[], type=Path, metavar='PATH', help='额外纳入的 Cargo.lock（可重复；相对路径相对当前工作目录）')
+    parser.add_argument('--out-dir', type=Path, default=None, help='输出目录（release 默认：<project-root>/docs/release；full 必须显式指定 docs/release 之外的不同目录）')
+    parser.add_argument('--include-build-tools', action='store_true', help='仅 full：纳入 cargokit 随源码 vendored 的构建工具 pubspec.lock（默认排除）')
+    parser.add_argument('--extra-dart-lockfile', action='append', default=[], type=Path, metavar='PATH', help='仅 full：额外纳入的 pubspec.lock（可重复；相对路径相对当前工作目录）')
+    parser.add_argument('--extra-cargo-lockfile', action='append', default=[], type=Path, metavar='PATH', help='仅 full：额外纳入的 Cargo.lock（可重复；相对路径相对当前工作目录）')
     parser.add_argument('--no-ffmpeg-exec', action='store_true', help='跳过实际执行 ffmpeg.exe/ffprobe.exe -version（仅用于不能执行二进制的环境；Windows 默认执行并将结果计入 strict）')
     parser.add_argument('--timestamp', default=None, help='可选：写入 SBOM metadata.timestamp 的带时区 ISO-8601 时间；默认不写入以保证确定性')
-    parser.add_argument('--strict', action='store_true', help='门禁：LICENSE 校验失败、存在 UNRESOLVED、检出 GPL 类表达式/原始文本白名单外命中、FFmpeg 状态非 ok 时以退出码 2 结束')
+    parser.add_argument('--strict', action='store_true', help='门禁：LICENSE 校验失败、存在 UNRESOLVED、检出 GPL 类表达式/原始文本白名单外命中、FFmpeg 状态非 ok、发布依赖图缺失/与锁文件不一致、release 许可证原文包缺失/空包时以退出码 2 结束')
     parser.add_argument('--version', action='version', version=PROJECT_NAME + ' ' + GENERATOR_NAME + ' ' + GENERATOR_VERSION)
     return parser
 
@@ -2625,6 +4152,67 @@ def rewrite_links_for_nondefault_out(notices_text: str) -> str:
     return rewritten
 
 
+def make_bundle_summary(plan: LicenseBundlePlan) -> dict[str, Any]:
+    summary: dict[str, Any] = dict(plan.totals)
+    summary['fallbackComponentNames'] = sorted(
+        str(entry['name']) + '@' + str(entry['version']) for entry in plan.entries if entry.get('fallback')
+    )
+    summary['missingComponentNames'] = sorted(
+        str(entry['name']) + '@' + str(entry['version']) for entry in plan.entries if entry.get('missing')
+    )
+    summary['nestedFileNames'] = sorted(
+        str(item['path']) for entry in plan.entries for item in entry.get('files', []) if item.get('nested')
+    )
+    summary['includesFfmpeg'] = any(entry.get('ecosystem') == 'ffmpeg' for entry in plan.entries)
+    return summary
+
+
+def write_license_texts(out_dir: Path, plan: LicenseBundlePlan, manifest: dict[str, Any]) -> tuple[str, str]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / LICENSE_TEXTS_DIRNAME
+    temp = out_dir / ('.' + LICENSE_TEXTS_DIRNAME + '.tmp-' + str(os.getpid()))
+    backup = out_dir / ('.' + LICENSE_TEXTS_DIRNAME + '.bak-' + str(os.getpid()))
+    for path in (temp, backup):
+        if path.exists():
+            shutil.rmtree(path)
+    manifest_text = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
+    temp.mkdir(parents=True)
+    try:
+        for rel_path in sorted(plan.writes):
+            source = plan.writes[rel_path]
+            destination = temp / Path(rel_path)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(source.read_bytes())
+        manifest_path = temp / LICENSE_MANIFEST_NAME
+        with open(manifest_path, 'w', encoding='utf-8', newline='\n') as handle:
+            handle.write(manifest_text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if target.exists():
+            os.replace(str(target), str(backup))
+        try:
+            os.replace(str(temp), str(target))
+        except Exception:
+            if backup.exists() and not target.exists():
+                os.replace(str(backup), str(target))
+            raise
+        if backup.exists():
+            shutil.rmtree(backup)
+    finally:
+        if temp.exists():
+            shutil.rmtree(temp, ignore_errors=True)
+        if backup.exists():
+            if not target.exists():
+                try:
+                    os.replace(str(backup), str(target))
+                except OSError:
+                    pass
+            else:
+                shutil.rmtree(backup, ignore_errors=True)
+    return manifest_text, sha256_file(target / LICENSE_MANIFEST_NAME)
+
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     configure_stdio()
     parser = build_arg_parser()
@@ -2640,64 +4228,137 @@ def main(argv: Optional[list[str]] = None) -> int:
     if not (project_root / 'apps' / 'pc').is_dir() or not (project_root / 'packages').is_dir():
         print('[ERROR] --project-root 不像 personal-music 仓库根：' + str(project_root), file=sys.stderr)
         return 1
+    release = args.scope == 'release'
+    default_out_dir = (project_root / 'docs' / 'release').resolve()
+    out_dir = (resolve_user_path(args.out_dir) if args.out_dir else default_out_dir).resolve()
+    if not release:
+        if args.cargo_manifest is not None or args.dart_deps_json is not None or args.cargo_metadata_json is not None or args.flutter_exe is not None or args.cargo_exe is not None:
+            print('[ERROR] --cargo-manifest/--dart-deps-json/--cargo-metadata-json/--flutter-exe/--cargo-exe 仅用于 --scope release。', file=sys.stderr)
+            return 1
+        if out_dir == default_out_dir:
+            print('[ERROR] --scope full 是全量 lockfile 审计口径（含 dev/test/build 依赖，非发布口径），不得写入 docs/release 覆盖发布产物；请显式指定 --out-dir <独立目录>（例如 docs/release-full-audit）。', file=sys.stderr)
+            return 1
+    else:
+        if args.extra_dart_lockfile or args.extra_cargo_lockfile or args.include_build_tools:
+            print('[ERROR] --extra-dart-lockfile/--extra-cargo-lockfile/--include-build-tools 仅用于 --scope full；release 口径由依赖图决定，不能被额外锁文件改变。', file=sys.stderr)
+            return 1
     pub_cache = resolve_user_path(args.pub_cache) if args.pub_cache else resolve_default_pub_cache()
     cargo_registry = resolve_user_path(args.cargo_registry) if args.cargo_registry else resolve_default_cargo_registry()
     flutter_root = resolve_flutter_root(args.flutter_root)
     flutter_version = read_flutter_version(flutter_root)
     ffmpeg_dir = resolve_user_path(args.ffmpeg_compliance_dir) if args.ffmpeg_compliance_dir else DEFAULT_FFMPEG_COMPLIANCE_DIR
     ffmpeg_metadata = resolve_user_path(args.ffmpeg_metadata) if args.ffmpeg_metadata else None
-    out_dir = resolve_user_path(args.out_dir) if args.out_dir else (project_root / 'docs' / 'release').resolve()
-    dart_locks, skipped_dart = discover_lockfiles(project_root, 'pubspec.lock', args.include_build_tools)
-    cargo_locks, skipped_cargo = discover_lockfiles(project_root, 'Cargo.lock', args.include_build_tools)
-    extra_dart: set[Path] = set()
-    for value in args.extra_dart_lockfile:
-        path = resolve_user_path(value)
-        if not path.is_file():
-            print('[ERROR] --extra-dart-lockfile 不存在：' + str(path), file=sys.stderr)
-            return 1
-        extra_dart.add(path)
-        if path not in dart_locks:
-            dart_locks.append(path)
-    extra_cargo: set[Path] = set()
-    for value in args.extra_cargo_lockfile:
-        path = resolve_user_path(value)
-        if not path.is_file():
-            print('[ERROR] --extra-cargo-lockfile 不存在：' + str(path), file=sys.stderr)
-            return 1
-        extra_cargo.add(path)
-        if path not in cargo_locks:
-            cargo_locks.append(path)
-    dart_locks = sorted(set(dart_locks), key=lambda p: p.as_posix())
-    cargo_locks = sorted(set(cargo_locks), key=lambda p: p.as_posix())
-    skipped_dart = [item for item in skipped_dart if (project_root / item).resolve() not in extra_dart]
-    skipped_cargo = [item for item in skipped_cargo if (project_root / item).resolve() not in extra_cargo]
-    unlocked_manifests = find_unlocked_pubspec_manifests(project_root, args.include_build_tools)
+    discovered_dart_locks, skipped_dart = discover_lockfiles(project_root, 'pubspec.lock', args.include_build_tools if not release else False)
+    discovered_cargo_locks, skipped_cargo = discover_lockfiles(project_root, 'Cargo.lock', args.include_build_tools if not release else False)
+    unlocked_manifests = find_unlocked_pubspec_manifests(project_root, args.include_build_tools if not release else False)
     repo_license = check_repo_license(project_root)
     readme_check = check_readme_consistency(project_root)
-    dart_components, dart_stats = build_dart_components(
-        project_root, dart_locks, pub_cache, flutter_root, flutter_version, repo_license,
-    )
-    rust_components, cargo_stats = build_rust_components(project_root, cargo_locks, cargo_registry, repo_license)
-    components = dart_components + rust_components
+    scope_info: dict[str, Any] = {'mode': args.scope}
+    bundle_plan: Optional[LicenseBundlePlan] = None
+    bundle_summary: Optional[dict[str, Any]] = None
+    try:
+        if release:
+            app_dir = (project_root / DEFAULT_RELEASE_DART_DIR).resolve()
+            cargo_manifest = resolve_project_relative(args.cargo_manifest, project_root, DEFAULT_RELEASE_CARGO_MANIFEST)
+            dart_graph = load_dart_release_graph(args, project_root, app_dir, flutter_root, pub_cache)
+            cargo_graph = load_cargo_release_graph(args, project_root, cargo_manifest, cargo_registry)
+            dart_all, dart_stats = build_dart_components(project_root, [dart_graph.lockfile], pub_cache, flutter_root, flutter_version, repo_license)
+            cargo_all, cargo_stats = build_rust_components(project_root, [cargo_graph.lockfile], cargo_registry, repo_license)
+            dart_components, rust_components = select_release_components(dart_all, cargo_all, dart_graph, cargo_graph)
+            components = dart_components + rust_components
+            dart_locks = [dart_graph.lockfile]
+            cargo_locks = [cargo_graph.lockfile]
+            skipped_dart_used: list[str] = []
+            skipped_cargo_used: list[str] = []
+            unlocked_used: list[str] = []
+            dev_marked = sorted({
+                component.name for component in dart_components
+                if any(dep in ('dev', 'direct dev') for deps in component.lockfile_deps.values() for dep in deps)
+            })
+            scope_info.update({
+                'mode': 'release',
+                'dart_app_dir': display_project_path(app_dir, project_root),
+                'dart_lockfile': display_project_path(dart_graph.lockfile, project_root),
+                'dart_root_name': dart_graph.root_name,
+                'dart_root_version': dart_graph.root_version,
+                'dart_graph_method': dart_graph.source_method,
+                'dart_graph_sha256': dart_graph.graph_sha256,
+                'dart_candidates': dart_graph.candidates,
+                'dart_reachable': len(dart_graph.reachable),
+                'dart_excluded_count': len(dart_graph.excluded),
+                'dart_excluded': list(dart_graph.excluded),
+                'dart_lock_total': dart_graph.lock_total,
+                'cargo_manifest': display_project_path(cargo_graph.manifest, project_root),
+                'cargo_lockfile': display_project_path(cargo_graph.lockfile, project_root),
+                'cargo_root_name': cargo_graph.root_name,
+                'cargo_root_version': cargo_graph.root_version,
+                'cargo_graph_method': cargo_graph.source_method,
+                'cargo_graph_sha256': cargo_graph.graph_sha256,
+                'cargo_candidates': cargo_graph.candidates,
+                'cargo_reachable': len(cargo_graph.reachable),
+                'cargo_excluded_count': len(cargo_graph.excluded),
+                'cargo_excluded': list(cargo_graph.excluded),
+                'cargo_lock_total': cargo_graph.lock_total,
+                'cargo_lock_not_in_graph': cargo_graph.lock_not_in_graph,
+                'full_audit_dart_locks': len(discovered_dart_locks),
+                'full_audit_cargo_locks': len(discovered_cargo_locks),
+                'dart_runtime_dev_marked': dev_marked,
+            })
+        else:
+            extra_dart: set[Path] = set()
+            for value in args.extra_dart_lockfile:
+                path = resolve_user_path(value)
+                if not path.is_file():
+                    print('[ERROR] --extra-dart-lockfile 不存在：' + str(path), file=sys.stderr)
+                    return 1
+                extra_dart.add(path)
+            extra_cargo: set[Path] = set()
+            for value in args.extra_cargo_lockfile:
+                path = resolve_user_path(value)
+                if not path.is_file():
+                    print('[ERROR] --extra-cargo-lockfile 不存在：' + str(path), file=sys.stderr)
+                    return 1
+                extra_cargo.add(path)
+            dart_locks = sorted(set(discovered_dart_locks) | extra_dart, key=lambda p: p.as_posix())
+            cargo_locks = sorted(set(discovered_cargo_locks) | extra_cargo, key=lambda p: p.as_posix())
+            skipped_dart_used = [item for item in skipped_dart if (project_root / item).resolve() not in extra_dart]
+            skipped_cargo_used = [item for item in skipped_cargo if (project_root / item).resolve() not in extra_cargo]
+            unlocked_used = unlocked_manifests
+            dart_components, dart_stats = build_dart_components(project_root, dart_locks, pub_cache, flutter_root, flutter_version, repo_license)
+            rust_components, cargo_stats = build_rust_components(project_root, cargo_locks, cargo_registry, repo_license)
+            components = dart_components + rust_components
+        ffmpeg = collect_ffmpeg(ffmpeg_dir, ffmpeg_metadata, run_binary=not args.no_ffmpeg_exec)
+        if release:
+            assign_bom_refs(components)
+            bundle_scan_warnings = populate_bundle_files(components, project_root, pub_cache, cargo_registry, flutter_root)
+            bundle_plan = plan_license_bundle(components, ffmpeg, scope_info)
+            bundle_plan.warnings.extend(bundle_scan_warnings)
+            bundle_summary = make_bundle_summary(bundle_plan)
+            scope_info['license_bundle'] = bundle_summary
+    except ComplianceError as exc:
+        print('[ERROR] ' + str(exc), file=sys.stderr)
+        return 1
     groups = component_groups(components)
-    ffmpeg = collect_ffmpeg(ffmpeg_dir, ffmpeg_metadata, run_binary=not args.no_ffmpeg_exec)
     gpl_hits, mpl_hits = scan_copyleft(components)
     raw_hits = scan_raw_copyleft(components)
     raw_mentions = scan_raw_copyleft_mentions(components)
     notices_text = build_notices(
-        components, dart_stats, cargo_stats, skipped_dart, skipped_cargo, unlocked_manifests,
+        components, dart_stats, cargo_stats, skipped_dart_used, skipped_cargo_used, unlocked_used,
         repo_license, readme_check, ffmpeg, args.include_build_tools, raw_hits, raw_mentions,
+        scope_info=scope_info, bundle_summary=bundle_summary,
     )
-    default_out_dir = (project_root / 'docs' / 'release').resolve()
-    if out_dir.resolve() != default_out_dir:
+    if out_dir != default_out_dir:
         notices_text = rewrite_links_for_nondefault_out(notices_text)
     sbom = build_sbom(
         project_root, components, dart_stats, cargo_stats, repo_license, readme_check,
-        ffmpeg, gpl_hits, mpl_hits, raw_hits, raw_mentions, args.timestamp,
+        ffmpeg, gpl_hits, mpl_hits, raw_hits, raw_mentions, scope_info=scope_info, timestamp=args.timestamp,
     )
     sbom_text = json.dumps(sbom, ensure_ascii=False, indent=2) + '\n'
     expect_ffmpeg_component = ffmpeg_sbom_component(ffmpeg) is not None
-    errors = validate_generated_outputs(notices_text, sbom_text, components, expect_ffmpeg_component)
+    license_manifest: Optional[dict[str, Any]] = None
+    if release and bundle_plan is not None:
+        license_manifest = finalize_license_manifest(bundle_plan, sbom, scope_info)
+    errors = validate_generated_outputs(notices_text, sbom_text, components, expect_ffmpeg_component, scope_info, bundle_plan)
     if errors:
         print('[ERROR] 生成结果自检失败，未写入文件：', file=sys.stderr)
         for error in errors:
@@ -2705,6 +4366,12 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 1
     notices_path = out_dir / 'THIRD_PARTY_NOTICES.md'
     sbom_path = out_dir / 'sbom.cdx.json'
+    license_manifest_path = out_dir / LICENSE_TEXTS_DIRNAME / LICENSE_MANIFEST_NAME
+    manifest_sha256 = ''
+    manifest_bytes = 0
+    if release and bundle_plan is not None and license_manifest is not None:
+        license_manifest_text, manifest_sha256 = write_license_texts(out_dir, bundle_plan, license_manifest)
+        manifest_bytes = len(license_manifest_text.encode('utf-8'))
     atomic_write_text(notices_path, notices_text)
     atomic_write_text(sbom_path, sbom_text)
     notices_bytes = len(notices_text.encode('utf-8'))
@@ -2712,12 +4379,18 @@ def main(argv: Optional[list[str]] = None) -> int:
     third_party = len(groups['third_party'])
     first_party = len(groups['first_party'])
     print('personal-music release compliance generator ' + GENERATOR_VERSION)
+    print('scope: ' + args.scope + ' (' + (RELEASE_SCOPE_LABEL if release else FULL_SCOPE_LABEL) + ')')
     print('project root: ' + str(project_root))
-    print('Dart lockfiles (' + str(len(dart_locks)) + '): ' + ', '.join(rel_posix(path, project_root) for path in dart_locks))
-    print('  entries=' + str(sum_stat(dart_stats, 'total')) + '; unique=' + str(len(dart_components)) + ' (hosted=' + str(len(groups['dart_hosted'])) + ', sdk=' + str(len(groups['dart_sdk'])) + ', path=' + str(len(groups['dart_path'])) + ', other=' + str(len(groups['dart_other'])) + ')')
-    print('Cargo lockfiles (' + str(len(cargo_locks)) + '): ' + ', '.join(rel_posix(path, project_root) for path in cargo_locks))
-    print('  entries=' + str(sum_stat(cargo_stats, 'total')) + '; unique=' + str(len(rust_components)) + ' (registry=' + str(len(groups['rust_registry'])) + ', local=' + str(len(groups['rust_local'])) + ', other=' + str(len(groups['rust_other'])) + ')')
-    print('components total=' + str(len(components)) + '; third-party=' + str(third_party) + '; first-party=' + str(first_party))
+    if release:
+        print('Dart release graph: root=' + str(scope_info['dart_root_name']) + '@' + str(scope_info['dart_root_version']) + '; lockfile=' + str(scope_info['dart_lockfile']) + '; candidates=' + str(scope_info['dart_candidates']) + '; reachable=' + str(scope_info['dart_reachable']) + '; excluded=' + str(scope_info['dart_excluded_count']) + '; graphSha256=' + str(scope_info['dart_graph_sha256']))
+        print('Rust release graph: root=' + str(scope_info['cargo_root_name']) + '@' + str(scope_info['cargo_root_version']) + '; manifest=' + str(scope_info['cargo_manifest']) + '; lockfile=' + str(scope_info['cargo_lockfile']) + '; candidates=' + str(scope_info['cargo_candidates']) + '; reachable=' + str(scope_info['cargo_reachable']) + '; excluded=' + str(scope_info['cargo_excluded_count']) + '; lockEntries=' + str(scope_info['cargo_lock_total']) + '; lockEntriesNotInPlatformGraph=' + str(scope_info['cargo_lock_not_in_graph']) + '; graphSha256=' + str(scope_info['cargo_graph_sha256']))
+        print('Dart excluded (' + str(scope_info['dart_excluded_count']) + '): ' + (', '.join(scope_info['dart_excluded']) or 'none'))
+        print('Rust excluded in graph (' + str(scope_info['cargo_excluded_count']) + '): ' + (', '.join(scope_info['cargo_excluded']) or 'none'))
+    print('Dart lockfiles (' + str(len(dart_locks)) + '): ' + ', '.join(display_project_path(path, project_root) for path in dart_locks))
+    print('  entries=' + str(sum_stat(dart_stats, 'total')) + '; ' + ('selected' if release else 'unique') + '=' + str(len(dart_components)) + ' (hosted=' + str(len(groups['dart_hosted'])) + ', sdk=' + str(len(groups['dart_sdk'])) + ', path=' + str(len(groups['dart_path'])) + ', other=' + str(len(groups['dart_other'])) + ')')
+    print('Cargo lockfiles (' + str(len(cargo_locks)) + '): ' + ', '.join(display_project_path(path, project_root) for path in cargo_locks))
+    print('  entries=' + str(sum_stat(cargo_stats, 'total')) + '; ' + ('selected' if release else 'unique') + '=' + str(len(rust_components)) + ' (registry=' + str(len(groups['rust_registry'])) + ', local=' + str(len(groups['rust_local'])) + ', other=' + str(len(groups['rust_other'])) + ')')
+    print('components total=' + str(len(components)) + '; third-party=' + str(third_party) + '; first-party=' + str(first_party) + '; ffmpeg=' + str(1 if expect_ffmpeg_component else 0) + '; sbom components=' + str(len(sbom['components'])))
     print('UNRESOLVED (' + str(len(groups['unresolved'])) + '): ' + (', '.join(c.name + '@' + c.version for c in groups['unresolved']) or 'none'))
     print('GPL-like license scan: ' + ('none' if not gpl_hits else ', '.join(c.name + '@' + c.version for c in gpl_hits)))
     print('MPL-like license scan: ' + ('none' if not mpl_hits else ', '.join(c.name + '@' + c.version for c in mpl_hits)))
@@ -2729,9 +4402,16 @@ def main(argv: Optional[list[str]] = None) -> int:
     print('flutter root: ' + (str(flutter_root) if flutter_root else 'not found') + '; version=' + (flutter_version or 'unknown'))
     print('pub cache: ' + str(pub_cache))
     print('cargo registry: ' + str(cargo_registry))
-    print('wrote ' + rel_posix(notices_path, project_root) + ' (' + str(notices_bytes) + ' bytes, sha256 ' + sha256_file(notices_path) + ')')
-    print('wrote ' + rel_posix(sbom_path, project_root) + ' (' + str(sbom_bytes) + ' bytes, sha256 ' + sha256_file(sbom_path) + ')')
-    print('SBOM: CycloneDX 1.5, components=' + str(len(sbom['components'])) + ' (lockfile=' + str(len(components)) + ', ffmpeg=' + str(1 if expect_ffmpeg_component else 0) + '), serialNumber=' + str(sbom['serialNumber']))
+    print('wrote ' + display_project_path(notices_path, project_root) + ' (' + str(notices_bytes) + ' bytes, sha256 ' + sha256_file(notices_path) + ')')
+    print('wrote ' + display_project_path(sbom_path, project_root) + ' (' + str(sbom_bytes) + ' bytes, sha256 ' + sha256_file(sbom_path) + ')')
+    if release and bundle_plan is not None:
+        print('license-texts: components=' + str(bundle_plan.totals['components']) + '; files=' + str(bundle_plan.totals['files']) + '; bytes=' + str(bundle_plan.totals['bytes']) + '; nestedFiles=' + str(bundle_plan.totals.get('nestedFiles', 0)) + '; nestedComponents=' + str(bundle_plan.totals.get('nestedComponents', 0)) + '; fallbackComponents=' + str(bundle_plan.totals['fallbackComponents']) + '; missingComponents=' + str(bundle_plan.totals['missingComponents']))
+        print('wrote ' + display_project_path(license_manifest_path, project_root) + ' (' + str(manifest_bytes) + ' bytes, sha256 ' + manifest_sha256 + ')')
+        for warning in bundle_plan.warnings:
+            print('license-texts warning: ' + warning, file=sys.stderr)
+        for error in bundle_plan.errors:
+            print('license-texts error: ' + error, file=sys.stderr)
+    print('SBOM: CycloneDX 1.5, components=' + str(len(sbom['components'])) + ' (' + ('release' if release else 'lockfile') + '=' + str(len(components)) + ', ffmpeg=' + str(1 if expect_ffmpeg_component else 0) + '), serialNumber=' + str(sbom['serialNumber']))
     gate_failures: list[str] = []
     if not repo_license['pass']:
         gate_failures.append('LICENSE check failed')
@@ -2743,6 +4423,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         gate_failures.append('GPL raw-text hits: ' + ', '.join(c.name + '@' + c.version + '/' + info.name for c, info, _ in raw_hits))
     if ffmpeg['status'] != 'ok':
         gate_failures.append('FFmpeg status: ' + ffmpeg['status'])
+    if release and bundle_plan is not None and bundle_plan.errors:
+        gate_failures.append('license-texts: ' + str(len(bundle_plan.errors)) + ' issue(s): ' + ' | '.join(bundle_plan.errors[:6]))
     if args.strict and gate_failures:
         print('STRICT GATE: FAIL — ' + '; '.join(gate_failures), file=sys.stderr)
         print('输出已写入供审阅，但不得据此发布。', file=sys.stderr)

@@ -69,6 +69,143 @@ function Assert-File {
     }
 }
 
+function Assert-LicenseTextsBundle {
+    param(
+        [string]$BundleDir,
+        [object]$Sbom
+    )
+    if (-not (Test-Path -LiteralPath $BundleDir -PathType Container)) {
+        throw ('docs/release/license-texts/ (A5 per-component license texts) not found. Run scripts/generate-release-compliance.py --strict (release scope) first.')
+    }
+    $manifestPath = Join-Path $BundleDir 'manifest.json'
+    Assert-File $manifestPath 'license-texts manifest.json'
+    $manifest = $null
+    try {
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    } catch {
+        throw ('license-texts manifest.json is not valid JSON: ' + $_.Exception.Message)
+    }
+    if ([string]$manifest.schemaVersion -ne '1.0') {
+        throw ('Unsupported license-texts manifest schemaVersion: ' + [string]$manifest.schemaVersion)
+    }
+    if ([string]$manifest.scope.mode -ne 'pc-release') {
+        throw ('license-texts manifest scope.mode is not pc-release: ' + [string]$manifest.scope.mode)
+    }
+    if ([string]$manifest.sbom.serialNumber -ne [string]$Sbom.serialNumber) {
+        throw ('license-texts manifest was generated for a different SBOM serialNumber. Regenerate docs/release before packaging.')
+    }
+    $sbomComponents = @($Sbom.components)
+    $manifestComponents = @($manifest.components)
+    if ($manifestComponents.Count -ne $sbomComponents.Count) {
+        throw ('license-texts component count (' + $manifestComponents.Count + ') does not match SBOM components (' + $sbomComponents.Count + ').')
+    }
+    $sbomByRef = @{}
+    foreach ($component in $sbomComponents) {
+        $ref = [string]$component.'bom-ref'
+        if (-not $ref) { throw 'SBOM component is missing bom-ref.' }
+        if ($sbomByRef.ContainsKey($ref)) { throw ('Duplicate SBOM bom-ref: ' + $ref) }
+        $sbomByRef[$ref] = $component
+    }
+    $bundleRoot = [IO.Path]::GetFullPath($BundleDir).TrimEnd('\')
+    $seenRefs = @{}
+    $listedFiles = @{}
+    $totalFiles = 0
+    $totalBytes = [long]0
+    $fallbackCount = 0
+    $nestedFiles = 0
+    $nestedComponents = 0
+    foreach ($entry in $manifestComponents) {
+        $ref = [string]$entry.bomRef
+        if (-not $ref -or -not $sbomByRef.ContainsKey($ref)) {
+            throw ('license-texts manifest component is not in the SBOM: ' + $ref)
+        }
+        if ($seenRefs.ContainsKey($ref)) { throw ('Duplicate license-texts component: ' + $ref) }
+        $seenRefs[$ref] = $true
+        $sbomComponent = $sbomByRef[$ref]
+        $label = [string]$entry.name + '@' + [string]$entry.version
+        if ([string]$sbomComponent.name -ne [string]$entry.name -or [string]$sbomComponent.version -ne [string]$entry.version) {
+            throw ('license-texts manifest name/version does not match SBOM for ' + $ref)
+        }
+        if ([string]$entry.licenseStatus -ne 'RESOLVED') {
+            throw ('license-texts component is not RESOLVED: ' + $label)
+        }
+        $files = @($entry.files)
+        if ($files.Count -eq 0) {
+            throw ('license-texts package is empty: ' + $label)
+        }
+        $hasLicense = $false
+        $hasNested = $false
+        foreach ($file in $files) {
+            $rel = [string]$file.path
+            if (-not $rel -or $rel.StartsWith('/') -or $rel.StartsWith('\') -or ($rel.Length -ge 2 -and $rel.Substring(1, 1) -eq ':')) {
+                throw ('Unsafe license-texts file path: ' + $rel)
+            }
+            foreach ($segment in ($rel -split '[\\/]')) {
+                if ($segment -eq '' -or $segment -eq '.' -or $segment -eq '..') {
+                    throw ('Unsafe license-texts file path segment: ' + $rel)
+                }
+            }
+            $relativeWindows = $rel.Replace('/', '\')
+            $key = $relativeWindows.ToLowerInvariant()
+            if ($listedFiles.ContainsKey($key)) {
+                throw ('Duplicate license-texts file path in manifest: ' + $rel)
+            }
+            $listedFiles[$key] = $file
+            $fullPath = Join-Path $BundleDir $relativeWindows
+            if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) {
+                throw ('license-texts file is missing: ' + $rel)
+            }
+            $actualLength = (Get-Item -LiteralPath $fullPath).Length
+            if ($actualLength -le 0) {
+                throw ('license-texts file is empty: ' + $rel)
+            }
+            if ([long]$file.bytes -ne $actualLength) {
+                throw ('license-texts byte size mismatch for ' + $rel + ': manifest ' + [string]$file.bytes + ', disk ' + $actualLength)
+            }
+            $actualHash = Get-LowerSha256 $fullPath
+            if ($actualHash -ne ([string]$file.sha256).ToLowerInvariant()) {
+                throw ('license-texts SHA-256 mismatch for ' + $rel)
+            }
+            if ([string]$file.role -eq 'license') { $hasLicense = $true }
+            if ([bool]$file.nested) {
+                $hasNested = $true
+                $nestedFiles++
+            }
+            $totalFiles++
+            $totalBytes += $actualLength
+        }
+        if (-not $hasLicense) {
+            throw ('license-texts package has no license-role file: ' + $label)
+        }
+        if ($hasNested) { $nestedComponents++ }
+        if ([bool]$entry.fallback) { $fallbackCount++ }
+    }
+    if ($seenRefs.Count -ne $sbomByRef.Count) {
+        throw ('license-texts manifest does not cover every SBOM component (manifest ' + $seenRefs.Count + ', SBOM ' + $sbomByRef.Count + ').')
+    }
+    foreach ($diskFile in @(Get-ChildItem -LiteralPath $BundleDir -Recurse -File -Force)) {
+        $relative = $diskFile.FullName.Substring($bundleRoot.Length + 1)
+        if ($relative -ieq 'manifest.json') { continue }
+        if (-not $listedFiles.ContainsKey($relative.ToLowerInvariant())) {
+            throw ('Unlisted file in license-texts: ' + $relative)
+        }
+    }
+    $totals = $manifest.totals
+    if ([int]$totals.components -ne $manifestComponents.Count -or [int]$totals.files -ne $totalFiles -or [long]$totals.bytes -ne $totalBytes -or [int]$totals.fallbackComponents -ne $fallbackCount -or [int]$totals.nestedFiles -ne $nestedFiles -or [int]$totals.nestedComponents -ne $nestedComponents -or [int]$totals.missingComponents -ne 0) {
+        throw ('license-texts manifest totals do not match validated content (components=' + $manifestComponents.Count + ', files=' + $totalFiles + ', bytes=' + $totalBytes + ', nestedFiles=' + $nestedFiles + ', nestedComponents=' + $nestedComponents + ', fallback=' + $fallbackCount + ').')
+    }
+    return [pscustomobject]@{
+        Components = $manifestComponents.Count
+        Files = $totalFiles
+        Bytes = $totalBytes
+        NestedFiles = $nestedFiles
+        NestedComponents = $nestedComponents
+        FallbackComponents = $fallbackCount
+        ManifestSha256 = (Get-LowerSha256 $manifestPath)
+    }
+}
+
+
 function Resolve-FromRepo {
     param([string]$Path)
     if ([IO.Path]::IsPathRooted($Path)) {
@@ -345,9 +482,8 @@ try {
     }
     Write-Step ('SBOM root version matches: ' + $sbomVersion)
     $licenseTextsDir = Join-Path $releaseDir 'license-texts'
-    if (-not (Test-Path -LiteralPath $licenseTextsDir -PathType Container)) {
-        Write-Warning 'docs/release/license-texts/ (per-component license texts required by S5-02 checklist A5) was not found; it will not be bundled.'
-    }
+    $licenseTexts = Assert-LicenseTextsBundle -BundleDir $licenseTextsDir -Sbom $sbom
+    Write-Step ('license-texts verified: ' + $licenseTexts.Components + ' components, ' + $licenseTexts.Files + ' files, ' + $licenseTexts.Bytes + ' bytes, nestedFiles ' + $licenseTexts.NestedFiles + ', fallbackComponents ' + $licenseTexts.FallbackComponents + ', manifest sha256 ' + $licenseTexts.ManifestSha256)
     Write-Warning 'Known S5-02/S5-03 blocker: the current notices/SBOM do not cover Android Gradle/Maven dependencies or the Android Media3 FFmpeg extension. Do not publish a dual-platform release until that is closed.'
 
     # ------------------------------------------------------------------
@@ -537,9 +673,7 @@ try {
     foreach ($legalName in $legalNames) {
         Copy-Item -LiteralPath (Join-Path $releaseDir ('legal\' + $legalName)) -Destination (Join-Path $stagingLicenses $legalName) -Force
     }
-    if (Test-Path -LiteralPath $licenseTextsDir -PathType Container) {
-        Invoke-Robocopy -Source $licenseTextsDir -Destination (Join-Path $stagingLicenses 'third-party-texts')
-    }
+    Invoke-Robocopy -Source $licenseTextsDir -Destination (Join-Path $stagingLicenses 'third-party-texts')
 
     # Full FFmpeg sidecar compliance package (source, relink materials, config, licenses).
     # Kept self-contained so SHA256SUMS.txt / compliance/README.md relative paths remain valid.
@@ -584,7 +718,10 @@ try {
         '',
         'LICENSES AND FFMPEG (LGPL) MATERIALS',
         'See LICENSE (MIT), THIRD_PARTY_NOTICES.md, sbom.cdx.json and the',
-        'licenses\ folder. FFmpeg 9.1 is shipped as separate ffmpeg.exe and',
+        'licenses\ folder. Per-component license texts are installed under',
+        'licenses\third-party-texts\ (see manifest.json there; verified against',
+        'the release SBOM before packaging).',
+        'FFmpeg 9.1 is shipped as separate ffmpeg.exe and',
         'ffprobe.exe executables under ffmpeg\; the LGPL-2.1-or-later source',
         'archive/build tree, relink static libraries/headers/scripts, configure',
         'and license texts are installed under licenses\ffmpeg\.',
@@ -601,6 +738,8 @@ try {
         'LICENSE', 'README.md', 'THIRD_PARTY_NOTICES.md', 'sbom.cdx.json',
         'licenses\install-notes.txt', 'licenses\learning.md', 'licenses\disclaimer.md',
         'licenses\privacy.md', 'licenses\licenses.md',
+        'licenses\third-party-texts\manifest.json',
+        ('licenses\third-party-texts\ffmpeg\ffmpeg@' + $ffVersion + '\COPYING.LGPLv2.1'),
         'ffmpeg\ffmpeg.exe', 'ffmpeg\ffprobe.exe', 'ffmpeg\manifest.json', 'ffmpeg\SHA256SUMS.txt',
         'licenses\ffmpeg\manifest.json', 'licenses\ffmpeg\SHA256SUMS.txt',
         'licenses\ffmpeg\bin\ffmpeg.exe', 'licenses\ffmpeg\bin\ffprobe.exe',
@@ -614,6 +753,26 @@ try {
     foreach ($rel in $stagedRequired) {
         Assert-File (Join-Path $staging $rel) ('staged ' + $rel)
     }
+    $stagedCompliancePairs = @(
+        @{ Staged = 'sbom.cdx.json'; Source = $sbomPath; Label = 'sbom.cdx.json' },
+        @{ Staged = 'THIRD_PARTY_NOTICES.md'; Source = $noticesPath; Label = 'THIRD_PARTY_NOTICES.md' },
+        @{ Staged = 'licenses\third-party-texts\manifest.json'; Source = (Join-Path $licenseTextsDir 'manifest.json'); Label = 'license-texts manifest.json' }
+    )
+    foreach ($pair in $stagedCompliancePairs) {
+        $stagedPath = Join-Path $staging $pair.Staged
+        $stagedHash = Get-LowerSha256 $stagedPath
+        $sourceHash = Get-LowerSha256 $pair.Source
+        if ($stagedHash -ne $sourceHash) {
+            throw ('Staged ' + $pair.Label + ' does not match the release source file (staged ' + $stagedHash + ', source ' + $sourceHash + ').')
+        }
+        Write-Step ('Staged release-scope compliance copy verified: ' + $pair.Staged + ' sha256 ' + $stagedHash)
+    }
+    $stagedLicenseTextDir = Join-Path $stagingLicenses 'third-party-texts'
+    $stagedLicenseTextFiles = @(Get-ChildItem -LiteralPath $stagedLicenseTextDir -Recurse -File -Force)
+    if ($stagedLicenseTextFiles.Count -ne ($licenseTexts.Files + 1)) {
+        throw ('Staged license-texts file count (' + $stagedLicenseTextFiles.Count + ') does not match manifest files + manifest (' + ($licenseTexts.Files + 1) + ').')
+    }
+    Write-Step ('Staged license-texts tree verified: ' + $licenseTexts.Files + ' component files + manifest.json')
     $stagingFiles = @(Get-ChildItem -LiteralPath $staging -Recurse -File -Force)
     $pdbFiles = @($stagingFiles | Where-Object { $_.Extension -ieq '.pdb' })
     if ($pdbFiles.Count -gt 0) {

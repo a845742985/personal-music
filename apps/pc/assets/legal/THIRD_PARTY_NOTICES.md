@@ -1,10 +1,11 @@
 # 第三方组件与开源许可证声明（THIRD_PARTY_NOTICES）
 
-> 自动生成，请勿手工编辑。生成器：`scripts/generate-release-compliance.py` v1.0.0（仅 Python 标准库，无网络访问）。
-> 配套机器可读清单：[sbom.cdx.json](sbom.cdx.json)（CycloneDX 1.5）。本文件为确定性输出：固定排序、不写入运行时间戳。
-> 覆盖状态：Dart/Rust 锁定依赖与 PC FFmpeg sidecar 材料已纳入本生成器核对；Android Gradle/Maven 依赖与 Android Media3 FFmpeg 扩展尚未覆盖（**S5-02 未完成，S5 发布门禁未通过**，详见 `docs/release/README.md`）。
+> 自动生成，请勿手工编辑。生成器：`scripts/generate-release-compliance.py` v2.1.0（仅 Python 标准库；除调用本机 `flutter`/`cargo` 生成发布依赖图外不访问网络）。
+> 配套机器可读清单：[sbom.cdx.json](sbom.cdx.json)（CycloneDX 1.5）与 `license-texts/manifest.json`（A5 每组件许可证原文包清单）。本文件为确定性输出：固定排序、不写入运行时间戳。
+> **范围：PC release（Windows x64）** — `apps/pc` 运行期 Dart 依赖可达集合 + `apps/pc/rust`（`pm_bridge`，cargokit 实际构建根）normal Rust 依赖可达集合 + PC FFmpeg sidecar。dev/test/build 依赖、Android/App、Android Gradle/Maven 与 Android Media3 FFmpeg 扩展不在本文件覆盖内。
+> **状态**：PC 发布口径的第三方声明、SBOM 与 A5 许可证原文包已由本生成器生成并自检；所有者/法务人工复核（A2/A6/D8）、Android 合规与正式双端发布仍未完成，**S5 发布门禁未通过**。
 
-## 1. 仓库许可证、纳入范围与数量对账
+## 1. 仓库许可证、发布范围与数量对账
 
 - 项目自身许可证：**MIT**，版权人 `a845742985`，版权年份 `2026`；全文见 [LICENSE](../../LICENSE)。
 - 仓库 LICENSE 校验：**PASS** — 自动识别为 MIT；包含版权人 `a845742985`；版权行：`Copyright (c) 2026 a845742985`。
@@ -12,430 +13,247 @@
 - 配套产品声明（离线文案）：[学习声明](legal/learning.md)、[免责声明](legal/disclaimer.md)、[隐私说明](legal/privacy.md)、[开源许可与第三方声明](legal/licenses.md)。
 - 说明：学习声明是开发目的说明，不构成额外许可限制；项目自身代码仍按 MIT 许可证提供。
 
-### 1.1 纳入的锁定文件与条目统计
+### 1.1 发布范围输入与依赖图（scope=release）
 
-| Lockfile | 条目数 | hosted | sdk | path | registry | local |
+| 生态 | 根与锁文件 | 依赖图（生成方式，可由 --dart-deps-json/--cargo-metadata-json 提供预生成图） | 图候选 | 发布可达 | 排除 | 规则与说明 |
 | --- | --- | --- | --- | --- | --- | --- |
-| apps/app/pubspec.lock | 32 | 27 | 4 | 1 | — | — |
-| apps/pc/pubspec.lock | 78 | 64 | 8 | 6 | — | — |
-| packages/pm_client/pubspec.lock | 50 | 49 | 0 | 1 | — | — |
-| packages/pm_contract/pubspec.lock | 49 | 49 | 0 | 0 | — | — |
-| packages/pm_domain/pubspec.lock | 49 | 49 | 0 | 0 | — | — |
-| packages/pm_update/pubspec.lock | 49 | 49 | 0 | 0 | — | — |
-| plugins/android_media/pubspec.lock | 27 | 24 | 3 | 0 | — | — |
-| services/pc_core/pubspec.lock | 78 | 77 | 0 | 1 | — | — |
-| apps/pc/rust/Cargo.lock | 171 | — | — | — | 169 | 2 |
-| native/rust_core/Cargo.lock | 117 | — | — | — | 116 | 1 |
+| Dart | `apps/pc/pubspec.lock`（root `personal_music_pc@0.5.0+5`；78 条） | flutter pub deps --json（在 apps/pc 执行；读取现有 pubspec.lock/.dart_tool，不联网解析新版本） | 78 | 58（不含 root；root 位于 SBOM `metadata.component`） | 20 | 从 root 的 `directDependencies` 出发沿各包 `dependencies` 遍历；未纳入 root 的 dev 依赖及其独占传递依赖。 |
+| Rust | `apps/pc/rust/Cargo.toml`（root `pm_bridge@0.1.0`；锁文件 `apps/pc/rust/Cargo.lock` 171 条） | cargo metadata --format-version 1 --offline --locked --filter-platform x86_64-pc-windows-msvc --manifest-path apps/pc/rust/Cargo.toml（只沿普通 kind=null 依赖遍历） | 91（含 root） | 87（含 root；registry 85 + 自有 2） | 图内 4（dev/build-only）；另有 80 个 Cargo.lock 条目不在该 Windows 平台过滤图内 | 从 root 仅沿 `dep_kinds.kind == null` 的 normal 依赖遍历；排除 dev/build 与目标平台过滤掉的依赖。 |
+| FFmpeg | PC sidecar 合规材料（仓库外；见 §7） | 实际二进制执行 / manifest / SHA256SUMS 校验（§7） | 1 | 1 | 0 | 仅 PC sidecar（ffmpeg.exe/ffprobe.exe）；Android Media3 FFmpeg 扩展不在范围内。 |
 
-- 自动发现范围：`apps/*`、`packages/*`、`services/*`、`plugins/*`、`native/*` 下的 `pubspec.lock`（同目录需有 `pubspec.yaml`）与 `Cargo.lock`；跳过 hidden、`build`、`ephemeral`、`.dart_tool`、`target`、`node_modules` 等目录。
-- `cargokit` 随源码 vendored 的构建工具默认不纳入（可用 `--include-build-tools` 显式纳入）；它不随产品分发。
-- 已排除的锁定文件：`apps/pc/rust_builder/cargokit/build_tool/pubspec.lock`。
-- 发现 `pubspec.yaml` 但无 `pubspec.lock`（未纳入）：`apps/pc/rust_builder/pubspec.yaml`。
-- 不在自动清单内：Android Gradle/Maven 依赖（Media3/ExoPlayer、AndroidX、Kotlin 等）不由 `pubspec.lock`/`Cargo.lock` 记录，Android 发布前必须用 Gradle 依赖报告补入本文件与 SBOM；Android Media3 FFmpeg 扩展的合规材料也不在本生成器覆盖内。PC FFmpeg sidecar 在 §7 自动核对，并在状态 `ok` 时作为 SBOM 组件纳入。
+- Dart 依赖图 SHA-256（规范化依赖图 JSON 的 SHA-256）：`6ce4421c96f26037d24d5c1036e475265bb1f681e6a8351a052791458db62fcd`。
+- Rust 依赖图 SHA-256（规范化依赖图 JSON 的 SHA-256）：`be78eb3f0c08093c6628b4a360af7f5291bf48f8bd00829f9f27e6b523d6e2b8`。
+- Dart 排除明细（20）：`boolean_selector@2.1.2`、`fake_async@1.3.3`、`file@7.0.1`、`flutter_driver@0.0.0`、`flutter_lints@6.0.0`、`flutter_test@0.0.0`、`fuchsia_remote_debug_protocol@0.0.0`、`integration_test@0.0.0`、`leak_tracker@11.0.2`、`leak_tracker_flutter_testing@3.0.10`、`leak_tracker_testing@3.0.2`、`lints@6.1.0`、`matcher@0.12.20`、`platform@3.2.0`、`pm_client@0.1.0`、`process@5.0.6`、`sync_http@0.3.2`、`test_api@0.7.14`、`vm_service@15.4.0`、`webdriver@3.2.0`。
+- Rust 图内排除明细（4）：`autocfg@1.1.0`、`build-target@0.4.0`、`cc@1.0.83`、`version_check@0.9.4`。
+- Rust 发布根为 `apps/pc/rust/Cargo.toml`（`pm_bridge`，cargokit 在 Windows 构建中实际编译的根；`native/rust_core` 的 `pm-audio` 通过路径依赖纳入）。**不使用 `native/rust_core` 单根**：单根图会遗漏 `pm_bridge`、`flutter_rust_bridge` 等实际链接进 exe 的 crate，并可能与 `apps/pc/rust/Cargo.lock` 的依赖版本不一致；可用 `--cargo-manifest` 审计其他根，但默认发布口径固定为实际构建根。
+- Rust 锁文件共 171 条；`cargo metadata --filter-platform x86_64-pc-windows-msvc` 解析出 91 个候选包，其中 normal 可达 87 个、图内排除 4 个；其余 80 个锁文件条目不在此平台过滤图内（其他目标/未解析为当前平台依赖）。
+- 全量审计口径（`--scope full`：8 个 Dart + 2 个 Cargo 锁文件）仅供审计、包含 dev/test/build 依赖，**不是发布口径**；`--scope full` 必须输出到 `docs/release` 之外的目录，避免覆盖发布产物。
+- 依赖图可达集合中有组件在 `apps/pc/pubspec.lock` 中标记为 dev 依赖，但被运行期依赖可达，因此按图保留：`crypto`、`sqlite3`（是否随包以运行期依赖图可达性为准，而非仅看 lockfile 的 dependency 字段）。
 
 ### 1.2 数量对账
 
-| 生态 | 来源 | lockfile 条目数（跨 lockfile 重复计数） | 唯一组件数 | 归类 |
-| --- | --- | --- | --- | --- |
-| Dart | hosted（pub.dev） | 388 | 118 | 第三方 |
-| Dart | sdk（Flutter SDK） | 15 | 8 | 第三方（SDK） |
-| Dart | path | 9 | 7 | 项目自有（非第三方） |
-| Dart | other | 0 | 0 | 第三方（来源未知） |
-| Rust | registry（crates.io） | 285 | 191 | 第三方 |
-| Rust | local | 3 | 2 | 项目自有（非第三方） |
-| Rust | other | 0 | 0 | 第三方（来源未知） |
-| 合计 | — | 700 | 326 | 第三方 317；项目自有 9 |
+| 生态 | 来源 | 发布范围唯一组件数 | 归类 |
+| --- | --- | --- | --- |
+| Dart | hosted（pub.dev） | 49 | 第三方 |
+| Dart | sdk（Flutter SDK） | 4 | 第三方（SDK） |
+| Dart | path | 5 | 项目自有（非第三方） |
+| Dart | other | 0 | 第三方（来源未知） |
+| Rust | registry（crates.io） | 85 | 第三方 |
+| Rust | local | 2 | 项目自有（非第三方） |
+| Rust | other | 0 | 第三方（来源未知） |
+| 合计（Dart+Rust） | — | 145 | 第三方 138；项目自有 7 |
 
-- 唯一组件合计（锁定文件）：**326** = 第三方 **317**（Dart hosted 118、Flutter SDK 8、Rust registry 191、其他 0）+ 项目自有 **9**（Dart path 7、Rust local 2）。
+- 发布范围组件合计（Dart+Rust）：**145** = 第三方 **138**（hosted 49、Flutter SDK 4、Rust registry 85、其他 0）+ 项目自有 **7**（Dart path 5、Rust local 2）。Dart 58、Rust 87。
 - UNRESOLVED：**0**（清单见 §5）。
 - FFmpeg sidecar 合规材料：**材料齐全并通过实际二进制/哈希交叉校验（仍需发布前人工复核）**（`ok`；见 §7）。
-- 配套 SBOM：`sbom.cdx.json`（CycloneDX 1.5，`components` 共 **327** 个 = 锁定文件组件 326 个 + FFmpeg sidecar 组件 1 个；根应用在 `metadata.component`；FFmpeg 组件含两个二进制的 SHA-256、LGPL-2.1-or-later 表达式、configure/重链接材料/源码归档属性，详见 §7 与附录 C）。
+- 配套 SBOM：`sbom.cdx.json`（CycloneDX 1.5，`components` 共 **146** 个 = 发布范围组件 145 个 + FFmpeg sidecar 组件 1 个；根应用在 `metadata.component`，不是 `components` 条目；组件属性记录生态、来源、发布范围/可达方式、许可证、文件 SHA-256、图输入与排除信息）。
+- 许可证原文包：**146** 个组件目录、**266** 个文件、**4,051,177 B**；清单 `license-texts/manifest.json`（见 §8）。
 
-### 1.3 依赖范围说明（dev/test/build 依赖也计入）
+### 1.3 排除项与发布范围限制
 
-- 本清单是所发现 lockfile 的全集，包含 Dart dev/test 依赖（如 test、flutter_lints、build_runner、analyzer 等）与 Rust Cargo.lock 的 dev/build 依赖；**不等于随产品分发的组件集**。S5-03 发布流水线必须按 release 依赖图（如 `dart pub deps` / `cargo metadata --filter-platform`）拆分发布 SBOM 与随附许可证。
-- Dart 中仅以 `direct dev` 出现（在全部纳入 lockfile 中）的组件共 8 个：`build_runner@2.15.1`、`drift_dev@2.31.0`、`flutter_lints@6.0.0`、`flutter_test@0.0.0`、`integration_test@0.0.0`、`pm_client@0.1.0`、`test@1.30.0`、`test@1.34.0`。
-- SBOM 组件属性 `pm:dependency-kinds`、`pm:direct-dev-only` 与 metadata 的 `pm:direct-dev-only-dart` 提供机器可读标记；Rust 依赖未按 dev/build 分类（`pm:dependency-kinds` 标注为 not classified）。
+- 排除的 Dart 包（20）仅因不在 root 运行期依赖闭包内而排除；其中包括 `apps/pc` 的 dev_dependencies（如 `flutter_test`、`flutter_lints`、`integration_test`、`pm_client`）及其独占传递依赖。`pm_client` 不在发布 SBOM 或许可证原文包中。
+- 排除的 Rust 图内候选（4）为 dev/build-only 或当前平台不适用依赖；Build 工具（如 `cargokit` 的 build_tool）不随产品分发。
+- 不在自动清单内：Android Gradle/Maven 依赖（Media3/ExoPlayer、AndroidX、Kotlin 等）与 Android Media3 FFmpeg 扩展材料；本轮不构建 Android。Android 发布前必须用 Gradle 依赖报告补入并单独处理 FFmpeg 扩展。
+- 项目自有包（Dart path 与 Rust local）适用仓库根 MIT LICENSE，已包含在许可证原文包的各自组件目录中；根应用自身的 LICENSE 随安装包根目录分发。
+- 本文件与 SBOM 只覆盖 PC（Windows x64）发布范围；不表示 S5 发布门禁通过，也不替代所有者/法务的人工复核（A2/A6/D8）。
 
 ## 2. 许可证识别方法、限制与复核
 
-- 本文件全部条目来自上述锁定文件与本机依赖缓存（`--pub-cache`、`--cargo-registry`、`--flutter-root`）；生成过程不访问网络，不修改依赖。
+- 本文件与 SBOM 的组件集合由上述发布依赖图确定；许可证标识与原文来自本机依赖缓存（`--pub-cache`、`--cargo-registry`、`--flutter-root`）与仓库内容；生成器本身不访问网络。依赖图在工具模式下由本机 `flutter pub deps --json` / `cargo metadata --offline --locked` 生成，也可通过 `--dart-deps-json` / `--cargo-metadata-json` 复用预生成图。
 - Dart（hosted）：`pubspec.lock` 不记录许可证。生成器优先读取包内 `pubspec.yaml` 的 `license` 字段；否则读取 `LICENSE*`/`COPYING*`/`UNLICENSE*` 文本并按常见许可证特征识别（表中标 †）。一个包有多个许可证文件或多个许可证家族时全部列出。
 - Rust（registry）：优先采用 `Cargo.toml` 的 `license` 字段（SPDX 风格表达式；`MIT/Apache-2.0` 这类斜杠写法规范化为 `OR`）；缺失时读取 `license-file` 指向的文件（标 ‡），再回退到 `LICENSE*` 文本识别。`Cargo.lock` 中无 `source` 的本地包按项目自有包处理。
 - Flutter SDK（sdk）：子包在 lockfile 中的版本为 `0.0.0`，实际 SDK 版本记入组件属性。许可证取自本地 Flutter SDK：`flutter` 用包内 LICENSE，`sky_engine` 用 `bin/cache/pkg/sky_engine/` 下的合并许可证文件，其余子包无独立 LICENSE 时回退 SDK 根 LICENSE。
 - 项目自有（Dart path、Rust local）：适用仓库根 MIT LICENSE，在 SBOM 中标记 `pm:scope=first-party`，不计入第三方数量。
 - 自动识别是工程辅助，不是法律意见。`UNRESOLVED` 仅表示生成器未能从本地缓存确定许可证；0 个 UNRESOLVED 不等于已经完成法律审查。发布前必须人工复核许可证、版权行与义务，尤其 Dart 多许可证文件与 Flutter SDK 合并声明。
 - 每行“本地许可证文本摘要”列出文件名、字节数、内容 SHA-256 前 16 位与版权行（或“未找到版权行”提示；不把许可正文当版权行）；完整 SHA-256 与文件路径记入 `sbom.cdx.json` 的 `pm:license-files` 属性。代表性许可证全文见附录 A。
-- 许可证对象：Dart 多许可证组件在 SBOM 中写为多个 `license.id`/`license.name` 对象，仅表示本地许可证文件中识别出的许可证家族，不表示 SPDX `OR`/`AND` 结论，也可能对应“不同文件/部分代码适用不同许可”，需人工判定；对应属性为 `pm:license-multi-note`。
+- 许可证对象：Dart 多许可证组件在 SBOM 中写为多个 `license.id`/`license.name` 对象，仅表示本地许可证文件中识别出的许可证家族，不表示 SPDX `OR`/`AND` 结论；对应属性为 `pm:license-multi-note`。
 - CycloneDX 1.5 固定 SPDX 枚举（`spdx.schema.json` v1.0-3.21）不包含的标识（当前为 `Unicode-3.0`）以 `license.name` 表示，保证 1.5 schema 合法；Rust `expression` 保持原表达式。
 - 版权行提取只接受形如 Copyright/© + 年份的声明，并跳过许可正文中的模板/定义行；代表性全文优先选择含版权行的文件。
-- 通知表中的“锁文件（依赖类型）”列在组件出现在超过 2 个锁文件时只显示锁文件数量与依赖类型；完整逐锁文件映射见 SBOM 的 `pm:lockfile-dependencies` 属性。
-- 分发包应随附每个组件适用的许可证原文：可保留本文件 + 附录 A，并在打包流程（S5-03）中从依赖缓存复制原始 LICENSE 文件；仅列出标识不替代许可证文本的随附义务。
+- 发布包必须随附 `license-texts/` 全部组件原文与 `THIRD_PARTY_NOTICES.md`。生成器将每个发布范围组件的 LICENSE/COPYING/UNLICENSE/NOTICE/AUTHORS/PATENTS/COPYRIGHT 等顶层原文，以及 pub/cargo 包内的嵌套合法声明文件（manifest 中 `nested=true`），复制到 `license-texts/<ecosystem>/<name>@<version>/`，并生成一一对应清单；`scripts/package-windows.ps1` 强制校验后复制到安装包 `licenses/third-party-texts/`。
 
 ## 3. Dart 组件
 
-### 3.1 pub.dev 第三方包（hosted）（118 个）
+### 3.1 pub.dev 第三方包（hosted）（49 个）
 
-† 标记：许可证由本地 LICENSE* 文本自动识别（启发式，发布前需复核）。依赖类型取自 pubspec.lock。
+† 标记：许可证由本地 LICENSE* 文本自动识别（启发式，发布前需复核）。本表只含发布依赖图（apps/pc 运行期可达）中的包；不以 lockfile 的 dev 标记单独排除可达组件。
 
-| # | 组件 | 版本 | 许可证 | 来源（purl 或本地来源） | 锁文件（依赖类型） | 本地许可证文本摘要 |
+| # | 组件 | 版本 | 许可证 | 来源（purl 或本地来源） | 发布依赖图输入（锁文件） | 本地许可证文本摘要 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | _fe_analyzer_shared | 112.0.0 | BSD-3-Clause † | pkg:pub/_fe_analyzer_shared@112.0.0 | 4 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 efa31b5ac7900167…；版权/说明：Copyright 2019, the Dart project authors.） |
-| 2 | _fe_analyzer_shared | 96.0.0 | BSD-3-Clause † | pkg:pub/_fe_analyzer_shared@96.0.0 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,503 B；sha256 efa31b5ac7900167…；版权/说明：Copyright 2019, the Dart project authors.） |
-| 3 | analyzer | 10.2.0 | BSD-3-Clause † | pkg:pub/analyzer@10.2.0 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,503 B；sha256 7e124af6a556f045…；版权/说明：Copyright 2013, the Dart project authors.） |
-| 4 | analyzer | 14.8.0 | BSD-3-Clause † | pkg:pub/analyzer@14.8.0 | 4 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 7e124af6a556f045…；版权/说明：Copyright 2013, the Dart project authors.） |
-| 5 | archive | 4.8.3 | BSD-3-Clause, MIT, Zlib † | pkg:pub/archive@4.8.3 | apps/pc/pubspec.lock [transitive]；services/pc_core/pubspec.lock [transitive] | LICENSE（1,101 B；sha256 32f97d332eae7453…；版权/说明：Copyright (c) 2013-2021 Brendan Duncan.）；LICENSE-other.md（6,176 B；sha256 b8861b258b8eedd1…；版权/说明：Copyright (c) 2012 imaya） |
-| 6 | args | 2.7.0 | BSD-3-Clause † | pkg:pub/args@2.7.0 | 6 个锁文件；依赖类型: direct main, transitive | LICENSE（1,504 B；sha256 dfb09c74e29386cd…；版权/说明：Copyright 2013, the Dart project authors.） |
-| 7 | async | 2.13.1 | BSD-3-Clause † | pkg:pub/async@2.13.1 | 8 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 8 | boolean_selector | 2.1.2 | BSD-3-Clause † | pkg:pub/boolean_selector@2.1.2 | 8 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 b71519245009a3b8…；版权/说明：Copyright 2016, the Dart project authors.） |
-| 9 | build | 4.0.7 | BSD-3-Clause † | pkg:pub/build@4.0.7 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 a4b5d7d31626e90b…；版权/说明：Copyright 2016, the Dart project authors.） |
-| 10 | build_cli_annotations | 2.1.1 | MIT † | pkg:pub/build_cli_annotations@2.1.1 | apps/pc/pubspec.lock [transitive] | LICENSE（1,068 B；sha256 2ba6b4fdfeda3772…；版权/说明：Copyright (c) 2018 Kevin Moore） |
-| 11 | build_config | 1.3.3 | BSD-3-Clause † | pkg:pub/build_config@1.3.3 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 ea97a7558a7bd7ce…；版权/说明：Copyright 2017, the Dart project authors.） |
-| 12 | build_daemon | 4.1.7 | BSD-3-Clause † | pkg:pub/build_daemon@4.1.7 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 0371d1da6a57fb79…；版权/说明：Copyright 2019, the Dart project authors.） |
-| 13 | build_runner | 2.15.1 | BSD-3-Clause † | pkg:pub/build_runner@2.15.1 | services/pc_core/pubspec.lock [direct dev] | LICENSE（1,504 B；sha256 a4b5d7d31626e90b…；版权/说明：Copyright 2016, the Dart project authors.） |
-| 14 | built_collection | 5.1.2 | BSD-3-Clause † | pkg:pub/built_collection@5.1.2 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,473 B；sha256 4f1b0f444c862e8d…；版权/说明：Copyright 2015, Google Inc. All rights reserved.） |
-| 15 | built_value | 8.13.1 | BSD-3-Clause † | pkg:pub/built_value@8.13.1 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,473 B；sha256 4f1b0f444c862e8d…；版权/说明：Copyright 2015, Google Inc. All rights reserved.） |
-| 16 | characters | 1.4.1 | BSD-3-Clause † | pkg:pub/characters@1.4.1 | 3 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 0371d1da6a57fb79…；版权/说明：Copyright 2019, the Dart project authors.） |
-| 17 | charcode | 1.4.0 | BSD-3-Clause † | pkg:pub/charcode@1.4.0 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,550 B；sha256 8a4dbe6d3ddcf937…；版权/说明：Copyright 2014, the Dart project authors. All rights reserved.） |
-| 18 | checked_yaml | 2.0.4 | BSD-3-Clause † | pkg:pub/checked_yaml@2.0.4 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,524 B；sha256 4771d808721f4d5f…；版权/说明：Copyright 2019, the Dart project authors. All rights reserved.） |
-| 19 | cli_config | 0.2.0 | BSD-3-Clause † | pkg:pub/cli_config@0.2.0 | 5 个锁文件；依赖类型: transitive | LICENSE（1,502 B；sha256 605bcf409f2347e3…；版权/说明：Copyright 2023, the Dart project authors.） |
-| 20 | cli_util | 0.4.2 | BSD-3-Clause † | pkg:pub/cli_util@0.4.2 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 21 | cli_util | 0.6.2 | BSD-3-Clause † | pkg:pub/cli_util@0.6.2 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 22 | clock | 1.1.3 | Apache-2.0 † | pkg:pub/clock@1.1.3 | 3 个锁文件；依赖类型: transitive | LICENSE（11,357 B；sha256 58d1e17ffe5109a7…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 23 | collection | 1.19.1 | BSD-3-Clause † | pkg:pub/collection@1.19.1 | 8 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 24 | convert | 3.1.2 | BSD-3-Clause † | pkg:pub/convert@3.1.2 | 6 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 25 | coverage | 1.15.1 | BSD-3-Clause † | pkg:pub/coverage@1.15.1 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 26 | coverage | 1.16.2 | BSD-3-Clause † | pkg:pub/coverage@1.16.2 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 27 | cross_file | 0.3.5+5 | BSD-3-Clause † | pkg:pub/cross_file@0.3.5%2B5 | apps/pc/pubspec.lock [transitive] | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
-| 28 | crypto | 3.0.8 | BSD-3-Clause † | pkg:pub/crypto@3.0.8 | 6 个锁文件；依赖类型: direct dev, direct main, transitive | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 29 | cupertino_ui | 1.1.8 | BSD-3-Clause † | pkg:pub/cupertino_ui@1.1.8 | apps/app/pubspec.lock [transitive]；apps/pc/pubspec.lock [transitive] | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
-| 30 | dart_style | 3.1.7 | BSD-3-Clause † | pkg:pub/dart_style@3.1.7 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 31 | drift | 2.31.0 | MIT † | pkg:pub/drift@2.31.0 | apps/pc/pubspec.lock [transitive]；services/pc_core/pubspec.lock [direct main] | LICENSE（1,069 B；sha256 31f84e4edff98f02…；版权/说明：Copyright (c) 2021 Simon Binder） |
-| 32 | drift_dev | 2.31.0 | MIT † | pkg:pub/drift_dev@2.31.0 | services/pc_core/pubspec.lock [direct dev] | LICENSE（1,069 B；sha256 31f84e4edff98f02…；版权/说明：Copyright (c) 2021 Simon Binder） |
-| 33 | fake_async | 1.3.3 | Apache-2.0 † | pkg:pub/fake_async@1.3.3 | 3 个锁文件；依赖类型: transitive | LICENSE（11,357 B；sha256 58d1e17ffe5109a7…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 34 | ffi | 2.2.0 | BSD-3-Clause † | pkg:pub/ffi@2.2.0 | 6 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 0371d1da6a57fb79…；版权/说明：Copyright 2019, the Dart project authors.） |
-| 35 | file | 7.0.1 | BSD-3-Clause † | pkg:pub/file@7.0.1 | 6 个锁文件；依赖类型: transitive | LICENSE（1,523 B；sha256 f6df86b141217253…；版权/说明：Copyright 2017, the Dart project authors. All rights reserved.） |
-| 36 | file_selector | 1.1.0 | BSD-3-Clause † | pkg:pub/file_selector@1.1.0 | apps/pc/pubspec.lock [direct main] | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
-| 37 | file_selector_android | 0.5.2+13 | Apache-2.0, BSD-3-Clause † | pkg:pub/file_selector_android@0.5.2%2B13 | apps/pc/pubspec.lock [transitive] | LICENSE（12,943 B；sha256 8e139d4c7faa5e7a…；版权/说明：Copyright 2013 The Flutter Authors） |
-| 38 | file_selector_ios | 0.5.3+7 | BSD-3-Clause † | pkg:pub/file_selector_ios@0.5.3%2B7 | apps/pc/pubspec.lock [transitive] | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
-| 39 | file_selector_linux | 0.9.4+1 | BSD-3-Clause † | pkg:pub/file_selector_linux@0.9.4%2B1 | apps/pc/pubspec.lock [transitive] | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
-| 40 | file_selector_macos | 0.9.5+2 | BSD-3-Clause † | pkg:pub/file_selector_macos@0.9.5%2B2 | apps/pc/pubspec.lock [transitive] | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
-| 41 | file_selector_platform_interface | 2.7.0 | BSD-3-Clause † | pkg:pub/file_selector_platform_interface@2.7.0 | apps/pc/pubspec.lock [transitive] | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
-| 42 | file_selector_web | 0.9.5 | BSD-3-Clause † | pkg:pub/file_selector_web@0.9.5 | apps/pc/pubspec.lock [transitive] | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
-| 43 | file_selector_windows | 0.9.3+6 | BSD-3-Clause † | pkg:pub/file_selector_windows@0.9.3%2B6 | apps/pc/pubspec.lock [transitive] | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
-| 44 | fixnum | 1.1.1 | BSD-3-Clause † | pkg:pub/fixnum@1.1.1 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 45 | flutter_lints | 6.0.0 | BSD-3-Clause † | pkg:pub/flutter_lints@6.0.0 | 3 个锁文件；依赖类型: direct dev | LICENSE（1,519 B；sha256 89519eca6f7b9529…；版权/说明：Copyright 2013 The Flutter Authors. All rights reserved.） |
-| 46 | flutter_rust_bridge | 2.13.0 | MIT † | pkg:pub/flutter_rust_bridge@2.13.0 | apps/pc/pubspec.lock [direct main] | LICENSE（1,064 B；sha256 d56622df159a9967…；版权/说明：Copyright (c) 2021 fzyzcjy） |
-| 47 | frontend_server_client | 4.2.0 | BSD-3-Clause † | pkg:pub/frontend_server_client@4.2.0 | 5 个锁文件；依赖类型: transitive | LICENSE（1,502 B；sha256 2cfa3ee8e7512e6d…；版权/说明：Copyright 2012, the Dart project authors.） |
-| 48 | glob | 2.2.0 | BSD-3-Clause † | pkg:pub/glob@2.2.0 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 49 | graphs | 2.3.2 | BSD-3-Clause † | pkg:pub/graphs@2.3.2 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 ea97a7558a7bd7ce…；版权/说明：Copyright 2017, the Dart project authors.） |
-| 50 | http | 1.7.0 | BSD-3-Clause † | pkg:pub/http@1.7.0 | apps/pc/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 51 | http_methods | 1.1.1 | Apache-2.0 † | pkg:pub/http_methods@1.1.1 | apps/pc/pubspec.lock [transitive]；services/pc_core/pubspec.lock [transitive] | LICENSE（11,357 B；sha256 58d1e17ffe5109a7…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 52 | http_multi_server | 3.2.3 | BSD-3-Clause † | pkg:pub/http_multi_server@3.2.3 | 5 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 53 | http_parser | 4.1.3 | BSD-3-Clause † | pkg:pub/http_parser@4.1.3 | 6 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 54 | image | 4.15.1 | Apache-2.0, BSD-3-Clause, MIT † | pkg:pub/image@4.15.1 | apps/pc/pubspec.lock [transitive]；services/pc_core/pubspec.lock [direct main] | LICENSE（1,122 B；sha256 f3c17da84e0780e1…；版权/说明：Copyright (c) 2013-2022 Brendan Duncan.）；LICENSE-other.md（8,488 B；sha256 dea0e9e446e57c09…；版权/说明：Copyright (C) 2011 notmasteryet） |
-| 55 | intl | 0.20.3 | BSD-3-Clause † | pkg:pub/intl@0.20.3 | apps/app/pubspec.lock [transitive]；apps/pc/pubspec.lock [transitive] | LICENSE（1,503 B；sha256 7e124af6a556f045…；版权/说明：Copyright 2013, the Dart project authors.） |
-| 56 | io | 1.1.0 | BSD-3-Clause † | pkg:pub/io@1.1.0 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ea97a7558a7bd7ce…；版权/说明：Copyright 2017, the Dart project authors.） |
-| 57 | json_annotation | 4.12.0 | BSD-3-Clause † | pkg:pub/json_annotation@4.12.0 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,524 B；sha256 143839f62c9b7f88…；版权/说明：Copyright 2017, the Dart project authors. All rights reserved.） |
-| 58 | leak_tracker | 11.0.2 | BSD-3-Clause † | pkg:pub/leak_tracker@11.0.2 | 3 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 08a004aa8956c3cf…；版权/说明：Copyright 2022, the Dart project authors.） |
-| 59 | leak_tracker_flutter_testing | 3.0.10 | BSD-3-Clause † | pkg:pub/leak_tracker_flutter_testing@3.0.10 | 3 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 08a004aa8956c3cf…；版权/说明：Copyright 2022, the Dart project authors.） |
-| 60 | leak_tracker_testing | 3.0.2 | BSD-3-Clause † | pkg:pub/leak_tracker_testing@3.0.2 | 3 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 08a004aa8956c3cf…；版权/说明：Copyright 2022, the Dart project authors.） |
-| 61 | lints | 6.1.0 | BSD-3-Clause † | pkg:pub/lints@6.1.0 | 8 个锁文件；依赖类型: direct dev, transitive | LICENSE（1,503 B；sha256 421fe78c3b5df297…；版权/说明：Copyright 2021, the Dart project authors.） |
-| 62 | listen | 1.0.1 | BSD-3-Clause † | pkg:pub/listen@1.0.1 | 3 个锁文件；依赖类型: transitive | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
-| 63 | logging | 1.3.0 | BSD-3-Clause † | pkg:pub/logging@1.3.0 | 6 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 dfb09c74e29386cd…；版权/说明：Copyright 2013, the Dart project authors.） |
-| 64 | matcher | 0.12.19 | BSD-3-Clause † | pkg:pub/matcher@0.12.19 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 65 | matcher | 0.12.20 | BSD-3-Clause † | pkg:pub/matcher@0.12.20 | 7 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 66 | material_color_utilities | 0.13.0 | Apache-2.0 † | pkg:pub/material_color_utilities@0.13.0 | 3 个锁文件；依赖类型: transitive | LICENSE（11,317 B；sha256 d103f246ef4c18da…；版权/说明：Copyright 2021 Google LLC） |
-| 67 | material_ui | 1.14.0 | BSD-3-Clause † | pkg:pub/material_ui@1.14.0 | apps/app/pubspec.lock [direct main]；apps/pc/pubspec.lock [direct main] | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
-| 68 | meta | 1.19.0 | BSD-3-Clause † | pkg:pub/meta@1.19.0 | 8 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 b71519245009a3b8…；版权/说明：Copyright 2016, the Dart project authors.） |
-| 69 | mime | 2.1.0 | BSD-3-Clause † | pkg:pub/mime@2.1.0 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 70 | node_preamble | 2.0.2 | BSD-3-Clause, MIT † | pkg:pub/node_preamble@2.0.2 | services/pc_core/pubspec.lock [transitive] | LICENSE（2,613 B；sha256 41997ee02074e379…；版权/说明：Copyright (c) 2015 Michael Bullington） |
-| 71 | package_config | 2.2.0 | BSD-3-Clause † | pkg:pub/package_config@2.2.0 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 0371d1da6a57fb79…；版权/说明：Copyright 2019, the Dart project authors.） |
-| 72 | package_config | 3.0.0 | BSD-3-Clause † | pkg:pub/package_config@3.0.0 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 0371d1da6a57fb79…；版权/说明：Copyright 2019, the Dart project authors.） |
-| 73 | path | 1.9.1 | BSD-3-Clause † | pkg:pub/path@1.9.1 | 8 个锁文件；依赖类型: direct main, transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 74 | pinyin | 3.3.0 | BSD-2-Clause † | pkg:pub/pinyin@3.3.0 | apps/pc/pubspec.lock [transitive]；services/pc_core/pubspec.lock [direct main] | LICENSE（1,311 B；sha256 959dc353d2b2a953…；版权/说明：Copyright (c) 2018, Sky24n） |
-| 75 | platform | 3.2.0 | BSD-3-Clause † | pkg:pub/platform@3.2.0 | apps/pc/pubspec.lock [transitive] | LICENSE（1,524 B；sha256 143839f62c9b7f88…；版权/说明：Copyright 2017, the Dart project authors. All rights reserved.） |
-| 76 | plugin_platform_interface | 2.1.8 | BSD-3-Clause † | pkg:pub/plugin_platform_interface@2.1.8 | apps/pc/pubspec.lock [transitive] | LICENSE（1,519 B；sha256 89519eca6f7b9529…；版权/说明：Copyright 2013 The Flutter Authors. All rights reserved.） |
-| 77 | pool | 1.5.3 | BSD-3-Clause † | pkg:pub/pool@1.5.3 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 78 | posix | 6.5.4 | MIT † | pkg:pub/posix@6.5.4 | apps/pc/pubspec.lock [transitive]；services/pc_core/pubspec.lock [transitive] | LICENSE（1,069 B；sha256 aaf6271abd048deb…；版权/说明：Copyright (c) 2020 Brett Sutton） |
-| 79 | process | 5.0.6 | BSD-3-Clause † | pkg:pub/process@5.0.6 | apps/pc/pubspec.lock [transitive] | LICENSE（1,502 B；sha256 5f018bbc25a55406…；版权/说明：Copyright 2013, the Dart project authors.） |
-| 80 | pub_semver | 2.2.1 | BSD-3-Clause † | pkg:pub/pub_semver@2.2.1 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 81 | pubspec_parse | 1.7.0 | BSD-3-Clause † | pkg:pub/pubspec_parse@1.7.0 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,503 B；sha256 479bb84361ed3d6b…；版权/说明：Copyright 2018, the Dart project authors.） |
-| 82 | recase | 4.1.0 | BSD-2-Clause † | pkg:pub/recase@4.1.0 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,266 B；sha256 389acee6b73f27ef…；版权/说明：Copyright 2017 Keith Elliott） |
-| 83 | shelf | 1.4.3 | BSD-3-Clause † | pkg:pub/shelf@1.4.3 | 6 个锁文件；依赖类型: direct main, transitive | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 84 | shelf_packages_handler | 3.0.3 | BSD-3-Clause † | pkg:pub/shelf_packages_handler@3.0.3 | 5 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 b71519245009a3b8…；版权/说明：Copyright 2016, the Dart project authors.） |
-| 85 | shelf_router | 1.1.5 | Apache-2.0 † | pkg:pub/shelf_router@1.1.5 | apps/pc/pubspec.lock [transitive]；services/pc_core/pubspec.lock [direct main] | LICENSE（11,357 B；sha256 58d1e17ffe5109a7…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 86 | shelf_static | 1.2.1 | BSD-3-Clause † | pkg:pub/shelf_static@1.2.1 | 5 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 87 | shelf_web_socket | 3.0.0 | BSD-3-Clause † | pkg:pub/shelf_web_socket@3.0.0 | 5 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 88 | source_gen | 4.2.4 | BSD-3-Clause † | pkg:pub/source_gen@4.2.4 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 89 | source_map_stack_trace | 2.1.2 | BSD-3-Clause † | pkg:pub/source_map_stack_trace@2.1.2 | 5 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 90 | source_maps | 0.10.14 | BSD-3-Clause † | pkg:pub/source_maps@0.10.14 | 5 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 91 | source_span | 1.10.2 | BSD-3-Clause † | pkg:pub/source_span@1.10.2 | 8 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 92 | sqlite3 | 2.9.4 | MIT † | pkg:pub/sqlite3@2.9.4 | apps/pc/pubspec.lock [direct dev]；services/pc_core/pubspec.lock [direct main] | LICENSE（1,068 B；sha256 67e5d73a3a0c6e41…；版权/说明：Copyright (c) 2020 Simon Binder） |
-| 93 | sqlite3_flutter_libs | 0.5.42 | MIT † | pkg:pub/sqlite3_flutter_libs@0.5.42 | apps/pc/pubspec.lock [direct main] | LICENSE（1,068 B；sha256 67e5d73a3a0c6e41…；版权/说明：Copyright (c) 2020 Simon Binder） |
-| 94 | sqlparser | 0.43.1 | MIT † | pkg:pub/sqlparser@0.43.1 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,069 B；sha256 bec8c7a58f3e043a…；版权/说明：Copyright (c) 2019 Simon Binder） |
-| 95 | stack_trace | 1.12.2 | BSD-3-Clause † | pkg:pub/stack_trace@1.12.2 | 8 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 96 | stream_channel | 2.1.4 | BSD-3-Clause † | pkg:pub/stream_channel@2.1.4 | 8 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 97 | stream_transform | 2.1.2 | BSD-3-Clause † | pkg:pub/stream_transform@2.1.2 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 ea97a7558a7bd7ce…；版权/说明：Copyright 2017, the Dart project authors.） |
-| 98 | string_scanner | 1.4.1 | BSD-3-Clause † | pkg:pub/string_scanner@1.4.1 | 8 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 99 | sync_http | 0.3.2 | BSD-3-Clause † | pkg:pub/sync_http@0.3.2 | apps/pc/pubspec.lock [transitive] | LICENSE（1,503 B；sha256 b9b748d4dd6f7253…；版权/说明：Copyright 2017, the Dart project authors.） |
-| 100 | term_glyph | 1.2.2 | BSD-3-Clause † | pkg:pub/term_glyph@1.2.2 | 8 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ea97a7558a7bd7ce…；版权/说明：Copyright 2017, the Dart project authors.） |
-| 101 | test | 1.30.0 | BSD-3-Clause † | pkg:pub/test@1.30.0 | services/pc_core/pubspec.lock [direct dev] | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 102 | test | 1.34.0 | BSD-3-Clause † | pkg:pub/test@1.34.0 | 4 个锁文件；依赖类型: direct dev | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 103 | test_api | 0.7.10 | BSD-3-Clause † | pkg:pub/test_api@0.7.10 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 ff1b9f0df9036c04…；版权/说明：Copyright 2018, the Dart project authors.） |
-| 104 | test_api | 0.7.14 | BSD-3-Clause † | pkg:pub/test_api@0.7.14 | 3 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff1b9f0df9036c04…；版权/说明：Copyright 2018, the Dart project authors.） |
-| 105 | test_api | 0.7.16 | BSD-3-Clause † | pkg:pub/test_api@0.7.16 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff1b9f0df9036c04…；版权/说明：Copyright 2018, the Dart project authors.） |
-| 106 | test_core | 0.6.16 | BSD-3-Clause † | pkg:pub/test_core@0.6.16 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 ff1b9f0df9036c04…；版权/说明：Copyright 2018, the Dart project authors.） |
-| 107 | test_core | 0.6.22 | BSD-3-Clause † | pkg:pub/test_core@0.6.22 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff1b9f0df9036c04…；版权/说明：Copyright 2018, the Dart project authors.） |
-| 108 | typed_data | 1.4.0 | BSD-3-Clause † | pkg:pub/typed_data@1.4.0 | 6 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 109 | unorm_dart | 0.3.4 | MIT † | pkg:pub/unorm_dart@0.3.4 | apps/pc/pubspec.lock [transitive]；services/pc_core/pubspec.lock [direct main] | LICENSE（1,088 B；sha256 8884fc22f0944465…；版权/说明：Copyright (c) 2018 Yasuhiro Shimizu <the.phantom.bane@gmail.com>） |
-| 110 | vector_math | 2.4.3 | BSD-3-Clause † | pkg:pub/vector_math@2.4.3 | 3 个锁文件；依赖类型: transitive | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
-| 111 | vm_service | 15.4.0 | BSD-3-Clause † | pkg:pub/vm_service@15.4.0 | 8 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 112 | watcher | 1.2.1 | BSD-3-Clause † | pkg:pub/watcher@1.2.1 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 113 | web | 1.1.2 | BSD-3-Clause † | pkg:pub/web@1.1.2 | 6 个锁文件；依赖类型: transitive | LICENSE（1,502 B；sha256 aa913ff50d7542eb…；版权/说明：Copyright 2023, the Dart project authors.） |
-| 114 | web_socket | 1.0.1 | BSD-3-Clause † | pkg:pub/web_socket@1.0.1 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 cbe822ef3446af43…；版权/说明：Copyright 2024, the Dart project authors.） |
-| 115 | web_socket_channel | 3.0.3 | BSD-3-Clause † | pkg:pub/web_socket_channel@3.0.3 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 a4b5d7d31626e90b…；版权/说明：Copyright 2016, the Dart project authors.） |
-| 116 | webdriver | 3.2.0 | Apache-2.0 † | pkg:pub/webdriver@3.2.0 | apps/pc/pubspec.lock [transitive] | LICENSE（11,340 B；sha256 74cb46b123c9fa91…；版权/说明：Copyright 2013 Google LLC） |
-| 117 | webkit_inspection_protocol | 1.2.1 | BSD-3-Clause † | pkg:pub/webkit_inspection_protocol@1.2.1 | 5 个锁文件；依赖类型: transitive | LICENSE（1,475 B；sha256 eb9a6b9672316612…；版权/说明：Copyright 2013, Google Inc.） |
-| 118 | yaml | 3.1.4 | MIT † | pkg:pub/yaml@3.1.4 | 5 个锁文件；依赖类型: transitive | LICENSE（1,106 B；sha256 d47b93335401b052…；版权/说明：Copyright (c) 2014, the Dart project authors.） |
+| 1 | archive | 4.8.3 | BSD-3-Clause, MIT, Zlib † | pkg:pub/archive@4.8.3 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,101 B；sha256 32f97d332eae7453…；版权/说明：Copyright (c) 2013-2021 Brendan Duncan.）；LICENSE-other.md（6,176 B；sha256 b8861b258b8eedd1…；版权/说明：Copyright (c) 2012 imaya） |
+| 2 | args | 2.7.0 | BSD-3-Clause † | pkg:pub/args@2.7.0 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,504 B；sha256 dfb09c74e29386cd…；版权/说明：Copyright 2013, the Dart project authors.） |
+| 3 | async | 2.13.1 | BSD-3-Clause † | pkg:pub/async@2.13.1 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
+| 4 | build_cli_annotations | 2.1.1 | MIT † | pkg:pub/build_cli_annotations@2.1.1 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,068 B；sha256 2ba6b4fdfeda3772…；版权/说明：Copyright (c) 2018 Kevin Moore） |
+| 5 | characters | 1.4.1 | BSD-3-Clause † | pkg:pub/characters@1.4.1 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,504 B；sha256 0371d1da6a57fb79…；版权/说明：Copyright 2019, the Dart project authors.） |
+| 6 | clock | 1.1.3 | Apache-2.0 † | pkg:pub/clock@1.1.3 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（11,357 B；sha256 58d1e17ffe5109a7…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 7 | collection | 1.19.1 | BSD-3-Clause † | pkg:pub/collection@1.19.1 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
+| 8 | convert | 3.1.2 | BSD-3-Clause † | pkg:pub/convert@3.1.2 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
+| 9 | cross_file | 0.3.5+5 | BSD-3-Clause † | pkg:pub/cross_file@0.3.5%2B5 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
+| 10 | crypto | 3.0.8 | BSD-3-Clause † | pkg:pub/crypto@3.0.8 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
+| 11 | cupertino_ui | 1.1.8 | BSD-3-Clause † | pkg:pub/cupertino_ui@1.1.8 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
+| 12 | drift | 2.31.0 | MIT † | pkg:pub/drift@2.31.0 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,069 B；sha256 31f84e4edff98f02…；版权/说明：Copyright (c) 2021 Simon Binder） |
+| 13 | ffi | 2.2.0 | BSD-3-Clause † | pkg:pub/ffi@2.2.0 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,504 B；sha256 0371d1da6a57fb79…；版权/说明：Copyright 2019, the Dart project authors.） |
+| 14 | file_selector | 1.1.0 | BSD-3-Clause † | pkg:pub/file_selector@1.1.0 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
+| 15 | file_selector_android | 0.5.2+13 | Apache-2.0, BSD-3-Clause † | pkg:pub/file_selector_android@0.5.2%2B13 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（12,943 B；sha256 8e139d4c7faa5e7a…；版权/说明：Copyright 2013 The Flutter Authors） |
+| 16 | file_selector_ios | 0.5.3+7 | BSD-3-Clause † | pkg:pub/file_selector_ios@0.5.3%2B7 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
+| 17 | file_selector_linux | 0.9.4+1 | BSD-3-Clause † | pkg:pub/file_selector_linux@0.9.4%2B1 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
+| 18 | file_selector_macos | 0.9.5+2 | BSD-3-Clause † | pkg:pub/file_selector_macos@0.9.5%2B2 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
+| 19 | file_selector_platform_interface | 2.7.0 | BSD-3-Clause † | pkg:pub/file_selector_platform_interface@2.7.0 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
+| 20 | file_selector_web | 0.9.5 | BSD-3-Clause † | pkg:pub/file_selector_web@0.9.5 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
+| 21 | file_selector_windows | 0.9.3+6 | BSD-3-Clause † | pkg:pub/file_selector_windows@0.9.3%2B6 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
+| 22 | flutter_rust_bridge | 2.13.0 | MIT † | pkg:pub/flutter_rust_bridge@2.13.0 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,064 B；sha256 d56622df159a9967…；版权/说明：Copyright (c) 2021 fzyzcjy） |
+| 23 | http | 1.7.0 | BSD-3-Clause † | pkg:pub/http@1.7.0 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 24 | http_methods | 1.1.1 | Apache-2.0 † | pkg:pub/http_methods@1.1.1 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（11,357 B；sha256 58d1e17ffe5109a7…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 25 | http_parser | 4.1.3 | BSD-3-Clause † | pkg:pub/http_parser@4.1.3 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 26 | image | 4.15.1 | Apache-2.0, BSD-3-Clause, MIT † | pkg:pub/image@4.15.1 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,122 B；sha256 f3c17da84e0780e1…；版权/说明：Copyright (c) 2013-2022 Brendan Duncan.）；LICENSE-other.md（8,488 B；sha256 dea0e9e446e57c09…；版权/说明：Copyright (C) 2011 notmasteryet） |
+| 27 | intl | 0.20.3 | BSD-3-Clause † | pkg:pub/intl@0.20.3 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,503 B；sha256 7e124af6a556f045…；版权/说明：Copyright 2013, the Dart project authors.） |
+| 28 | listen | 1.0.1 | BSD-3-Clause † | pkg:pub/listen@1.0.1 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
+| 29 | logging | 1.3.0 | BSD-3-Clause † | pkg:pub/logging@1.3.0 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,504 B；sha256 dfb09c74e29386cd…；版权/说明：Copyright 2013, the Dart project authors.） |
+| 30 | material_color_utilities | 0.13.0 | Apache-2.0 † | pkg:pub/material_color_utilities@0.13.0 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（11,317 B；sha256 d103f246ef4c18da…；版权/说明：Copyright 2021 Google LLC） |
+| 31 | material_ui | 1.14.0 | BSD-3-Clause † | pkg:pub/material_ui@1.14.0 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
+| 32 | meta | 1.19.0 | BSD-3-Clause † | pkg:pub/meta@1.19.0 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,503 B；sha256 b71519245009a3b8…；版权/说明：Copyright 2016, the Dart project authors.） |
+| 33 | path | 1.9.1 | BSD-3-Clause † | pkg:pub/path@1.9.1 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 34 | pinyin | 3.3.0 | BSD-2-Clause † | pkg:pub/pinyin@3.3.0 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,311 B；sha256 959dc353d2b2a953…；版权/说明：Copyright (c) 2018, Sky24n） |
+| 35 | plugin_platform_interface | 2.1.8 | BSD-3-Clause † | pkg:pub/plugin_platform_interface@2.1.8 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,519 B；sha256 89519eca6f7b9529…；版权/说明：Copyright 2013 The Flutter Authors. All rights reserved.） |
+| 36 | posix | 6.5.4 | MIT † | pkg:pub/posix@6.5.4 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,069 B；sha256 aaf6271abd048deb…；版权/说明：Copyright (c) 2020 Brett Sutton） |
+| 37 | shelf | 1.4.3 | BSD-3-Clause † | pkg:pub/shelf@1.4.3 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 38 | shelf_router | 1.1.5 | Apache-2.0 † | pkg:pub/shelf_router@1.1.5 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（11,357 B；sha256 58d1e17ffe5109a7…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 39 | source_span | 1.10.2 | BSD-3-Clause † | pkg:pub/source_span@1.10.2 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 40 | sqlite3 | 2.9.4 | MIT † | pkg:pub/sqlite3@2.9.4 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,068 B；sha256 67e5d73a3a0c6e41…；版权/说明：Copyright (c) 2020 Simon Binder） |
+| 41 | sqlite3_flutter_libs | 0.5.42 | MIT † | pkg:pub/sqlite3_flutter_libs@0.5.42 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,068 B；sha256 67e5d73a3a0c6e41…；版权/说明：Copyright (c) 2020 Simon Binder） |
+| 42 | stack_trace | 1.12.2 | BSD-3-Clause † | pkg:pub/stack_trace@1.12.2 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 43 | stream_channel | 2.1.4 | BSD-3-Clause † | pkg:pub/stream_channel@2.1.4 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
+| 44 | string_scanner | 1.4.1 | BSD-3-Clause † | pkg:pub/string_scanner@1.4.1 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 45 | term_glyph | 1.2.2 | BSD-3-Clause † | pkg:pub/term_glyph@1.2.2 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,504 B；sha256 ea97a7558a7bd7ce…；版权/说明：Copyright 2017, the Dart project authors.） |
+| 46 | typed_data | 1.4.0 | BSD-3-Clause † | pkg:pub/typed_data@1.4.0 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
+| 47 | unorm_dart | 0.3.4 | MIT † | pkg:pub/unorm_dart@0.3.4 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,088 B；sha256 8884fc22f0944465…；版权/说明：Copyright (c) 2018 Yasuhiro Shimizu <the.phantom.bane@gmail.com>） |
+| 48 | vector_math | 2.4.3 | BSD-3-Clause † | pkg:pub/vector_math@2.4.3 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
+| 49 | web | 1.1.2 | BSD-3-Clause † | pkg:pub/web@1.1.2 | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,502 B；sha256 aa913ff50d7542eb…；版权/说明：Copyright 2023, the Dart project authors.） |
 
-### 3.2 Flutter SDK 组件（sdk）（8 个）
+### 3.2 Flutter SDK 组件（sdk）（4 个）
 
 † 标记同上。SDK 子包在 lockfile 中版本为 `0.0.0`；实际 Flutter SDK 版本见组件属性。许可证取自本地 Flutter SDK。
 
-| # | 组件 | 版本 | 许可证 | 来源（purl 或本地来源） | 锁文件（依赖类型） | 本地许可证文本摘要 |
+| # | 组件 | 版本 | 许可证 | 来源（purl 或本地来源） | 发布依赖图输入（锁文件） | 本地许可证文本摘要 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | flutter | 0.0.0 | BSD-3-Clause † | 缺 purl；Flutter SDK 3.50.4 (https://github.com/flutter/flutter) | 3 个锁文件；依赖类型: direct main | packages/flutter/LICENSE（1,544 B；sha256 a3a9fd82f800a473…；版权/说明：Copyright 2014 The Flutter Authors. All rights reserved.） |
-| 2 | flutter_driver | 0.0.0 | BSD-3-Clause † | 缺 purl；Flutter SDK 3.50.4 (https://github.com/flutter/flutter) | apps/pc/pubspec.lock [transitive] | LICENSE（1,544 B；sha256 a3a9fd82f800a473…；版权/说明：Copyright 2014 The Flutter Authors. All rights reserved.） |
-| 3 | flutter_localizations | 0.0.0 | BSD-3-Clause † | 缺 purl；Flutter SDK 3.50.4 (https://github.com/flutter/flutter) | apps/app/pubspec.lock [transitive]；apps/pc/pubspec.lock [transitive] | LICENSE（1,544 B；sha256 a3a9fd82f800a473…；版权/说明：Copyright 2014 The Flutter Authors. All rights reserved.） |
-| 4 | flutter_test | 0.0.0 | BSD-3-Clause † | 缺 purl；Flutter SDK 3.50.4 (https://github.com/flutter/flutter) | 3 个锁文件；依赖类型: direct dev | LICENSE（1,544 B；sha256 a3a9fd82f800a473…；版权/说明：Copyright 2014 The Flutter Authors. All rights reserved.） |
-| 5 | flutter_web_plugins | 0.0.0 | BSD-3-Clause † | 缺 purl；Flutter SDK 3.50.4 (https://github.com/flutter/flutter) | apps/pc/pubspec.lock [transitive] | LICENSE（1,544 B；sha256 a3a9fd82f800a473…；版权/说明：Copyright 2014 The Flutter Authors. All rights reserved.） |
-| 6 | fuchsia_remote_debug_protocol | 0.0.0 | BSD-3-Clause † | 缺 purl；Flutter SDK 3.50.4 (https://github.com/flutter/flutter) | apps/pc/pubspec.lock [transitive] | LICENSE（1,544 B；sha256 a3a9fd82f800a473…；版权/说明：Copyright 2014 The Flutter Authors. All rights reserved.） |
-| 7 | integration_test | 0.0.0 | BSD-3-Clause † | 缺 purl；Flutter SDK 3.50.4 (https://github.com/flutter/flutter) | apps/pc/pubspec.lock [direct dev] | LICENSE（1,544 B；sha256 a3a9fd82f800a473…；版权/说明：Copyright 2014 The Flutter Authors. All rights reserved.） |
-| 8 | sky_engine | 0.0.0 | Apache-2.0, BSD-3-Clause, BSL-1.0, CC0-1.0, ISC, MIT, Unicode-3.0, Zlib † | 缺 purl；Flutter SDK 3.50.4 (https://github.com/flutter/flutter) | 3 个锁文件；依赖类型: transitive | bin/cache/pkg/sky_engine/license（1,331,982 B；sha256 0d5050142d6b4605…；版权/说明：Copyright (c) 2017-2022 Advanced Micro Devices, Inc. All rights reserved.） |
+| 1 | flutter | 0.0.0 | BSD-3-Clause † | 缺 purl；Flutter SDK 3.50.4 (https://github.com/flutter/flutter) | apps/pc/pubspec.lock（运行期依赖图可达） | packages/flutter/LICENSE（1,544 B；sha256 a3a9fd82f800a473…；版权/说明：Copyright 2014 The Flutter Authors. All rights reserved.） |
+| 2 | flutter_localizations | 0.0.0 | BSD-3-Clause † | 缺 purl；Flutter SDK 3.50.4 (https://github.com/flutter/flutter) | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,544 B；sha256 a3a9fd82f800a473…；版权/说明：Copyright 2014 The Flutter Authors. All rights reserved.） |
+| 3 | flutter_web_plugins | 0.0.0 | BSD-3-Clause † | 缺 purl；Flutter SDK 3.50.4 (https://github.com/flutter/flutter) | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,544 B；sha256 a3a9fd82f800a473…；版权/说明：Copyright 2014 The Flutter Authors. All rights reserved.） |
+| 4 | sky_engine | 0.0.0 | Apache-2.0, BSD-3-Clause, BSL-1.0, CC0-1.0, ISC, MIT, Unicode-3.0, Zlib † | 缺 purl；Flutter SDK 3.50.4 (https://github.com/flutter/flutter) | apps/pc/pubspec.lock（运行期依赖图可达） | bin/cache/pkg/sky_engine/license（1,331,982 B；sha256 0d5050142d6b4605…；版权/说明：Copyright (c) 2017-2022 Advanced Micro Devices, Inc. All rights reserved.） |
 
-### 3.3 项目自有 Dart 包（path，非第三方）（7 个）
+### 3.3 项目自有 Dart 包（path，非第三方）（5 个）
 
 适用仓库根 MIT LICENSE，不计入第三方数量。
 
-| # | 组件 | 版本 | 许可证 | 来源（purl 或本地来源） | 锁文件（依赖类型） | 本地许可证文本摘要 |
+| # | 组件 | 版本 | 许可证 | 来源（purl 或本地来源） | 发布依赖图输入（锁文件） | 本地许可证文本摘要 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | android_media | 0.1.0 | MIT | 缺 purl；path: plugins/android_media | apps/app/pubspec.lock [direct main] | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
-| 2 | pc_core | 0.0.1-s0.6 | MIT | 缺 purl；path: services/pc_core | apps/pc/pubspec.lock [direct main] | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
-| 3 | pm_bridge | 0.0.1 | MIT | 缺 purl；path: apps/pc/rust_builder | apps/pc/pubspec.lock [direct main] | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
-| 4 | pm_client | 0.1.0 | MIT | 缺 purl；path: packages/pm_client | apps/pc/pubspec.lock [direct dev] | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
-| 5 | pm_contract | 0.1.0-s3.02 | MIT | 缺 purl；path: packages/pm_contract | 3 个锁文件；依赖类型: direct main, transitive | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
-| 6 | pm_domain | 0.0.2-s2.02 | MIT | 缺 purl；path: packages/pm_domain | apps/pc/pubspec.lock [direct main] | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
-| 7 | pm_update | 0.1.0 | MIT | 缺 purl；path: packages/pm_update | apps/pc/pubspec.lock [direct main] | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
+| 1 | pc_core | 0.0.1-s0.6 | MIT | 缺 purl；path: services/pc_core | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
+| 2 | pm_bridge | 0.0.1 | MIT | 缺 purl；path: apps/pc/rust_builder | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
+| 3 | pm_contract | 0.1.0-s3.02 | MIT | 缺 purl；path: packages/pm_contract | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
+| 4 | pm_domain | 0.0.2-s2.02 | MIT | 缺 purl；path: packages/pm_domain | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
+| 5 | pm_update | 0.1.0 | MIT | 缺 purl；path: packages/pm_update | apps/pc/pubspec.lock（运行期依赖图可达） | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
 
 ## 4. Rust 组件
 
-### 4.1 crates.io 第三方 crates（registry）（191 个）
+### 4.1 crates.io 第三方 crates（registry）（85 个）
 
 许可证为 Cargo.toml 的 `license` 字段（SPDX 风格；斜杠写法在 SBOM 中规范化为 `OR`）；‡ 表示由 `license-file` 指定文件的文本自动识别（启发式）。
 
-| # | 组件 | 版本 | 许可证 | 来源（purl 或本地来源） | 锁文件（依赖类型） | 本地许可证文本摘要 |
+| # | 组件 | 版本 | 许可证 | 来源（purl 或本地来源） | 发布依赖图输入（锁文件） | 本地许可证文本摘要 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | addr2line | 0.21.0 | Apache-2.0 OR MIT | pkg:cargo/addr2line@0.21.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,069 B；sha256 e99d88d232bf57d7…；版权/说明：Copyright (c) 2016-2018 The gimli Developers） |
-| 2 | adler | 1.0.2 | 0BSD OR MIT OR Apache-2.0 | pkg:cargo/adler@1.0.2 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-0BSD（665 B；sha256 861399f8c21c042b…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-APACHE（10,860 B；sha256 8ada45cd9f843acf…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS… |
-| 3 | adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | pkg:cargo/adler2@2.0.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-0BSD（665 B；sha256 861399f8c21c042b…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-APACHE（10,860 B；sha256 8ada45cd9f843acf…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS… |
-| 4 | aho-corasick | 1.1.2 | Unlicense OR MIT | pkg:cargo/aho-corasick@1.1.2 | apps/pc/rust/Cargo.lock [Cargo.lock] | COPYING（126 B；sha256 01c266bced4a434d…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,081 B；sha256 0f96a83840e146e4…；版权/说明：Copyright (c) 2015 Andrew Gallant）；UNLICENSE（1,211 B；sha256 7e12e5df4bae12cb…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人… |
-| 5 | allo-isolate | 0.1.27 | Apache-2.0 ‡ | pkg:cargo/allo-isolate@0.1.27 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE（11,357 B；sha256 c71d239df91726fc…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 6 | alsa | 0.11.0 | Apache-2.0 OR MIT | pkg:cargo/alsa@0.11.0 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,174 B；sha256 0d542e0c8804e39a…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,104 B；sha256 3cc33f8e76680b9c…；版权/说明：Copyright (c) 2015-2021 David Henningsson, and other contributors.） |
-| 7 | alsa-sys | 0.4.0 | MIT | pkg:cargo/alsa-sys@0.4.0 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE（1,062 B；sha256 219766b3420f49f6…；版权/说明：Copyright (c) 2018 diwic） |
-| 8 | android_log-sys | 0.3.2 | MIT OR Apache-2.0 | pkg:cargo/android_log-sys@0.3.2 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,258 B；sha256 4d4c32b31308f5a9…；版权/说明：Copyright 2016 The android_log_sys Developers）；LICENSE-MIT（1,074 B；sha256 bb3c0c388d2e5efc…；版权/说明：Copyright (c) 2016 The android_log_sys Developers） |
-| 9 | android_logger | 0.15.1 | MIT OR Apache-2.0 | pkg:cargo/android_logger@0.15.1 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,257 B；sha256 99938c5864dd33de…；版权/说明：Copyright 2016 The android_logger Developers）；LICENSE-MIT（1,073 B；sha256 35043211d1b7be8f…；版权/说明：Copyright (c) 2016 The android_logger Developers） |
-| 10 | android_system_properties | 0.1.7 | MIT OR Apache-2.0 | pkg:cargo/android_system_properties@0.1.7 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（554 B；sha256 216486f29671a426…；版权/说明：Copyright 2016 Nicolas Silva）；LICENSE-MIT（1,080 B；sha256 80f275e90d799911…；版权/说明：Copyright (c) 2013 Nicolas Silva） |
-| 11 | anyhow | 1.0.105 | MIT OR Apache-2.0 | pkg:cargo/anyhow@1.0.105 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 12 | atomic | 0.5.3 | Apache-2.0 OR MIT | pkg:cargo/atomic@0.5.3 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 c9a75f18b9ab2927…；版权/说明：Copyright (c) 2016 The Rust Project Developers） |
-| 13 | autocfg | 1.1.0 | Apache-2.0 OR MIT | pkg:cargo/autocfg@1.1.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,054 B；sha256 27995d58ad5c1145…；版权/说明：Copyright (c) 2018 Josh Stone） |
-| 14 | autocfg | 1.5.2 | Apache-2.0 OR MIT | pkg:cargo/autocfg@1.5.2 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,054 B；sha256 27995d58ad5c1145…；版权/说明：Copyright (c) 2018 Josh Stone） |
-| 15 | backtrace | 0.3.69 | MIT OR Apache-2.0 | pkg:cargo/backtrace@0.3.69 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 16 | bitflags | 2.11.0 | MIT OR Apache-2.0 | pkg:cargo/bitflags@2.11.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 6485b8ed310d3f03…；版权/说明：Copyright (c) 2014 The Rust Project Developers） |
-| 17 | bitflags | 2.13.2 | MIT OR Apache-2.0 | pkg:cargo/bitflags@2.13.2 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 6485b8ed310d3f03…；版权/说明：Copyright (c) 2014 The Rust Project Developers） |
-| 18 | block-buffer | 0.10.4 | MIT OR Apache-2.0 | pkg:cargo/block-buffer@0.10.4 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,849 B；sha256 a9040321c3712d8f…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,082 B；sha256 d5c22aa3118d240e…；版权/说明：Copyright (c) 2018-2019 The RustCrypto Project Developers） |
-| 19 | block2 | 0.6.2 | MIT | pkg:cargo/block2@0.6.2 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 20 | build-target | 0.4.0 | MIT | pkg:cargo/build-target@0.4.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE（1,093 B；sha256 b5d96963647c68d3…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 21 | bumpalo | 3.14.0 | MIT OR Apache-2.0 | pkg:cargo/bumpalo@3.14.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,059 B；sha256 65f94e99ddaf4f5d…；版权/说明：Copyright (c) 2019 Nick Fitzgerald） |
-| 22 | bumpalo | 3.20.4 | MIT OR Apache-2.0 | pkg:cargo/bumpalo@3.20.4 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,059 B；sha256 65f94e99ddaf4f5d…；版权/说明：Copyright (c) 2019 Nick Fitzgerald） |
-| 23 | bytemuck | 1.14.0 | Zlib OR Apache-2.0 OR MIT | pkg:cargo/bytemuck@1.14.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,459 B；sha256 870e20c217d15bcf…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,119 B；sha256 0b2d108c9c686a74…；版权/说明：Copyright (c) 2019 Daniel "Lokathor" Gee.）；LICENSE-ZLIB（862 B；sha256 682b4c81b85e83ce…；版权/说明：Copyright (c) 2019… |
-| 24 | bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT | pkg:cargo/bytemuck@1.25.2 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,398 B；sha256 e3ba223bb1423f0a…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,110 B；sha256 9df9ba60a11af705…；版权/说明：Copyright (c) 2019 Daniel "Lokathor" Gee.）；LICENSE-ZLIB（851 B；sha256 84b34dd7608f7fb9…；版权/说明：Copyright (c) 2019… |
-| 25 | byteorder | 1.5.1 | Unlicense OR MIT | pkg:cargo/byteorder@1.5.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | COPYING（126 B；sha256 01c266bced4a434d…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,081 B；sha256 0f96a83840e146e4…；版权/说明：Copyright (c) 2015 Andrew Gallant）；UNLICENSE（1,211 B；sha256 7e12e5df4bae12cb…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人… |
-| 26 | cc | 1.0.83 | MIT OR Apache-2.0 | pkg:cargo/cc@1.0.83 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 27 | cfg-if | 1.0.0 | MIT OR Apache-2.0 | pkg:cargo/cfg-if@1.0.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 28 | cfg-if | 1.0.5 | MIT OR Apache-2.0 | pkg:cargo/cfg-if@1.0.5 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 29 | console_error_panic_hook | 0.1.7 | Apache-2.0 OR MIT | pkg:cargo/console_error_panic_hook@0.1.7 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,848 B；sha256 353b508bbc50274d…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,059 B；sha256 77674336af8ded21…；版权/说明：Copyright (c) 2018 Nick Fitzgerald） |
-| 30 | coreaudio-rs | 0.14.2 | MIT OR Apache-2.0 | pkg:cargo/coreaudio-rs@0.14.2 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,043 B；sha256 7576269ea71f767b…；版权/说明：Copyright (c) 2015） |
-| 31 | cpal | 0.18.2 | Apache-2.0 | pkg:cargo/cpal@0.18.2 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE（11,357 B；sha256 c71d239df91726fc…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 32 | crc32fast | 1.5.6 | MIT OR Apache-2.0 | pkg:cargo/crc32fast@1.5.6 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（11,358 B；sha256 c6596eb7be8581c1…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,097 B；sha256 61d383b05b87d78f…；版权/说明：Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors） |
-| 33 | crypto-common | 0.1.6 | MIT OR Apache-2.0 | pkg:cargo/crypto-common@0.1.6 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,849 B；sha256 a9040321c3712d8f…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,065 B；sha256 3521672491a34794…；版权/说明：Copyright (c) 2021 RustCrypto Developers） |
-| 34 | dart-sys | 4.1.5 | MIT OR Apache-2.0 | pkg:cargo/dart-sys@4.1.5 | apps/pc/rust/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 35 | dashmap | 5.5.3 | MIT | pkg:cargo/dashmap@5.5.3 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE（1,064 B；sha256 16692e8cee4aa06e…；版权/说明：Copyright (c) 2019 Acrimon） |
-| 36 | dasp_sample | 0.11.0 | MIT OR Apache-2.0 | pkg:cargo/dasp_sample@0.11.0 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 37 | data-encoding | 2.11.1 | MIT | pkg:cargo/data-encoding@2.11.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE（1,121 B；sha256 b68ad1a3367b8254…；版权/说明：Copyright (c) 2015-2020 Julien Cretin） |
-| 38 | delegate-attr | 0.3.0 | MIT | pkg:cargo/delegate-attr@0.3.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE（1,055 B；sha256 2188e6ceaf8d2214…；版权/说明：Copyright (c) 2020 Xidorn Quan） |
-| 39 | digest | 0.10.7 | MIT OR Apache-2.0 | pkg:cargo/digest@0.10.7 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,849 B；sha256 a9040321c3712d8f…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 9e0dfd2dd4173a53…；版权/说明：Copyright (c) 2017 Artyom Pavlov） |
-| 40 | dispatch2 | 0.3.1 | Zlib OR Apache-2.0 OR MIT | pkg:cargo/dispatch2@0.3.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 41 | env_filter | 0.1.4 | MIT OR Apache-2.0 | pkg:cargo/env_filter@0.1.4 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（11,358 B；sha256 c6596eb7be8581c1…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,062 B；sha256 6efb0476a1cc0850…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 42 | equivalent | 1.0.3 | Apache-2.0 OR MIT | pkg:cargo/equivalent@1.0.3 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,049 B；sha256 7365cc8878a1d7ce…；版权/说明：Copyright (c) 2016--2023） |
-| 43 | extended | 0.1.0 | MIT | pkg:cargo/extended@0.1.0 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE.txt（1,052 B；sha256 25a0874d15e7c834…；版权/说明：Copyright 2022 Dietrich Epp） |
-| 44 | flate2 | 1.1.11 | MIT OR Apache-2.0 | pkg:cargo/flate2@1.1.11 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,062 B；sha256 025436edff4cfcdd…；版权/说明：Copyright (c) 2014-2026 Alex Crichton） |
-| 45 | flutter_rust_bridge | 2.13.0 | MIT | pkg:cargo/flutter_rust_bridge@2.13.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 46 | flutter_rust_bridge_macros | 2.13.0 | MIT | pkg:cargo/flutter_rust_bridge_macros@2.13.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 47 | futures | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures@0.3.29 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
-| 48 | futures-channel | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures-channel@0.3.29 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
-| 49 | futures-core | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures-core@0.3.29 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
-| 50 | futures-core | 0.3.34 | MIT OR Apache-2.0 | pkg:cargo/futures-core@0.3.34 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
-| 51 | futures-executor | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures-executor@0.3.29 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
-| 52 | futures-io | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures-io@0.3.29 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
-| 53 | futures-macro | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures-macro@0.3.29 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
-| 54 | futures-sink | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures-sink@0.3.29 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
-| 55 | futures-task | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures-task@0.3.29 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
-| 56 | futures-task | 0.3.34 | MIT OR Apache-2.0 | pkg:cargo/futures-task@0.3.34 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
-| 57 | futures-util | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures-util@0.3.29 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
-| 58 | futures-util | 0.3.34 | MIT OR Apache-2.0 | pkg:cargo/futures-util@0.3.34 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
-| 59 | generic-array | 0.14.7 | MIT | pkg:cargo/generic-array@0.14.7 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE（1,107 B；sha256 c09aae9d3c77b531…；版权/说明：Copyright (c) 2015 Bartłomiej Kamiński） |
-| 60 | gimli | 0.28.1 | MIT OR Apache-2.0 | pkg:cargo/gimli@0.28.1 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 7b63ecd5f1902af1…；版权/说明：Copyright (c) 2015 The Rust Project Developers） |
-| 61 | hashbrown | 0.14.5 | MIT OR Apache-2.0 | pkg:cargo/hashbrown@0.14.5 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,060 B；sha256 ff8f68cb076caf8c…；版权/说明：Copyright (c) 2016 Amanieu d'Antras） |
-| 62 | hashbrown | 0.17.2 | MIT OR Apache-2.0 | pkg:cargo/hashbrown@0.17.2 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,060 B；sha256 ff8f68cb076caf8c…；版权/说明：Copyright (c) 2016 Amanieu d'Antras） |
-| 63 | hermit-abi | 0.3.3 | MIT OR Apache-2.0 | pkg:cargo/hermit-abi@0.3.3 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 64 | hex | 0.4.3 | MIT OR Apache-2.0 | pkg:cargo/hex@0.4.3 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（11,358 B；sha256 c6596eb7be8581c1…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,125 B；sha256 f7bdb3426d045cd5…；版权/说明：Copyright (c) 2013-2014 The Rust Project Developers.） |
-| 65 | indexmap | 2.15.0 | Apache-2.0 OR MIT | pkg:cargo/indexmap@2.15.0 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,049 B；sha256 ecc269ef87fd38a1…；版权/说明：Copyright (c) 2016--2017） |
-| 66 | itoa | 1.0.19 | MIT OR Apache-2.0 | pkg:cargo/itoa@1.0.19 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 67 | jni | 0.22.5 | MIT OR Apache-2.0 | pkg:cargo/jni@0.22.5 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 68 | jni-macros | 0.22.5 | MIT OR Apache-2.0 | pkg:cargo/jni-macros@0.22.5 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 69 | jni-sys | 0.3.1 | MIT OR Apache-2.0 | pkg:cargo/jni-sys@0.3.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（11,358 B；sha256 c6596eb7be8581c1…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 1d85bd754b04ceec…；版权/说明：Copyright (c) 2015 The rust-jni-sys Developers） |
-| 70 | jni-sys | 0.4.1 | MIT OR Apache-2.0 | pkg:cargo/jni-sys@0.4.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（11,358 B；sha256 c6596eb7be8581c1…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 1d85bd754b04ceec…；版权/说明：Copyright (c) 2015 The rust-jni-sys Developers） |
-| 71 | jni-sys-macros | 0.4.1 | MIT OR Apache-2.0 | pkg:cargo/jni-sys-macros@0.4.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 72 | js-sys | 0.3.108 | MIT OR Apache-2.0 | pkg:cargo/js-sys@0.3.108 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 73 | js-sys | 0.3.69 | MIT OR Apache-2.0 | pkg:cargo/js-sys@0.3.69 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 74 | lazy_static | 1.4.0 | MIT OR Apache-2.0 | pkg:cargo/lazy_static@1.4.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 0621878e61f0d0fd…；版权/说明：Copyright (c) 2010 The Rust Project Developers） |
-| 75 | lazy_static | 1.5.1 | MIT OR Apache-2.0 | pkg:cargo/lazy_static@1.5.1 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 76 | libc | 0.2.192 | MIT OR Apache-2.0 | pkg:cargo/libc@0.2.192 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,066 B；sha256 123a331b5dbf04c3…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 77 | lock_api | 0.4.14 | MIT OR Apache-2.0 | pkg:cargo/lock_api@0.4.14 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 c9a75f18b9ab2927…；版权/说明：Copyright (c) 2016 The Rust Project Developers） |
-| 78 | lofty | 0.26.0 | MIT OR Apache-2.0 | pkg:cargo/lofty@0.26.0 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 79 | lofty_attr | 0.14.0 | MIT OR Apache-2.0 | pkg:cargo/lofty_attr@0.14.0 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 80 | log | 0.4.35 | MIT OR Apache-2.0 | pkg:cargo/log@0.4.35 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 6485b8ed310d3f03…；版权/说明：Copyright (c) 2014 The Rust Project Developers） |
-| 81 | mach2 | 0.6.0 | BSD-2-Clause OR MIT OR Apache-2.0 | pkg:cargo/mach2@0.6.0 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-BSD（1,320 B；sha256 044983df14c97f2f…；版权/说明：Copyright (c) 2019 Nick Fitzgerald, 2021 Yuki Okushi）；LICENSE-MIT（1,077 B；sha256 3f9f0f7e5a5911a8…；版权/说明：Copyrigh… |
-| 82 | md-5 | 0.10.6 | MIT OR Apache-2.0 | pkg:cargo/md-5@0.10.6 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,849 B；sha256 a9040321c3712d8f…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,138 B；sha256 b4eb00df6e2a4d22…；版权/说明：Copyright (c) 2006-2009 Graydon Hoare） |
-| 83 | memchr | 2.6.4 | Unlicense OR MIT | pkg:cargo/memchr@2.6.4 | apps/pc/rust/Cargo.lock [Cargo.lock] | COPYING（126 B；sha256 01c266bced4a434d…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,081 B；sha256 0f96a83840e146e4…；版权/说明：Copyright (c) 2015 Andrew Gallant）；UNLICENSE（1,211 B；sha256 7e12e5df4bae12cb…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人… |
-| 84 | memchr | 2.8.4 | Unlicense OR MIT | pkg:cargo/memchr@2.8.4 | native/rust_core/Cargo.lock [Cargo.lock] | COPYING（126 B；sha256 01c266bced4a434d…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,081 B；sha256 0f96a83840e146e4…；版权/说明：Copyright (c) 2015 Andrew Gallant）；UNLICENSE（1,211 B；sha256 7e12e5df4bae12cb…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人… |
-| 85 | miniz_oxide | 0.7.1 | MIT OR Zlib OR Apache-2.0 | pkg:cargo/miniz_oxide@0.7.1 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE（1,063 B；sha256 e190940e8ad3cdd4…；版权/说明：Copyright (c) 2017 Frommi）；LICENSE-APACHE.md（10,174 B；sha256 0d542e0c8804e39a…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT.md（1,063 B；sha256 e190940e8ad3cdd4…；版权/说明：Copyright (c) 2017 Frommi）；LICEN… |
-| 86 | miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 | pkg:cargo/miniz_oxide@0.9.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE（1,213 B；sha256 4108245a1f2df9d4…；版权/说明：Copyright 2013-2014 RAD Game Tools and Valve Software）；LICENSE-APACHE.md（10,174 B；sha256 0d542e0c8804e39a…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT.md（1,212 B；sha256 799e9ca9d179295e…；版权/说明：Copy… |
-| 87 | ndk | 0.9.0 | MIT OR Apache-2.0 | pkg:cargo/ndk@0.9.0 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 88 | ndk-context | 0.1.1 | MIT OR Apache-2.0 | pkg:cargo/ndk-context@0.1.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 89 | ndk-sys | 0.6.0+11769913 | MIT OR Apache-2.0 | pkg:cargo/ndk-sys@0.6.0%2B11769913 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 90 | num-complex | 0.4.6 | MIT OR Apache-2.0 | pkg:cargo/num-complex@0.4.6 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 6485b8ed310d3f03…；版权/说明：Copyright (c) 2014 The Rust Project Developers） |
-| 91 | num-derive | 0.4.2 | MIT OR Apache-2.0 | pkg:cargo/num-derive@0.4.2 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 6485b8ed310d3f03…；版权/说明：Copyright (c) 2014 The Rust Project Developers） |
-| 92 | num-traits | 0.2.19 | MIT OR Apache-2.0 | pkg:cargo/num-traits@0.2.19 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 6485b8ed310d3f03…；版权/说明：Copyright (c) 2014 The Rust Project Developers） |
-| 93 | num_cpus | 1.16.0 | MIT OR Apache-2.0 | pkg:cargo/num_cpus@1.16.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,044 B；sha256 0593d22d122d4bfe…；版权/说明：Copyright (c) 2015） |
-| 94 | num_enum | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 | pkg:cargo/num_enum@0.7.6 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-BSD（1,484 B；sha256 0be96d891d00e0ae…；版权/说明：Copyright (c) 2018, Daniel Wagner-Hall）；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/… |
-| 95 | num_enum_derive | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 | pkg:cargo/num_enum_derive@0.7.6 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-BSD（1,484 B；sha256 0be96d891d00e0ae…；版权/说明：Copyright (c) 2018, Daniel Wagner-Hall）；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/… |
-| 96 | objc2 | 0.6.5 | MIT | pkg:cargo/objc2@0.6.5 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 97 | objc2-audio-toolbox | 0.3.2 | Zlib OR Apache-2.0 OR MIT | pkg:cargo/objc2-audio-toolbox@0.3.2 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 98 | objc2-avf-audio | 0.3.2 | Zlib OR Apache-2.0 OR MIT | pkg:cargo/objc2-avf-audio@0.3.2 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 99 | objc2-core-audio | 0.3.2 | Zlib OR Apache-2.0 OR MIT | pkg:cargo/objc2-core-audio@0.3.2 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 100 | objc2-core-audio-types | 0.3.2 | Zlib OR Apache-2.0 OR MIT | pkg:cargo/objc2-core-audio-types@0.3.2 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 101 | objc2-core-foundation | 0.3.2 | Zlib OR Apache-2.0 OR MIT | pkg:cargo/objc2-core-foundation@0.3.2 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 102 | objc2-encode | 4.1.0 | MIT | pkg:cargo/objc2-encode@4.1.0 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 103 | objc2-foundation | 0.3.2 | MIT | pkg:cargo/objc2-foundation@0.3.2 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 104 | object | 0.32.1 | Apache-2.0 OR MIT | pkg:cargo/object@0.32.1 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,064 B；sha256 0b74dfa0bcee5c42…；版权/说明：Copyright (c) 2015 The Gimli Developers） |
-| 105 | ogg_pager | 0.8.0 | MIT OR Apache-2.0 | pkg:cargo/ogg_pager@0.8.0 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
-| 106 | once_cell | 1.18.0 | MIT OR Apache-2.0 | pkg:cargo/once_cell@1.18.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 107 | oslog | 0.2.0 | MIT | pkg:cargo/oslog@0.2.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE（1,069 B；sha256 6eb79e1b9bd46471…；版权/说明：Copyright (c) 2020 Steven Joruk） |
-| 108 | parking_lot_core | 0.9.12 | MIT OR Apache-2.0 | pkg:cargo/parking_lot_core@0.9.12 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 c9a75f18b9ab2927…；版权/说明：Copyright (c) 2016 The Rust Project Developers） |
-| 109 | paste | 1.0.15 | MIT OR Apache-2.0 | pkg:cargo/paste@1.0.15 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 110 | pin-project-lite | 0.2.13 | Apache-2.0 OR MIT | pkg:cargo/pin-project-lite@0.2.13 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,174 B；sha256 0d542e0c8804e39a…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 111 | pin-project-lite | 0.2.19 | Apache-2.0 OR MIT | pkg:cargo/pin-project-lite@0.2.19 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,174 B；sha256 0d542e0c8804e39a…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 112 | pin-utils | 0.1.0 | MIT OR Apache-2.0 | pkg:cargo/pin-utils@0.1.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,841 B；sha256 a4db788775cb25f2…；版权/说明：Copyright 2018 The pin-utils authors）；LICENSE-MIT（1,065 B；sha256 28802412d2bfbafe…；版权/说明：Copyright (c) 2018 The pin-utils authors） |
-| 113 | pkg-config | 0.3.34 | MIT OR Apache-2.0 | pkg:cargo/pkg-config@0.3.34 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 114 | portable-atomic | 1.13.1 | Apache-2.0 OR MIT | pkg:cargo/portable-atomic@1.13.1 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,174 B；sha256 0d542e0c8804e39a…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 115 | proc-macro-crate | 3.5.0 | MIT OR Apache-2.0 | pkg:cargo/proc-macro-crate@3.5.0 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,860 B；sha256 8ada45cd9f843acf…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 116 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 | pkg:cargo/proc-macro2@1.0.107 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 117 | quote | 1.0.47 | MIT OR Apache-2.0 | pkg:cargo/quote@1.0.47 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 118 | redox_syscall | 0.5.18 | MIT | pkg:cargo/redox_syscall@0.5.18 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE（1,076 B；sha256 efcfee7981ff7243…；版权/说明：Copyright (c) 2017 Redox OS Developers） |
-| 119 | regex | 1.10.2 | MIT OR Apache-2.0 | pkg:cargo/regex@1.10.2 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 6485b8ed310d3f03…；版权/说明：Copyright (c) 2014 The Rust Project Developers） |
-| 120 | regex-automata | 0.4.3 | MIT OR Apache-2.0 | pkg:cargo/regex-automata@0.4.3 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 6485b8ed310d3f03…；版权/说明：Copyright (c) 2014 The Rust Project Developers） |
-| 121 | regex-lite | 0.1.9 | MIT OR Apache-2.0 | pkg:cargo/regex-lite@0.1.9 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 6485b8ed310d3f03…；版权/说明：Copyright (c) 2014 The Rust Project Developers） |
-| 122 | regex-syntax | 0.8.2 | MIT OR Apache-2.0 | pkg:cargo/regex-syntax@0.8.2 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 6485b8ed310d3f03…；版权/说明：Copyright (c) 2014 The Rust Project Developers） |
-| 123 | rustc-demangle | 0.1.23 | MIT OR Apache-2.0 | pkg:cargo/rustc-demangle@0.1.23 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 124 | rustc_version | 0.4.1 | MIT OR Apache-2.0 | pkg:cargo/rustc_version@0.4.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 c9a75f18b9ab2927…；版权/说明：Copyright (c) 2016 The Rust Project Developers） |
-| 125 | rustversion | 1.0.23 | MIT OR Apache-2.0 | pkg:cargo/rustversion@1.0.23 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 126 | scopeguard | 1.2.0 | MIT OR Apache-2.0 | pkg:cargo/scopeguard@1.2.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,097 B；sha256 fb77f0a9c53e473a…；版权/说明：Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers） |
-| 127 | semver | 1.0.28 | MIT OR Apache-2.0 | pkg:cargo/semver@1.0.28 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 128 | serde | 1.0.230 | MIT OR Apache-2.0 | pkg:cargo/serde@1.0.230 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 129 | serde_core | 1.0.230 | MIT OR Apache-2.0 | pkg:cargo/serde_core@1.0.230 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 130 | serde_derive | 1.0.230 | MIT OR Apache-2.0 | pkg:cargo/serde_derive@1.0.230 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 131 | serde_json | 1.0.157 | MIT OR Apache-2.0 | pkg:cargo/serde_json@1.0.157 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 132 | simd-adler32 | 0.3.10 | MIT | pkg:cargo/simd-adler32@0.3.10 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE.md（1,078 B；sha256 42a35170233e83e1…；版权/说明：Copyright (c) [2021] [Marvin Countryman]） |
-| 133 | simd_cesu8 | 1.2.1 | Apache-2.0 OR MIT | pkg:cargo/simd_cesu8@1.2.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 134 | simdutf8 | 0.1.5 | MIT OR Apache-2.0 | pkg:cargo/simdutf8@0.1.5 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-Apache（10,173 B；sha256 0cec06e0e55fbc3d…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,035 B；sha256 1847e0e0698142ed…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 135 | slab | 0.4.12 | MIT | pkg:cargo/slab@0.4.12 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE（1,055 B；sha256 8ce0830173fdac60…；版权/说明：Copyright (c) 2019 Carl Lerche） |
-| 136 | slab | 0.4.9 | MIT | pkg:cargo/slab@0.4.9 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE（1,055 B；sha256 8ce0830173fdac60…；版权/说明：Copyright (c) 2019 Carl Lerche） |
-| 137 | smallvec | 1.15.1 | MIT OR Apache-2.0 | pkg:cargo/smallvec@1.15.1 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,072 B；sha256 0b28172679e0009b…；版权/说明：Copyright (c) 2018 The Servo Project Developers） |
-| 138 | smallvec | 1.16.7 | MIT OR Apache-2.0 | pkg:cargo/smallvec@1.16.7 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,072 B；sha256 0b28172679e0009b…；版权/说明：Copyright (c) 2018 The Servo Project Developers） |
-| 139 | symphonia | 0.6.1 | MPL-2.0 | pkg:cargo/symphonia@0.6.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE（16,725 B；sha256 c76f740d1521b9be…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 140 | symphonia-bundle-flac | 0.6.1 | MPL-2.0 | pkg:cargo/symphonia-bundle-flac@0.6.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE（16,725 B；sha256 c76f740d1521b9be…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 141 | symphonia-bundle-mp3 | 0.6.1 | MPL-2.0 | pkg:cargo/symphonia-bundle-mp3@0.6.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE（16,725 B；sha256 c76f740d1521b9be…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 142 | symphonia-codec-pcm | 0.6.1 | MPL-2.0 | pkg:cargo/symphonia-codec-pcm@0.6.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE（16,725 B；sha256 c76f740d1521b9be…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 143 | symphonia-common | 0.6.1 | MPL-2.0 | pkg:cargo/symphonia-common@0.6.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE（16,725 B；sha256 c76f740d1521b9be…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 144 | symphonia-core | 0.6.1 | MPL-2.0 | pkg:cargo/symphonia-core@0.6.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE（16,725 B；sha256 c76f740d1521b9be…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 145 | symphonia-format-riff | 0.6.1 | MPL-2.0 | pkg:cargo/symphonia-format-riff@0.6.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE（16,725 B；sha256 c76f740d1521b9be…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 146 | symphonia-metadata | 0.6.1 | MPL-2.0 | pkg:cargo/symphonia-metadata@0.6.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE（16,725 B；sha256 c76f740d1521b9be…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 147 | syn | 2.0.119 | MIT OR Apache-2.0 | pkg:cargo/syn@2.0.119 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 148 | syn | 3.0.10 | MIT OR Apache-2.0 | pkg:cargo/syn@3.0.10 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 149 | thiserror | 1.0.69 | MIT OR Apache-2.0 | pkg:cargo/thiserror@1.0.69 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 150 | thiserror | 2.0.24 | MIT OR Apache-2.0 | pkg:cargo/thiserror@2.0.24 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 151 | thiserror-impl | 1.0.69 | MIT OR Apache-2.0 | pkg:cargo/thiserror-impl@1.0.69 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 152 | thiserror-impl | 2.0.24 | MIT OR Apache-2.0 | pkg:cargo/thiserror-impl@2.0.24 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 153 | threadpool | 1.8.1 | MIT OR Apache-2.0 | pkg:cargo/threadpool@1.8.1 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 6485b8ed310d3f03…；版权/说明：Copyright (c) 2014 The Rust Project Developers） |
-| 154 | tokio | 1.34.0 | MIT | pkg:cargo/tokio@1.34.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE（1,062 B；sha256 1a594f153f129c2d…；版权/说明：Copyright (c) 2023 Tokio Contributors） |
-| 155 | tokio | 1.55.0 | MIT | pkg:cargo/tokio@1.55.0 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE（1,070 B；sha256 253cd04c6714889d…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 156 | toml_datetime | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | pkg:cargo/toml_datetime@1.1.3%2Bspec-1.1.0 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（11,349 B；sha256 249fdb6694467dd6…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,062 B；sha256 6efb0476a1cc0850…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 157 | toml_edit | 0.25.22+spec-1.1.0 | MIT OR Apache-2.0 | pkg:cargo/toml_edit@0.25.22%2Bspec-1.1.0 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（11,349 B；sha256 249fdb6694467dd6…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,062 B；sha256 6efb0476a1cc0850…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 158 | toml_edit | 0.25.4+spec-1.1.0 | MIT OR Apache-2.0 | pkg:cargo/toml_edit@0.25.4%2Bspec-1.1.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（11,358 B；sha256 c6596eb7be8581c1…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,062 B；sha256 6efb0476a1cc0850…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 159 | toml_parser | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 | pkg:cargo/toml_parser@1.1.7%2Bspec-1.1.0 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（11,349 B；sha256 249fdb6694467dd6…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,062 B；sha256 6efb0476a1cc0850…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 160 | typenum | 1.17.0 | MIT OR Apache-2.0 | pkg:cargo/typenum@1.17.0 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE（17 B；sha256 db11fec9946737df…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-APACHE（10,835 B；sha256 516b24e051bf5630…；版权/说明：Copyright 2014 Paho Lurie-Gregg）；LICENSE-MIT（1,083 B；sha256 a825bd853ab71619…；版权/说明：Copyright (c) 2014 Paho Lurie-Gregg） |
-| 161 | unicode-ident | 1.0.12 | (MIT OR Apache-2.0) AND Unicode-DFS-2016 | pkg:cargo/unicode-ident@1.0.12 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-UNICODE（2,315 B；sha256 68f5b9f5ea36881a…；版权/说明：Copyright © 1991-… |
-| 162 | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | pkg:cargo/unicode-ident@1.0.27 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-UNICODE（1,995 B；sha256 f7db81051789b729…；版权/说明：Copyright © 1991-… |
-| 163 | version_check | 0.9.4 | MIT OR Apache-2.0 | pkg:cargo/version_check@0.9.4 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,085 B；sha256 b7e650f3fce5c532…；版权/说明：Copyright (c) 2017-2018 Sergio Benitez） |
-| 164 | wasm-bindgen | 0.2.131 | MIT OR Apache-2.0 | pkg:cargo/wasm-bindgen@0.2.131 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 165 | wasm-bindgen | 0.2.92 | MIT OR Apache-2.0 | pkg:cargo/wasm-bindgen@0.2.92 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 166 | wasm-bindgen-backend | 0.2.92 | MIT OR Apache-2.0 | pkg:cargo/wasm-bindgen-backend@0.2.92 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 167 | wasm-bindgen-futures | 0.4.42 | MIT OR Apache-2.0 | pkg:cargo/wasm-bindgen-futures@0.4.42 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 168 | wasm-bindgen-macro | 0.2.131 | MIT OR Apache-2.0 | pkg:cargo/wasm-bindgen-macro@0.2.131 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 169 | wasm-bindgen-macro | 0.2.92 | MIT OR Apache-2.0 | pkg:cargo/wasm-bindgen-macro@0.2.92 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 170 | wasm-bindgen-macro-support | 0.2.131 | MIT OR Apache-2.0 | pkg:cargo/wasm-bindgen-macro-support@0.2.131 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 171 | wasm-bindgen-macro-support | 0.2.92 | MIT OR Apache-2.0 | pkg:cargo/wasm-bindgen-macro-support@0.2.92 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 172 | wasm-bindgen-shared | 0.2.131 | MIT OR Apache-2.0 | pkg:cargo/wasm-bindgen-shared@0.2.131 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 173 | wasm-bindgen-shared | 0.2.92 | MIT OR Apache-2.0 | pkg:cargo/wasm-bindgen-shared@0.2.92 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 174 | web-sys | 0.3.108 | MIT OR Apache-2.0 | pkg:cargo/web-sys@0.3.108 | native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 175 | web-sys | 0.3.66 | MIT OR Apache-2.0 | pkg:cargo/web-sys@0.3.66 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
-| 176 | windows | 0.62.2 | MIT OR Apache-2.0 | pkg:cargo/windows@0.62.2 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 177 | windows-collections | 0.3.2 | MIT OR Apache-2.0 | pkg:cargo/windows-collections@0.3.2 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 178 | windows-core | 0.62.2 | MIT OR Apache-2.0 | pkg:cargo/windows-core@0.62.2 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 179 | windows-future | 0.3.2 | MIT OR Apache-2.0 | pkg:cargo/windows-future@0.3.2 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 180 | windows-implement | 0.60.2 | MIT OR Apache-2.0 | pkg:cargo/windows-implement@0.60.2 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 181 | windows-interface | 0.59.3 | MIT OR Apache-2.0 | pkg:cargo/windows-interface@0.59.3 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 182 | windows-link | 0.100.0 | MIT OR Apache-2.0 | pkg:cargo/windows-link@0.100.0 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 183 | windows-link | 0.2.1 | MIT OR Apache-2.0 | pkg:cargo/windows-link@0.2.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 184 | windows-numerics | 0.3.1 | MIT OR Apache-2.0 | pkg:cargo/windows-numerics@0.3.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 185 | windows-result | 0.4.1 | MIT OR Apache-2.0 | pkg:cargo/windows-result@0.4.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 186 | windows-strings | 0.5.1 | MIT OR Apache-2.0 | pkg:cargo/windows-strings@0.5.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 187 | windows-threading | 0.2.1 | MIT OR Apache-2.0 | pkg:cargo/windows-threading@0.2.1 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 188 | winnow | 0.7.13 | MIT | pkg:cargo/winnow@0.7.13 | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE-MIT（1,023 B；sha256 cb5aedb296c5246d…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 189 | winnow | 1.0.5 | MIT | pkg:cargo/winnow@1.0.5 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-MIT（1,023 B；sha256 cb5aedb296c5246d…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 190 | zlib-rs | 0.6.10 | Zlib | pkg:cargo/zlib-rs@0.6.10 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE（856 B；sha256 e72111c52b7d96eb…；版权/说明：(C) 2024 Trifecta Tech Foundation） |
-| 191 | zmij | 1.0.23 | MIT | pkg:cargo/zmij@1.0.23 | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 1 | adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | pkg:cargo/adler2@2.0.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-0BSD（665 B；sha256 861399f8c21c042b…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-APACHE（10,860 B；sha256 8ada45cd9f843acf…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS… |
+| 2 | allo-isolate | 0.1.27 | Apache-2.0 ‡ | pkg:cargo/allo-isolate@0.1.27 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（11,357 B；sha256 c71d239df91726fc…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 3 | anyhow | 1.0.105 | MIT OR Apache-2.0 | pkg:cargo/anyhow@1.0.105 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 4 | atomic | 0.5.3 | Apache-2.0 OR MIT | pkg:cargo/atomic@0.5.3 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 c9a75f18b9ab2927…；版权/说明：Copyright (c) 2016 The Rust Project Developers） |
+| 5 | backtrace | 0.3.69 | MIT OR Apache-2.0 | pkg:cargo/backtrace@0.3.69 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
+| 6 | bitflags | 2.11.0 | MIT OR Apache-2.0 | pkg:cargo/bitflags@2.11.0 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 6485b8ed310d3f03…；版权/说明：Copyright (c) 2014 The Rust Project Developers） |
+| 7 | block-buffer | 0.10.4 | MIT OR Apache-2.0 | pkg:cargo/block-buffer@0.10.4 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,849 B；sha256 a9040321c3712d8f…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,082 B；sha256 d5c22aa3118d240e…；版权/说明：Copyright (c) 2018-2019 The RustCrypto Project Developers） |
+| 8 | bytemuck | 1.14.0 | Zlib OR Apache-2.0 OR MIT | pkg:cargo/bytemuck@1.14.0 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,459 B；sha256 870e20c217d15bcf…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,119 B；sha256 0b2d108c9c686a74…；版权/说明：Copyright (c) 2019 Daniel "Lokathor" Gee.）；LICENSE-ZLIB（862 B；sha256 682b4c81b85e83ce…；版权/说明：Copyright (c) 2019… |
+| 9 | byteorder | 1.5.1 | Unlicense OR MIT | pkg:cargo/byteorder@1.5.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | COPYING（126 B；sha256 01c266bced4a434d…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,081 B；sha256 0f96a83840e146e4…；版权/说明：Copyright (c) 2015 Andrew Gallant）；UNLICENSE（1,211 B；sha256 7e12e5df4bae12cb…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人… |
+| 10 | cfg-if | 1.0.0 | MIT OR Apache-2.0 | pkg:cargo/cfg-if@1.0.0 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
+| 11 | cpal | 0.18.2 | Apache-2.0 | pkg:cargo/cpal@0.18.2 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（11,357 B；sha256 c71d239df91726fc…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 12 | crc32fast | 1.5.6 | MIT OR Apache-2.0 | pkg:cargo/crc32fast@1.5.6 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（11,358 B；sha256 c6596eb7be8581c1…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,097 B；sha256 61d383b05b87d78f…；版权/说明：Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors） |
+| 13 | crypto-common | 0.1.6 | MIT OR Apache-2.0 | pkg:cargo/crypto-common@0.1.6 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,849 B；sha256 a9040321c3712d8f…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,065 B；sha256 3521672491a34794…；版权/说明：Copyright (c) 2021 RustCrypto Developers） |
+| 14 | dart-sys | 4.1.5 | MIT OR Apache-2.0 | pkg:cargo/dart-sys@4.1.5 | apps/pc/rust/Cargo.lock（normal 依赖可达） | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
+| 15 | dasp_sample | 0.11.0 | MIT OR Apache-2.0 | pkg:cargo/dasp_sample@0.11.0 | apps/pc/rust/Cargo.lock（normal 依赖可达） | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
+| 16 | data-encoding | 2.11.1 | MIT | pkg:cargo/data-encoding@2.11.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（1,121 B；sha256 b68ad1a3367b8254…；版权/说明：Copyright (c) 2015-2020 Julien Cretin） |
+| 17 | delegate-attr | 0.3.0 | MIT | pkg:cargo/delegate-attr@0.3.0 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（1,055 B；sha256 2188e6ceaf8d2214…；版权/说明：Copyright (c) 2020 Xidorn Quan） |
+| 18 | digest | 0.10.7 | MIT OR Apache-2.0 | pkg:cargo/digest@0.10.7 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,849 B；sha256 a9040321c3712d8f…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 9e0dfd2dd4173a53…；版权/说明：Copyright (c) 2017 Artyom Pavlov） |
+| 19 | extended | 0.1.0 | MIT | pkg:cargo/extended@0.1.0 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE.txt（1,052 B；sha256 25a0874d15e7c834…；版权/说明：Copyright 2022 Dietrich Epp） |
+| 20 | flate2 | 1.1.11 | MIT OR Apache-2.0 | pkg:cargo/flate2@1.1.11 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,062 B；sha256 025436edff4cfcdd…；版权/说明：Copyright (c) 2014-2026 Alex Crichton） |
+| 21 | flutter_rust_bridge | 2.13.0 | MIT | pkg:cargo/flutter_rust_bridge@2.13.0 | apps/pc/rust/Cargo.lock（normal 依赖可达） | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
+| 22 | flutter_rust_bridge_macros | 2.13.0 | MIT | pkg:cargo/flutter_rust_bridge_macros@2.13.0 | apps/pc/rust/Cargo.lock（normal 依赖可达） | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
+| 23 | futures | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures@0.3.29 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
+| 24 | futures-channel | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures-channel@0.3.29 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
+| 25 | futures-core | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures-core@0.3.29 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
+| 26 | futures-executor | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures-executor@0.3.29 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
+| 27 | futures-io | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures-io@0.3.29 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
+| 28 | futures-macro | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures-macro@0.3.29 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
+| 29 | futures-sink | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures-sink@0.3.29 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
+| 30 | futures-task | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures-task@0.3.29 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
+| 31 | futures-util | 0.3.29 | MIT OR Apache-2.0 | pkg:cargo/futures-util@0.3.29 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,874 B；sha256 275c491d6d116055…；版权/说明：Copyright (c) 2016 Alex Crichton）；LICENSE-MIT（1,094 B；sha256 6652c868f35dfe5e…；版权/说明：Copyright (c) 2016 Alex Crichton） |
+| 32 | generic-array | 0.14.7 | MIT | pkg:cargo/generic-array@0.14.7 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（1,107 B；sha256 c09aae9d3c77b531…；版权/说明：Copyright (c) 2015 Bartłomiej Kamiński） |
+| 33 | hex | 0.4.3 | MIT OR Apache-2.0 | pkg:cargo/hex@0.4.3 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（11,358 B；sha256 c6596eb7be8581c1…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,125 B；sha256 f7bdb3426d045cd5…；版权/说明：Copyright (c) 2013-2014 The Rust Project Developers.） |
+| 34 | itoa | 1.0.19 | MIT OR Apache-2.0 | pkg:cargo/itoa@1.0.19 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 35 | lazy_static | 1.4.0 | MIT OR Apache-2.0 | pkg:cargo/lazy_static@1.4.0 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 0621878e61f0d0fd…；版权/说明：Copyright (c) 2010 The Rust Project Developers） |
+| 36 | lofty | 0.26.0 | MIT OR Apache-2.0 | pkg:cargo/lofty@0.26.0 | apps/pc/rust/Cargo.lock（normal 依赖可达） | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
+| 37 | lofty_attr | 0.14.0 | MIT OR Apache-2.0 | pkg:cargo/lofty_attr@0.14.0 | apps/pc/rust/Cargo.lock（normal 依赖可达） | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
+| 38 | log | 0.4.35 | MIT OR Apache-2.0 | pkg:cargo/log@0.4.35 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 6485b8ed310d3f03…；版权/说明：Copyright (c) 2014 The Rust Project Developers） |
+| 39 | md-5 | 0.10.6 | MIT OR Apache-2.0 | pkg:cargo/md-5@0.10.6 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,849 B；sha256 a9040321c3712d8f…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,138 B；sha256 b4eb00df6e2a4d22…；版权/说明：Copyright (c) 2006-2009 Graydon Hoare） |
+| 40 | memchr | 2.6.4 | Unlicense OR MIT | pkg:cargo/memchr@2.6.4 | apps/pc/rust/Cargo.lock（normal 依赖可达） | COPYING（126 B；sha256 01c266bced4a434d…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,081 B；sha256 0f96a83840e146e4…；版权/说明：Copyright (c) 2015 Andrew Gallant）；UNLICENSE（1,211 B；sha256 7e12e5df4bae12cb…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人… |
+| 41 | miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 | pkg:cargo/miniz_oxide@0.9.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（1,213 B；sha256 4108245a1f2df9d4…；版权/说明：Copyright 2013-2014 RAD Game Tools and Valve Software）；LICENSE-APACHE.md（10,174 B；sha256 0d542e0c8804e39a…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT.md（1,212 B；sha256 799e9ca9d179295e…；版权/说明：Copy… |
+| 42 | num-complex | 0.4.6 | MIT OR Apache-2.0 | pkg:cargo/num-complex@0.4.6 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 6485b8ed310d3f03…；版权/说明：Copyright (c) 2014 The Rust Project Developers） |
+| 43 | num-traits | 0.2.19 | MIT OR Apache-2.0 | pkg:cargo/num-traits@0.2.19 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 6485b8ed310d3f03…；版权/说明：Copyright (c) 2014 The Rust Project Developers） |
+| 44 | num_cpus | 1.16.0 | MIT OR Apache-2.0 | pkg:cargo/num_cpus@1.16.0 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,044 B；sha256 0593d22d122d4bfe…；版权/说明：Copyright (c) 2015） |
+| 45 | ogg_pager | 0.8.0 | MIT OR Apache-2.0 | pkg:cargo/ogg_pager@0.8.0 | apps/pc/rust/Cargo.lock（normal 依赖可达） | Cargo.toml 声明许可证；本地无独立 LICENSE 文件 |
+| 46 | paste | 1.0.15 | MIT OR Apache-2.0 | pkg:cargo/paste@1.0.15 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 47 | pin-project-lite | 0.2.13 | Apache-2.0 OR MIT | pkg:cargo/pin-project-lite@0.2.13 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,174 B；sha256 0d542e0c8804e39a…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 48 | pin-utils | 0.1.0 | MIT OR Apache-2.0 | pkg:cargo/pin-utils@0.1.0 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,841 B；sha256 a4db788775cb25f2…；版权/说明：Copyright 2018 The pin-utils authors）；LICENSE-MIT（1,065 B；sha256 28802412d2bfbafe…；版权/说明：Copyright (c) 2018 The pin-utils authors） |
+| 49 | portable-atomic | 1.13.1 | Apache-2.0 OR MIT | pkg:cargo/portable-atomic@1.13.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,174 B；sha256 0d542e0c8804e39a…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 50 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 | pkg:cargo/proc-macro2@1.0.107 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 51 | quote | 1.0.47 | MIT OR Apache-2.0 | pkg:cargo/quote@1.0.47 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 52 | regex-lite | 0.1.9 | MIT OR Apache-2.0 | pkg:cargo/regex-lite@0.1.9 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 6485b8ed310d3f03…；版权/说明：Copyright (c) 2014 The Rust Project Developers） |
+| 53 | rustc-demangle | 0.1.23 | MIT OR Apache-2.0 | pkg:cargo/rustc-demangle@0.1.23 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,057 B；sha256 378f5840b258e277…；版权/说明：Copyright (c) 2014 Alex Crichton） |
+| 54 | serde_core | 1.0.230 | MIT OR Apache-2.0 | pkg:cargo/serde_core@1.0.230 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 55 | serde_json | 1.0.157 | MIT OR Apache-2.0 | pkg:cargo/serde_json@1.0.157 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 56 | simd-adler32 | 0.3.10 | MIT | pkg:cargo/simd-adler32@0.3.10 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE.md（1,078 B；sha256 42a35170233e83e1…；版权/说明：Copyright (c) [2021] [Marvin Countryman]） |
+| 57 | slab | 0.4.9 | MIT | pkg:cargo/slab@0.4.9 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（1,055 B；sha256 8ce0830173fdac60…；版权/说明：Copyright (c) 2019 Carl Lerche） |
+| 58 | smallvec | 1.15.1 | MIT OR Apache-2.0 | pkg:cargo/smallvec@1.15.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,072 B；sha256 0b28172679e0009b…；版权/说明：Copyright (c) 2018 The Servo Project Developers） |
+| 59 | symphonia | 0.6.1 | MPL-2.0 | pkg:cargo/symphonia@0.6.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（16,725 B；sha256 c76f740d1521b9be…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 60 | symphonia-bundle-flac | 0.6.1 | MPL-2.0 | pkg:cargo/symphonia-bundle-flac@0.6.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（16,725 B；sha256 c76f740d1521b9be…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 61 | symphonia-bundle-mp3 | 0.6.1 | MPL-2.0 | pkg:cargo/symphonia-bundle-mp3@0.6.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（16,725 B；sha256 c76f740d1521b9be…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 62 | symphonia-codec-pcm | 0.6.1 | MPL-2.0 | pkg:cargo/symphonia-codec-pcm@0.6.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（16,725 B；sha256 c76f740d1521b9be…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 63 | symphonia-common | 0.6.1 | MPL-2.0 | pkg:cargo/symphonia-common@0.6.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（16,725 B；sha256 c76f740d1521b9be…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 64 | symphonia-core | 0.6.1 | MPL-2.0 | pkg:cargo/symphonia-core@0.6.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（16,725 B；sha256 c76f740d1521b9be…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 65 | symphonia-format-riff | 0.6.1 | MPL-2.0 | pkg:cargo/symphonia-format-riff@0.6.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（16,725 B；sha256 c76f740d1521b9be…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 66 | symphonia-metadata | 0.6.1 | MPL-2.0 | pkg:cargo/symphonia-metadata@0.6.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（16,725 B；sha256 c76f740d1521b9be…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 67 | syn | 2.0.119 | MIT OR Apache-2.0 | pkg:cargo/syn@2.0.119 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 68 | syn | 3.0.10 | MIT OR Apache-2.0 | pkg:cargo/syn@3.0.10 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 69 | threadpool | 1.8.1 | MIT OR Apache-2.0 | pkg:cargo/threadpool@1.8.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（10,847 B；sha256 a60eea8175145316…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,071 B；sha256 6485b8ed310d3f03…；版权/说明：Copyright (c) 2014 The Rust Project Developers） |
+| 70 | tokio | 1.34.0 | MIT | pkg:cargo/tokio@1.34.0 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（1,062 B；sha256 1a594f153f129c2d…；版权/说明：Copyright (c) 2023 Tokio Contributors） |
+| 71 | typenum | 1.17.0 | MIT OR Apache-2.0 | pkg:cargo/typenum@1.17.0 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（17 B；sha256 db11fec9946737df…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-APACHE（10,835 B；sha256 516b24e051bf5630…；版权/说明：Copyright 2014 Paho Lurie-Gregg）；LICENSE-MIT（1,083 B；sha256 a825bd853ab71619…；版权/说明：Copyright (c) 2014 Paho Lurie-Gregg） |
+| 72 | unicode-ident | 1.0.12 | (MIT OR Apache-2.0) AND Unicode-DFS-2016 | pkg:cargo/unicode-ident@1.0.12 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-APACHE（9,723 B；sha256 62c7a1e35f564068…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；LICENSE-UNICODE（2,315 B；sha256 68f5b9f5ea36881a…；版权/说明：Copyright © 1991-… |
+| 73 | windows | 0.62.2 | MIT OR Apache-2.0 | pkg:cargo/windows@0.62.2 | apps/pc/rust/Cargo.lock（normal 依赖可达） | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 74 | windows-collections | 0.3.2 | MIT OR Apache-2.0 | pkg:cargo/windows-collections@0.3.2 | apps/pc/rust/Cargo.lock（normal 依赖可达） | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 75 | windows-core | 0.62.2 | MIT OR Apache-2.0 | pkg:cargo/windows-core@0.62.2 | apps/pc/rust/Cargo.lock（normal 依赖可达） | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 76 | windows-future | 0.3.2 | MIT OR Apache-2.0 | pkg:cargo/windows-future@0.3.2 | apps/pc/rust/Cargo.lock（normal 依赖可达） | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 77 | windows-implement | 0.60.2 | MIT OR Apache-2.0 | pkg:cargo/windows-implement@0.60.2 | apps/pc/rust/Cargo.lock（normal 依赖可达） | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 78 | windows-interface | 0.59.3 | MIT OR Apache-2.0 | pkg:cargo/windows-interface@0.59.3 | apps/pc/rust/Cargo.lock（normal 依赖可达） | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 79 | windows-link | 0.2.1 | MIT OR Apache-2.0 | pkg:cargo/windows-link@0.2.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 80 | windows-numerics | 0.3.1 | MIT OR Apache-2.0 | pkg:cargo/windows-numerics@0.3.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 81 | windows-result | 0.4.1 | MIT OR Apache-2.0 | pkg:cargo/windows-result@0.4.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 82 | windows-strings | 0.5.1 | MIT OR Apache-2.0 | pkg:cargo/windows-strings@0.5.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 83 | windows-threading | 0.2.1 | MIT OR Apache-2.0 | pkg:cargo/windows-threading@0.2.1 | apps/pc/rust/Cargo.lock（normal 依赖可达） | license-apache-2.0（11,351 B；sha256 c16f8dcf1a368b83…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人））；license-mit（1,141 B；sha256 c2cfccb812fe4821…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
+| 84 | zlib-rs | 0.6.10 | Zlib | pkg:cargo/zlib-rs@0.6.10 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（856 B；sha256 e72111c52b7d96eb…；版权/说明：(C) 2024 Trifecta Tech Foundation） |
+| 85 | zmij | 1.0.23 | MIT | pkg:cargo/zmij@1.0.23 | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE-MIT（1,023 B；sha256 23f18e03dc49df91…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
 
 ### 4.2 项目自有 Rust crate（local）（2 个）
 
-Cargo.lock 中无 `source` 的 workspace 成员，适用仓库根 MIT LICENSE，不计入第三方数量。
+发布依赖图中无 `source` 的本地 crate（root 与路径依赖成员），适用仓库根 MIT LICENSE，不计入第三方数量。
 
-| # | 组件 | 版本 | 许可证 | 来源（purl 或本地来源） | 锁文件（依赖类型） | 本地许可证文本摘要 |
+| # | 组件 | 版本 | 许可证 | 来源（purl 或本地来源） | 发布依赖图输入（锁文件） | 本地许可证文本摘要 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | pm-audio | 0.1.0 | MIT | 缺 purl；Cargo workspace package (local path) | apps/pc/rust/Cargo.lock [Cargo.lock]；native/rust_core/Cargo.lock [Cargo.lock] | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
-| 2 | pm_bridge | 0.1.0 | MIT | 缺 purl；Cargo workspace package (local path) | apps/pc/rust/Cargo.lock [Cargo.lock] | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
+| 1 | pm-audio | 0.1.0 | MIT | 缺 purl；Cargo workspace package (local path) | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
+| 2 | pm_bridge | 0.1.0 | MIT | 缺 purl；Cargo workspace package (local path) | apps/pc/rust/Cargo.lock（normal 依赖可达） | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
 
 ## 5. UNRESOLVED 清单
 
@@ -526,14 +344,28 @@ Cargo.lock 中无 `source` 的 workspace 成员，适用仓库根 MIT LICENSE，
 - 无待补或未通过的自动检查项。发布前仍需人工复核，并将本材料随发布包分发。
 - 提示：状态由 manifest、config/ffmpeg-version.txt、源码树与归档哈希、SHA256SUMS.txt 及实际二进制 -version 交叉校验得出；发布前仍须人工复核。
 
+## 8. 许可证原文包（A5）
+
+- 目录：`license-texts/<ecosystem>/<name>@<version>/`（本文件同目录下）；每个 SBOM 组件恰有一个目录，文件名保留来源原名，组件目录不含空包。
+- 清单：`license-texts/manifest.json`（schemaVersion `1.0`），按确定性规则排序，记录组件 bomRef、生态、来源类别、许可证、每个文件的相对路径、原文件名、role、字节数、SHA-256、origin 与 nested 标记；清单绑定本次 SBOM 的 `serialNumber` 与组件集合，不记录本机绝对路径或时间戳。
+- 覆盖统计：组件 **146**，文件 **266**（其中嵌套合法声明文件 **11** 个，涉及 **10** 个组件），合计 **4,051,177 B**；覆盖 SBOM `components` 的全部 145 个发布组件及 1 个 FFmpeg 组件（如适用）。
+- 来源与收集范围（A5 = 顶层许可证/附属文件 + 嵌套合法声明文件）：Dart hosted 来自 pub 缓存；Rust registry 来自 cargo registry；Flutter SDK 来自本地 Flutter SDK（`sky_engine` 的合并 `license` 较大，~1.3 MB，使用包内/LICENSE 与 SDK 根 `AUTHORS` 布局）；项目自有包使用仓库根 `LICENSE`；FFmpeg 使用 `compliance/licenses/` 下原文。pub 缓存与 cargo registry 的组件根会递归收集 basename 以 LICENSE/COPYING/UNLICENSE/NOTICE/AUTHORS/PATENTS/COPYRIGHT 开头或含 `licen[sc]e` 的文本文件（深度≤16、每组件≤64 个候选、单文件≤8 MiB；越界符号链接、二进制、空文件/超限文件跳过并记录警告），保留相对路径并标记 `nested=true`。`AUTHORS`/`NOTICE`/`PATENTS`/`COPYRIGHT` 等附属文件与嵌套文件保留原名随附，但**不**参与许可证自动识别，避免把 AUTHORS 或源码文件误当许可证。
+- 机检命令：`python docs/release/tools/validate_license_texts.py --sbom docs/release/sbom.cdx.json --license-texts docs/release/license-texts`（校验组件一一对应、文件存在与哈希/字节数、无空包/无缺失/无 UNRESOLVED）。生成器 `--strict` 与打包脚本执行同类检查；发布前必须运行。
+- **回退声明（需 A6 人工复核）**：7 个 Rust crate 的发布包未包含 LICENSE 文件，仅声明了 SPDX 许可证；`license-texts` 中对应目录使用缓存中内容经精确识别为同一许可证的标准原文替代（`origin=canonical-license-fallback`，`fallbackSource` 记录来源缓存相对路径），**不是该 crate 自带文件**：`dart-sys@4.1.5`、`dasp_sample@0.11.0`、`flutter_rust_bridge@2.13.0`、`flutter_rust_bridge_macros@2.13.0`、`lofty@0.26.0`、`lofty_attr@0.14.0`、`ogg_pager@0.8.0`。
+- 缺失/空包：无。
+- **嵌套合法声明文件（已随附，仍须 A6 人工复核）**：`dart/characters@1.4.1/third_party/Unicode_Consortium/UNICODE_LICENSE.txt`、`dart/characters@1.4.1/third_party/Wikipedia/License CC BY-SA 3.0.txt`、`dart/crypto@3.0.8/third_party/wycheproof/LICENSE`、`dart/drift@2.31.0/extension/devtools/build/assets/NOTICES`、`dart/file_selector_android@0.5.2+13/pigeons/copyright.txt`、`dart/file_selector_ios@0.5.3+7/pigeons/copyright.txt`、`dart/file_selector_linux@0.9.4+1/pigeons/copyright.txt`、`dart/file_selector_macos@0.9.5+2/pigeons/copyright.txt`、`dart/file_selector_windows@0.9.3+6/pigeons/copyright.txt`、`dart/sqlite3@2.9.4/example/custom_extension/LICENSE`、`rust/dart-sys@4.1.5/dart-sdk/LICENSE`。这些文件属于上游子组件/示例或 SDK 子目录，可能包含顶层许可证未覆盖的条款（如 CC BY-SA 3.0、Unicode 许可、NOTICES）；A5 仅保证其原文随附，不表示已作出法律判断。
+- **A6 仍未关闭**：顶层许可证与嵌套合法声明文件均已随附，但版权/归属、嵌套第三方条款（尤其 CC BY-SA 3.0 与 Unicode 许可）、多许可证判定与标准原文回退仍需所有者/法务人工复核；A5 清单完整不等于法律审查通过。
+- FFmpeg：PC sidecar 组件在 `license-texts/ffmpeg/ffmpeg@<version>/` 下单独成目录；完整可重链接/源码材料另见安装包 `licenses/ffmpeg/`，二者不互相替代。
+- Android/App 组件的许可证原文包不在本轮范围内（Android 合规未完成）。
+
 ## 附录 A：许可证全文（按 SPDX 标识去重）
 
 > 以下为代表性全文，取自本机依赖缓存；版权行属于所选代表性文件（代表性文件优先选择含版权行者；若文件内无版权行会明确标注，需查看源码头/AUTHORS/NOTICE）。各组件实际 LICENSE 文件、版权说明与 SHA-256 见 §3–§4 与 SBOM 属性。适用组件数按已解析许可证标识统计。
 
 ### 0BSD
 
-- 代表性文本：`cargo/index.crates.io-1949cf8c6b5b557f/adler-1.0.2/LICENSE-0BSD`（665 B；sha256 `861399f8c21c042b110517e76dc6b63a2b334276c8cf17412fc3c8908ca8dc17`；版权/说明：`未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）`）
-- 适用组件数：2
+- 代表性文本：`cargo/index.crates.io-1949cf8c6b5b557f/adler2-2.0.1/LICENSE-0BSD`（665 B；sha256 `861399f8c21c042b110517e76dc6b63a2b334276c8cf17412fc3c8908ca8dc17`；版权/说明：`未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）`）
+- 适用组件数：1
 
 ````text
 Copyright (C) Jonas Schievink <jonasschievink@gmail.com>
@@ -553,7 +385,7 @@ OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ### Apache-2.0
 
 - 代表性文本：`pub.dev/material_color_utilities-0.13.0/LICENSE`（11,317 B；sha256 `d103f246ef4c18dab8af0c1dcf6a8af884e5cff554da7261a48ac43c17d98f2e`；版权/说明：`Copyright 2021 Google LLC`）
-- 适用组件数：164
+- 适用组件数：71
 
 ````text
 
@@ -762,55 +594,68 @@ OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ### BSD-2-Clause
 
-- 代表性文本：`pub.dev/recase-4.1.0/LICENSE`（1,266 B；sha256 `389acee6b73f27ef83bdd997f32acc7dc12970c68fbc505284b7bf39d6d80bde`；版权/说明：`Copyright 2017 Keith Elliott`）
-- 适用组件数：3
+- 代表性文本：`pub.dev/pinyin-3.3.0/LICENSE`（1,311 B；sha256 `959dc353d2b2a9532bb54a0c8a53e9f6a1ec6bbe5e9502d7a9b438e8d407005a`；版权/说明：`Copyright (c) 2018, Sky24n`）
+- 适用组件数：1
 
 ````text
-Copyright 2017 Keith Elliott
+BSD 2-Clause License
 
-Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+Copyright (c) 2018, Sky24n
+All rights reserved.
 
-1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
 
-2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
 
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ````
 
 ### BSD-3-Clause
 
-- 代表性文本：`pub.dev/built_collection-5.1.2/LICENSE`（1,473 B；sha256 `4f1b0f444c862e8dc586122c00592538fb0e9dd6d81a5214882b25b8054f7dfa`；版权/说明：`Copyright 2015, Google Inc. All rights reserved.`）
-- 适用组件数：110
+- 代表性文本：`pub.dev/cross_file-0.3.5+5/LICENSE`（1,497 B；sha256 `420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d`；版权/说明：`Copyright 2013 The Flutter Authors`）
+- 适用组件数：41
 
 ````text
-Copyright 2015, Google Inc. All rights reserved.
+Copyright 2013 The Flutter Authors
 
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are
-met:
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
 
-   * Redistributions of source code must retain the above copyright
-notice, this list of conditions and the following disclaimer.
-   * Redistributions in binary form must reproduce the above
-copyright notice, this list of conditions and the following disclaimer
-in the documentation and/or other materials provided with the
-distribution.
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of Google Inc. nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
 
-   * Neither the name of Google Inc. nor the names of its
-contributors may be used to endorse or promote products derived from
-this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
-OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
-SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
-LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ````
 
 ### BSL-1.0
@@ -827,35 +672,29 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### MIT
 
-- 代表性文本：`cargo/index.crates.io-1949cf8c6b5b557f/coreaudio-rs-0.14.2/LICENSE-MIT`（1,043 B；sha256 `7576269ea71f767b99297934c0b2367532690f8c4badc695edf8e04ab6a1e545`；版权/说明：`Copyright (c) 2015`）
-- 适用组件数：203
+- 代表性文本：`cargo/index.crates.io-1949cf8c6b5b557f/num_cpus-1.16.0/LICENSE-MIT`（1,044 B；sha256 `0593d22d122d4bfec6407115e3907546312976f75473417aaa4c57ecd2095ae6`；版权/说明：`Copyright (c) 2015`）
+- 适用组件数：91
 
 ````text
 Copyright (c) 2015
 
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 ````
 
 ### MPL-2.0
@@ -1241,50 +1080,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 
 ### Unicode-3.0
 
-- 代表性文本：`cargo/index.crates.io-1949cf8c6b5b557f/unicode-ident-1.0.27/LICENSE-UNICODE`（1,995 B；sha256 `f7db81051789b729fea528a63ec4c938fdcb93d9d61d97dc8cc2e9df6d47f2a1`；版权/说明：`Copyright © 1991-2023 Unicode, Inc.`）
-- 适用组件数：2
-
-````text
-UNICODE LICENSE V3
-
-COPYRIGHT AND PERMISSION NOTICE
-
-Copyright © 1991-2023 Unicode, Inc.
-
-NOTICE TO USER: Carefully read the following legal agreement. BY
-DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
-SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
-TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
-DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
-
-Permission is hereby granted, free of charge, to any person obtaining a
-copy of data files and any associated documentation (the "Data Files") or
-software and any associated documentation (the "Software") to deal in the
-Data Files or Software without restriction, including without limitation
-the rights to use, copy, modify, merge, publish, distribute, and/or sell
-copies of the Data Files or Software, and to permit persons to whom the
-Data Files or Software are furnished to do so, provided that either (a)
-this copyright and permission notice appear with all copies of the Data
-Files or Software, or (b) this copyright and permission notice appear in
-associated Documentation.
-
-THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
-KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
-THIRD PARTY RIGHTS.
-
-IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
-BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
-OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
-WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
-ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
-FILES OR SOFTWARE.
-
-Except as contained in this notice, the name of a copyright holder shall
-not be used in advertising or otherwise to promote the sale, use or other
-dealings in these Data Files or Software without prior written
-authorization of the copyright holder.
-````
+- 本地未找到独立的全文样本（该标识可能只出现在合并声明等大文件中，或识别结果需人工复核）；请参考对应组件的 LICENSE 文件。
 
 ### Unicode-DFS-2016
 
@@ -1342,8 +1138,8 @@ written authorization of the copyright holder.
 
 ### Unlicense
 
-- 代表性文本：`cargo/index.crates.io-1949cf8c6b5b557f/aho-corasick-1.1.2/UNLICENSE`（1,211 B；sha256 `7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c`；版权/说明：`未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）`）
-- 适用组件数：4
+- 代表性文本：`cargo/index.crates.io-1949cf8c6b5b557f/byteorder-1.5.1/UNLICENSE`（1,211 B；sha256 `7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c`；版权/说明：`未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）`）
+- 适用组件数：2
 
 ````text
 This is free and unencumbered software released into the public domain.
@@ -1374,11 +1170,11 @@ For more information, please refer to <http://unlicense.org/>
 
 ### Zlib
 
-- 代表性文本：`cargo/index.crates.io-1949cf8c6b5b557f/miniz_oxide-0.7.1/LICENSE-ZLIB.md`（835 B；sha256 `c89bcc058da12a0fb24402b8ea4542a21515dd1da2e8c67bba4ed9bd269f1c96`；版权/说明：`Copyright (c) 2020 Frommi`）
-- 适用组件数：13
+- 代表性文本：`cargo/index.crates.io-1949cf8c6b5b557f/bytemuck-1.14.0/LICENSE-ZLIB`（862 B；sha256 `682b4c81b85e83ce6cc6e1ace38fdd97aeb4de0e972bd2b44aa0916c54af8c96`；版权/说明：`Copyright (c) 2019 Daniel "Lokathor" Gee.`）
+- 适用组件数：5
 
 ````text
-Copyright (c) 2020 Frommi
+Copyright (c) 2019 Daniel "Lokathor" Gee.
 
 This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
 
@@ -1902,51 +1698,44 @@ That's all there is to it!
 
 ## 附录 C：复现方式、SBOM 说明与已知范围限制
 
-### C.1 复现命令
+### C.1 复现命令（默认发布口径 = PC release）
 
-在仓库根目录使用 Python 3.10+（仅标准库；无网络访问）。PowerShell 示例：
+在仓库根目录使用 Python 3.10+（仅标准库；依赖图由本机 flutter/cargo 生成，或复用预生成 JSON；生成器不访问网络）。PowerShell 示例：
 
 ```powershell
-& python scripts/generate-release-compliance.py `
-  --pub-cache <pub 缓存 hosted/pub.dev> `
-  --cargo-registry <cargo registry src> `
-  --ffmpeg-compliance-dir <ffmpeg-sidecar/compliance> `
-  --out-dir docs/release `
-  --strict
+. .\scripts\env.ps1
+& python scripts/generate-release-compliance.py --scope release --strict
 ```
 
-POSIX shell 示例：
+- 默认参数等价于 `--scope release --cargo-manifest apps/pc/rust/Cargo.toml --out-dir docs/release`；本机缓存/工具链路径默认见 `docs/release/README.md` §3。
+- 工具图可替换为预生成图（离线复现）：`--dart-deps-json <flutter pub deps --json 输出>` 与 `--cargo-metadata-json <cargo metadata --format-version 1 --offline --locked --filter-platform x86_64-pc-windows-msvc --manifest-path apps/pc/rust/Cargo.toml 输出>`；生成器校验图根/版本与锁文件一致，不静默退回全量 lockfile 口径。
+- 全量审计口径（包含 dev/test/build 依赖，非发布口径）：
 
-```bash
-python3 scripts/generate-release-compliance.py \
-  --pub-cache <pub 缓存 hosted/pub.dev> \
-  --cargo-registry <cargo registry src> \
-  --ffmpeg-compliance-dir <ffmpeg-sidecar/compliance> \
-  --out-dir docs/release \
-  --strict
+```powershell
+& python scripts/generate-release-compliance.py --scope full --out-dir docs/release-full-audit --strict
 ```
 
-- 省略参数时使用脚本默认值（本机工具链布局：`D:/toolchains/cache/pub/hosted/pub.dev`、`D:/toolchains/rust/cargo/registry/src`、`D:/toolchains/flutter/flutter`、`D:/toolchains/ffmpeg-sidecar/compliance`；Flutter 根与 pub/cargo 缓存也支持环境变量与常见位置回退；project-root 默认是脚本上一级，out-dir 默认 `<project-root>/docs/release`）。
-- 其他参数：`--extra-dart-lockfile`、`--extra-cargo-lockfile`、`--include-build-tools`、`--ffmpeg-metadata`、`--no-ffmpeg-exec`、`--timestamp`、`--strict`。
-- `--strict` 在任何门禁不满足时以非零状态退出：LICENSE 校验失败、UNRESOLVED 数量大于 0、检出 GPL 类表达式或原始许可证文本白名单外命中、FFmpeg 材料状态不是 `ok`（含 manifest/版本记录/源码/哈希/二进制/SHA256SUMS 任一不一致或缺失）。根 README 检查只告警、非门禁。当前生成时 FFmpeg 状态为 `ok`。
-- 输出采用同目录临时文件 + `os.replace` 原子替换，避免中断时留下半写的通知或 SBOM。
-- 同一依赖缓存与锁定文件下输出可复现：固定排序、不写入运行时间戳；`serialNumber` 由根应用、组件与 metadata 属性的规范化 JSON 的 SHA-256 经 UUIDv5 派生；仅在显式传入 `--timestamp` 时写入 `metadata.timestamp`。
+- 全量审计不得写入 docs/release（生成器会拒绝）；其输出不产生/不校验 license-texts。
+- 其他参数：`--pub-cache`、`--cargo-registry`、`--flutter-root`、`--flutter-exe`、`--cargo-exe`、`--scope`、`--cargo-manifest`、`--dart-deps-json`、`--cargo-metadata-json`、`--ffmpeg-compliance-dir`、`--ffmpeg-metadata`、`--no-ffmpeg-exec`、`--timestamp`、`--strict`、`--extra-dart-lockfile`/`--extra-cargo-lockfile`/`--include-build-tools`（仅 full）。
+- `--strict` 在任一发布门禁不满足时退出码 2（先写出供审阅的文件）：LICENSE 校验失败、UNRESOLVED > 0、检出 GPL 类表达式、原始许可证文本白名单外阻断命中、FFmpeg 不 `ok`、发布依赖图/锁文件版本不一致或图缺失、许可证原文包组件缺失/空包/无许可证原文。README 一致性检查仅告警。
+- 输出采用同目录临时文件 + `os.replace` 原子替换；license-texts 先写入临时目录再原子替换。固定排序、不写运行时间戳；仅在显式 `--timestamp` 时写 `metadata.timestamp`；`serialNumber` 由根应用、组件与 metadata 属性规范化 JSON 的 SHA-256 经 UUIDv5 派生。
 
-### C.2 SBOM（`sbom.cdx.json`）说明
+### C.2 SBOM（`sbom.cdx.json`）与许可证原文包（`license-texts/`）说明
 
-- 格式：CycloneDX 1.5 JSON（按官方 specification tag 1.5 / commit `c320fc0f0b46873864927d9d5684eea7ba439728` 的 `bom-1.5.schema.json`、`spdx.schema.json` v1.0-3.21、`jsf-0.82.schema.json` 校验；schema 文件未随仓库分发，校验步骤与固定 SHA-256 见 `docs/release/README.md`）；`metadata.component` 为根应用 `personal-music`（版本取自 `apps/pc/pubspec.yaml`，Android 版本记入属性）；`components` 共 327 个 = 锁定文件唯一组件 326 个 + FFmpeg sidecar 组件 1 个（锁定组件对账见 §1.2，FFmpeg 见 §7）。
-- `bom-ref` 规则：`{source-kind}/{name}@{version}`（例如 `hosted/args@2.7.0`、`registry/serde@1.0.0`；path/local 如重名则追加路径区分）。
-- `purl`：hosted 为 `pkg:pub/<name>@<version>`，crates.io registry 为 `pkg:cargo/<name>@<version>`；SDK、path、local 与未知来源没有可用的注册表 purl，均在 `properties` 中以 `pm:purl-status=MISSING: ...` 明确记录，不编造 purl。
-- `licenses`：Rust 优先写 `Cargo.toml` 的 SPDX 表达式（`expression`）；Dart 文本识别出一个许可证时写 `license.id`，识别出多个家族时写多个 `license.id`/`license.name` 并在 `pm:license-multi-note` 中说明“非 OR/AND 法律结论，需人工判定”；项目自有包为 MIT；CycloneDX 1.5 SPDX 枚举外的标识（`Unicode-3.0`）用 `license.name` 表示；`UNRESOLVED` 组件不写 `licenses`，并写 `pm:license-status=UNRESOLVED` 与 `pm:unresolved-reason`。
-- `hashes`：当多个锁定文件对同一 hosted 包/crate 给出一致 SHA-256 时写入（来自 pubspec.lock 的 sha256 或 Cargo.lock 的 checksum）；不要求文件级哈希。
-- `properties` 记录：生态、来源类型、第三方/自有/sdk 范围、许可证识别方式、锁文件及依赖类型、本地缓存相对路径、许可证文件名与完整 SHA-256、purl 状态、UNRESOLVED 原因、Flutter SDK 版本等。
-- FFmpeg：PC sidecar 在状态 `ok` 时作为 `FFmpeg` 组件（`bom-ref=ffmpeg-sidecar@<version>`、`purl=pkg:generic/ffmpeg@<version>`、`licenses=[{"expression":"LGPL-2.1-or-later"}]`、两个二进制的 SHA-256、来源 externalReferences、configure/重链接材料/源码归档/校验结果属性）包含在 `components` 中；状态非 `ok` 时不纳入且 `--strict` 失败。Android Media3 FFmpeg 扩展仍不在本 SBOM 内。
-- 依赖范围：`components` 是 lockfile 全集（含 dev/test/build 依赖），不是最终随包分发的精确集合；`pm:dependency-kinds`/`pm:direct-dev-only` 标注 Dart 依赖类型，S5-03 需按 release 依赖图拆分。
-- FFmpeg 组件的 `hashes` 来自实际读取的二进制的 SHA-256；lockfile 组件的 `hashes` 来自 lockfile 的 sha256/checksum；不要求文件级哈希。
+- 格式：CycloneDX 1.5 JSON（固定 specification tag 1.5 / commit `c320fc0f0b46873864927d9d5684eea7ba439728` 的 schema，校验步骤与固定 SHA-256 见 `docs/release/README.md` §5）；`metadata.component` 为根应用 `personal-music`（版本取自 `apps/pc/pubspec.yaml`）；`components` 共 146 个 = 发布范围组件 145 个 + FFmpeg sidecar 组件 1 个，与 §1.2 对账。
+- Scope 元数据：`metadata.properties` 记录 `pm:scope-mode=release`、发布范围与输入、Dart/Rust 依赖图规范化 SHA-256、候选/可达/排除数量与排除明细、许可证原文包路径与计数；组件属性 `pm:release-scope=included`、`pm:release-selection` 标明 Dart 运行期闭包或 Rust normal 闭包。
+- `bom-ref` 规则：`{source-kind}/{name}@{version}`（例如 `hosted/args@2.7.0`、`registry/...`；重复时追加路径）；purl 规则与全量口径相同（hosted `pkg:pub`、crates.io `pkg:cargo`；SDK/path/local 无 purl 并在属性中明确说明缺失）。
+- `licenses`：Rust 优先 `Cargo.toml` 的 SPDX 表达式；Dart 识别出的单/多许可证家族分别写入 `license.id`（`Unicode-3.0` 用 `license.name`）并附 `pm:license-multi-note`（多许可证不表示 SPDX OR/AND 结论）；项目自有包为 MIT；UNRESOLVED 不写 licenses。
+- 组件属性记录：生态、来源类型、第三方/自有/sdk、许可证识别方式、发布图可达性、锁文件及原始 dependency 标记、缓存相对路径、许可证文件与 SHA-256、Flutter SDK 版本、A5 回退标记（如有）等。
+- FFmpeg：状态 `ok` 时作为 `FFmpeg` 组件（`bom-ref=ffmpeg-sidecar@<version>`、`purl=pkg:generic/ffmpeg@<version>`、`licenses=[{"expression":"LGPL-2.1-or-later"}]`、两个二进制 SHA-256、externalReferences、configure/重链接/源码归档等属性）进入 `components`；否则不纳入且 `--strict` 失败。Android Media3 FFmpeg 扩展不在此 SBOM。
+- 许可证原文包：`license-texts/<ecosystem>/<name>@<version>/...` 与 `license-texts/manifest.json`；manifest 的 `components` 与 SBOM `components` 一一对应（bomRef/name/version），并绑定 SBOM `serialNumber`；manifest 记录每个文件相对路径、原文件名、role、bytes、sha256、origin、来源相对路径，不含本机绝对路径/时间戳。
+- 依赖范围：`components` 仅是发布依赖图可达组件（Dart 运行期闭包 + Rust normal 闭包 + FFmpeg），不包含 dev/test/build-only 组件；全量 lockfile 审计请用 `--scope full` 输出到独立目录，不能作为发布 SBOM。
 
 ### C.3 当前已知限制
 
-- Dart 许可证依赖 `LICENSE*` 文本启发式识别；Rust 依赖 `Cargo.toml` 声明；两者均需发布前人工复核。`UNRESOLVED` 为 0 个。
+- Dart 许可证依赖 `LICENSE*` 文本启发式识别（多许可证仅列家族，不代表 OR/AND 结论）；Rust 依赖 `Cargo.toml` 声明与本地缓存文件；两者均需发布前人工复核。`UNRESOLVED` 为 0 个。
+- A5 许可证原文包中有 7 个 Rust crate 的发布包不带 LICENSE 文件，使用缓存中同一许可证的标准原文替代（`origin=canonical-license-fallback`）；不是该 crate 自带文件，需 A6 人工复核：dart-sys@4.1.5、dasp_sample@0.11.0、flutter_rust_bridge@2.13.0、flutter_rust_bridge_macros@2.13.0、lofty@0.26.0、lofty_attr@0.14.0、ogg_pager@0.8.0。
+- Rust 发布图根为 `apps/pc/rust/Cargo.toml`（pm_bridge，cargokit 实际构建根），不是 `native/rust_core` 单根；后者会漏掉 pm_bridge/flutter_rust_bridge 等并可能出现版本错配。
 - 未解析 Android Gradle/Maven 依赖，也未纳入 Android Media3 FFmpeg 扩展（P1，Android 发布阻塞）；未做完整二进制扫描或源码级许可证审计。
-- schema 校验依赖外部临时安装的 `jsonschema` 与固定版本 schema 文件，生成器本身只用标准库；离线环境可按 README 的固定 SHA-256 缓存 schema 后再校验。
-- 计数依据本次运行时的锁定文件快照；依赖升级或新增包后必须重新运行并重新生成证据。
+- schema 校验依赖外部临时安装的 `jsonschema` 与固定版本 schema 文件；离线环境可按 README 的固定 SHA-256 缓存 schema 后校验。
+- 计数依据本次运行时的依赖图与锁定文件快照；依赖升级、flutter/cargo 重新解析或新增包后必须重新运行并重新生成证据。
