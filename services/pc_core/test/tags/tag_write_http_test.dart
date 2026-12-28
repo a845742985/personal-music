@@ -172,9 +172,11 @@ void main() {
         final infoResult = await h.info();
         expect(infoResult.statusCode, 200);
         final info = ServerInfo.fromJson(infoResult.json);
-        expect(info.apiVersion, 's2-05');
+        expect(info.apiVersion, ApiMetadata.apiVersion);
         expect(info.capabilities.tagEdit, isTrue);
         expect(info.capabilities.upload, isFalse);
+        expect(info.capabilities.library, isFalse);
+        expect(info.capabilities.playlists, isFalse);
         expect(
           (infoResult.json! as Map<String, Object?>)['capabilities'],
           containsPair('tagEdit', true),

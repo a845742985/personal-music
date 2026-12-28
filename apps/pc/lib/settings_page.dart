@@ -10,6 +10,8 @@ import 'package:personal_music_pc/about/about_section.dart';
 import 'package:personal_music_pc/app_info.dart';
 import 'package:personal_music_pc/playback/output_device.dart';
 import 'package:personal_music_pc/playback/playback_controller.dart';
+import 'package:personal_music_pc/remote/remote_access_host.dart';
+import 'package:personal_music_pc/remote/remote_access_section.dart';
 import 'package:personal_music_pc/update/external_opener.dart';
 import 'package:personal_music_pc/upload/upload_recovery_controller.dart';
 import 'package:personal_music_pc/upload/upload_settings_section.dart';
@@ -36,6 +38,7 @@ class SettingsPage extends StatefulWidget {
     this.rescanUploadRoot,
     this.uploadClock,
     this.onLibraryChanged,
+    this.remoteAccess,
   });
 
   final PlaybackController controller;
@@ -92,6 +95,10 @@ class SettingsPage extends StatefulWidget {
   /// Notifies the shell that the library may have changed (new upload root
   /// rescanned, upload task re-ingested or recovered).
   final VoidCallback? onLibraryChanged;
+
+  /// Optional embedded remote-access host. Null (existing tests and embedded
+  /// uses) hides the 远程访问 section entirely and never starts a server.
+  final RemoteAccessHost? remoteAccess;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -209,6 +216,10 @@ class _SettingsPageState extends State<SettingsPage> {
                   clock: widget.uploadClock,
                   onLibraryChanged: widget.onLibraryChanged,
                 ),
+                const SizedBox(height: 24),
+              ],
+              if (widget.remoteAccess != null) ...<Widget>[
+                RemoteAccessSection(host: widget.remoteAccess!),
                 const SizedBox(height: 24),
               ],
               Text('播放与音效', style: Theme.of(context).textTheme.titleMedium),

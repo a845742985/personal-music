@@ -89,6 +89,8 @@ class ServerCapabilities {
     this.etag = true,
     this.upload = false,
     this.tagEdit = false,
+    this.library = false,
+    this.playlists = false,
   });
 
   final bool pairing;
@@ -104,6 +106,15 @@ class ServerCapabilities {
   /// injected). Absent in old servers, which clients must treat as `false`.
   final bool tagEdit;
 
+  /// Library, album, cover and production-stream endpoints are mounted and
+  /// usable (a library store is injected). Absent in old servers, which
+  /// clients must treat as `false`.
+  final bool library;
+
+  /// Playlist endpoints are mounted and usable. Absent in old servers, which
+  /// clients must treat as `false`.
+  final bool playlists;
+
   Map<String, Object?> toJson() => <String, Object?>{
     'pairing': pairing,
     'bearerAuth': bearerAuth,
@@ -111,6 +122,8 @@ class ServerCapabilities {
     'etag': etag,
     'upload': upload,
     'tagEdit': tagEdit,
+    'library': library,
+    'playlists': playlists,
   };
 
   factory ServerCapabilities.fromJson(Object? json) {
@@ -141,6 +154,8 @@ class ServerCapabilities {
       etag: readRequired('etag'),
       upload: readOptional('upload'),
       tagEdit: readOptional('tagEdit'),
+      library: readOptional('library'),
+      playlists: readOptional('playlists'),
     );
   }
 }

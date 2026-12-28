@@ -50,9 +50,10 @@ void main() {
   });
 
   group('ApiMetadata and token shape', () {
-    test('advertises the probe contract', () {
+    test('advertises the S3-02 contract revision', () {
       expect(ApiMetadata.serviceName, 'personal-music-pc-core');
-      expect(ApiMetadata.apiVersion, 's2-05');
+      expect(ApiMetadata.serviceVersion, '0.1.0-s3.02');
+      expect(ApiMetadata.apiVersion, 's3-02');
       expect(ApiMetadata.bearerScheme, 'Bearer');
     });
 
@@ -269,6 +270,8 @@ void main() {
         'etag': true,
         'upload': false,
         'tagEdit': false,
+        'library': false,
+        'playlists': false,
       });
 
       final parsed = ServerInfo.fromJson(jsonDecode(jsonEncode(json)));
@@ -279,6 +282,8 @@ void main() {
       expect(parsed.capabilities.etag, isTrue);
       expect(parsed.capabilities.upload, isFalse);
       expect(parsed.capabilities.tagEdit, isFalse);
+      expect(parsed.capabilities.library, isFalse);
+      expect(parsed.capabilities.playlists, isFalse);
     });
 
     test('accepts new capabilities and defaults missing ones to false', () {
@@ -292,6 +297,8 @@ void main() {
       });
       expect(current.upload, isTrue);
       expect(current.tagEdit, isFalse);
+      expect(current.library, isFalse);
+      expect(current.playlists, isFalse);
       final legacy = ServerCapabilities.fromJson(<String, Object?>{
         'pairing': true,
         'bearerAuth': true,
@@ -300,6 +307,8 @@ void main() {
       });
       expect(legacy.upload, isFalse);
       expect(legacy.tagEdit, isFalse);
+      expect(legacy.library, isFalse);
+      expect(legacy.playlists, isFalse);
       for (final bad in <Object?>[1, 'yes']) {
         expect(
           () => ServerCapabilities.fromJson(<String, Object?>{

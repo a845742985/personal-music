@@ -410,13 +410,20 @@ packages:
       relative: true
     source: path
     version: "0.0.1"
+  pm_client:
+    dependency: "direct dev"
+    description:
+      path: "../../packages/pm_client"
+      relative: true
+    source: path
+    version: "0.1.0"
   pm_contract:
     dependency: transitive
     description:
       path: "../../packages/pm_contract"
       relative: true
     source: path
-    version: "0.0.1-s0.6"
+    version: "0.1.0-s3.02"
   pm_domain:
     dependency: "direct main"
     description:

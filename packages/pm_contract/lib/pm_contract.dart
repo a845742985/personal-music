@@ -6,6 +6,7 @@ library;
 
 export 'src/api.dart';
 export 'src/error_codes.dart';
+export 'src/library.dart';
 export 'src/models.dart';
 export 'src/tag_edit.dart';
 export 'src/upload.dart';

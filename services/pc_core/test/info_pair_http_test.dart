@@ -27,6 +27,8 @@ void main() {
       expect(info.capabilities.etag, isTrue);
       expect(info.capabilities.upload, isFalse);
       expect(info.capabilities.tagEdit, isFalse);
+      expect(info.capabilities.library, isFalse);
+      expect(info.capabilities.playlists, isFalse);
 
       final map = res.json! as Map<String, dynamic>;
       expect(map.keys.toSet(), <String>{
@@ -44,6 +46,8 @@ void main() {
         'etag',
         'upload',
         'tagEdit',
+        'library',
+        'playlists',
       });
 
       expect(res.body, isNot(contains(testPin)));

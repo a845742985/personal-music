@@ -359,7 +359,7 @@ packages:
       path: "../../packages/pm_contract"
       relative: true
     source: path
-    version: "0.0.1-s0.6"
+    version: "0.1.0-s3.02"
   pool:
     dependency: transitive
     description:

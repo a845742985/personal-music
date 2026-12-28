@@ -13,6 +13,10 @@ abstract final class ApiErrorCodes {
   static const String rangeNotSatisfiable = 'RANGE_NOT_SATISFIABLE';
   static const String internalError = 'INTERNAL_ERROR';
 
+  // Library/playlist protocol (S3-02). INVALID_CURSOR is returned with HTTP
+  // 400 for malformed, tampered or cross-store page cursors.
+  static const String invalidCursor = 'INVALID_CURSOR';
+
   // Upload protocol (S2-05 / PC9).
   static const String uploadInvalidFileName = 'UPLOAD_INVALID_FILE_NAME';
   static const String uploadForbiddenRemote = 'UPLOAD_FORBIDDEN_REMOTE';
@@ -49,8 +53,9 @@ abstract final class ApiErrorCodes {
   static const String encodingUnverified = 'ENCODING_UNVERIFIED';
   static const String sharedFileReadonly = 'SHARED_FILE_READONLY';
 
-  /// Remote address rejected for tag edit endpoints (HTTP 403). Upload
-  /// endpoints keep their historical `UPLOAD_FORBIDDEN_REMOTE` code.
+  /// Remote address rejected for authenticated data endpoints: library,
+  /// cover, playlist and production-stream endpoints, and tag edit (HTTP 403).
+  /// Upload endpoints keep their historical `UPLOAD_FORBIDDEN_REMOTE` code.
   static const String forbiddenRemote = 'FORBIDDEN_REMOTE';
 
   /// Not enough free space for the temporary copy (HTTP 507).

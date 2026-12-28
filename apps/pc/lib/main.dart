@@ -2,11 +2,16 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:pc_core/pc_core.dart';
 import 'package:personal_music_pc/app_info.dart';
 import 'package:personal_music_pc/home_shell.dart';
 import 'package:personal_music_pc/pc_data_directory.dart';
 import 'package:personal_music_pc/playback/output_device.dart';
+import 'package:personal_music_pc/remote/remote_access_host.dart';
+import 'package:personal_music_pc/remote/remote_access_prefs.dart';
+import 'package:personal_music_pc/remote/remote_host_controller.dart';
 import 'package:personal_music_pc/src/rust/frb_generated.dart';
+import 'package:personal_music_pc/tag_write/tag_write_platform_frb.dart';
 import 'package:personal_music_pc/update/file_update_prefs_store.dart';
 import 'package:personal_music_pc/update/http_update_transport.dart';
 import 'package:personal_music_pc/upload/upload_platform_frb.dart';
@@ -72,7 +77,31 @@ class _PersonalMusicPcAppState extends State<PersonalMusicPcApp> {
         outputMonitor: const FrbOutputMonitor(),
         updateController: widget.updateController,
         uploadPlatform: const FrbUploadPlatform(),
+        remoteAccessFactory: _createRemoteAccessHost,
       ),
     );
   }
+}
+
+/// Production remote-access host factory: persists `remote_access.json` in the
+/// PC data directory and wires the real tag write service (cover stages in
+/// `<dataDir>/cover-stages`). The service stays disabled until the user
+/// enables it (or a previously saved `enabled=true` is loaded).
+RemoteAccessHost _createRemoteAccessHost({
+  required LibraryStore store,
+  required UploadService? uploadService,
+  required String dataDir,
+}) {
+  return RemoteHostController(
+    store: store,
+    uploadService: uploadService,
+    tagWriteService: TagWriteService(
+      store: store,
+      platform: const FrbTagWritePlatform(),
+      coverStageDir: p.join(dataDir, 'cover-stages'),
+    ),
+    prefs: FileRemoteAccessPrefsStore(
+      File(p.join(dataDir, FileRemoteAccessPrefsStore.fileName)),
+    ),
+  );
 }

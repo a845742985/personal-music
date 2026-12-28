@@ -1,13 +1,19 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:path/path.dart' as p;
 import 'package:pm_contract/pm_contract.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_router/shelf_router.dart';
 
 import 'config.dart';
+import 'library/errors.dart';
+import 'library/library_store.dart';
+import 'library/models.dart';
 import 'media.dart';
 import 'pairing.dart';
 import 'range.dart';
@@ -25,10 +31,12 @@ class PcCoreServer {
     UploadService? uploadService,
     UploadRemoteAddressResolver? uploadRemoteAddressResolver,
     TagWriteService? tagWriteService,
+    LibraryStore? libraryStore,
   }) : _logSink = logSink ?? _defaultLogSink,
        _now = now ?? DateTime.now,
        _uploadService = uploadService,
        _tagWriteService = tagWriteService,
+       _libraryStore = libraryStore,
        _uploadRemoteAddressResolver =
            uploadRemoteAddressResolver ?? defaultUploadRemoteAddressResolver;
 
@@ -37,15 +45,30 @@ class PcCoreServer {
   final DateTime Function() _now;
   final UploadService? _uploadService;
   final TagWriteService? _tagWriteService;
+  final LibraryStore? _libraryStore;
   final UploadRemoteAddressResolver _uploadRemoteAddressResolver;
 
   HttpServer? _httpServer;
   TrackRepository? _tracks;
-  late PairingService _pairing;
+  PairingService? _pairing;
+  final LinkedHashMap<String, _IdempotencyEntry> _idempotentWrites =
+      LinkedHashMap<String, _IdempotencyEntry>();
+  Future<void> _playlistWriteTail = Future<void>.value();
 
   static const String _streamTemplate = '/api/stream/<trackId>';
   static const String _unmatchedTemplate = '<unmatched>';
   static const int _maxPairBodyBytes = 4096;
+  static const int _maxIdempotentWrites = 512;
+  static const int _maxPlaylistWriteBodyBytes = 256 * 1024;
+
+  static const Map<String, String> _productionStreamContentTypes =
+      <String, String>{
+        'mp3': 'audio/mpeg',
+        'flac': 'audio/flac',
+        'wav': 'audio/wav',
+        'ape': 'audio/x-ape',
+        'opus': 'audio/ogg',
+      };
 
   /// Capability reasons that surface as the 409 error code itself instead of
   /// the umbrella `NOT_WRITABLE` code.
@@ -90,15 +113,24 @@ class PcCoreServer {
   /// Loads the media snapshot and starts listening.
   Future<void> start() async {
     if (_httpServer != null) throw StateError('Server is already started.');
-    final tracks = await TrackRepository.load(config.mediaPath);
-    _tracks = tracks;
-    _pairing = PairingService(
+    final store = _libraryStore;
+    final mediaPath = config.mediaPath;
+    if (store == null && (mediaPath == null || mediaPath.trim().isEmpty)) {
+      throw StateError(
+        'A library store or a media path is required to start the server.',
+      );
+    }
+    final tracks = store == null
+        ? await TrackRepository.load(mediaPath!)
+        : null;
+    final pairing = PairingService(
       pin: config.pin,
       pinTtl: config.pinTtl,
       maxPinAttempts: config.maxPinAttempts,
       lockDuration: config.lockDuration,
       now: _now,
     );
+    final trackCount = tracks?.length ?? await store!.countTracks();
     final uploadService = _uploadService;
     if (uploadService != null) {
       await uploadService.recoverAndCleanup();
@@ -110,17 +142,29 @@ class PcCoreServer {
       await tagWriteService.recover();
     }
     final router = _buildRouter();
-    final server = await shelf_io.serve(
-      router.call,
-      config.host,
-      config.port,
-      poweredByHeader: null,
-    );
+    HttpServer? server;
+    try {
+      server = await shelf_io.serve(
+        router.call,
+        config.host,
+        config.port,
+        poweredByHeader: null,
+      );
+    } catch (_) {
+      // A failed start must not leave a listener or half-initialized pairing
+      // state behind; a later start() can be attempted again.
+      if (server != null) await server.close(force: true);
+      _pairing = null;
+      _tracks = null;
+      rethrow;
+    }
+    _pairing = pairing;
+    _tracks = tracks;
     _httpServer = server;
     final host = config.host.contains(':') ? '[${config.host}]' : config.host;
     _log(
       'pc_core listening on http://$host:${server.port} '
-      '(tracks: ${tracks.length})',
+      '(tracks: $trackCount)',
     );
   }
 
@@ -131,7 +175,41 @@ class PcCoreServer {
     if (server != null) await server.close(force: force);
   }
 
+  /// Snapshot of pairing state for the local host UI. Throws [StateError]
+  /// before [start] or after [close].
+  PairingSnapshot get pairingSnapshot {
+    _ensureStarted();
+    return _pairing!.snapshot;
+  }
+
+  /// Replaces the pairing PIN (and resets its TTL, consumption, failure count
+  /// and lockout) while keeping already paired sessions valid. Throws
+  /// [StateError] before [start] or after [close].
+  void rotatePairingPin(String pin) {
+    _ensureStarted();
+    _pairing!.rotatePin(pin);
+  }
+
+  /// Immediately revokes one paired session by its local opaque id. Returns
+  /// whether the session existed. Throws [StateError] when not started.
+  bool revokePairedSession(String id) {
+    _ensureStarted();
+    return _pairing!.revokeSession(id);
+  }
+
+  /// Immediately revokes all paired sessions and returns how many existed.
+  /// Throws [StateError] when not started.
+  int revokeAllPairedSessions() {
+    _ensureStarted();
+    return _pairing!.revokeAllSessions();
+  }
+
+  void _ensureStarted() {
+    if (_httpServer == null) throw StateError('Server is not started.');
+  }
+
   Router _buildRouter() {
+    final production = _libraryStore != null;
     final router =
         Router(
             notFoundHandler: (Request request) => _logged(
@@ -182,7 +260,7 @@ class PcCoreServer {
             (Request request) => _logged(
               request,
               _streamTemplate,
-              () async => _methodNotAllowed('GET'),
+              () async => _methodNotAllowed(production ? 'GET, HEAD' : 'GET'),
             ),
           );
     if (_uploadService != null) {
@@ -312,7 +390,271 @@ class PcCoreServer {
           ),
         );
     }
+    if (production) {
+      _mountLibraryRoutes(router);
+    }
     return router;
+  }
+
+  /// Mounts the S3-02 production data endpoints. Only called when a
+  /// [LibraryStore] is injected; every route authenticates and applies the
+  /// production remote-address allow-list before touching the store.
+  void _mountLibraryRoutes(Router router) {
+    const tracks = ApiPaths.libraryTracks;
+    final trackTemplate = '${ApiPaths.libraryTracksPrefix}<trackId>';
+    final coverTemplate = '${ApiPaths.libraryTracksPrefix}<trackId>/cover';
+    const albums = ApiPaths.libraryAlbums;
+    const playlists = ApiPaths.playlists;
+    final playlistTemplate = '${ApiPaths.playlistsPrefix}<playlistId>';
+    final playlistItemsTemplate = '$playlistTemplate/items';
+    final playlistItemsRemoveTemplate = '$playlistTemplate/items/remove';
+
+    Response methodNotAllowed(String template, String allow) => _errorResponse(
+      405,
+      ApiErrorCodes.methodNotAllowed,
+      'Method not allowed.',
+      headers: <String, String>{'allow': allow},
+    );
+
+    // Explicit HEAD handlers must be registered before GET because
+    // shelf_router otherwise routes HEAD to the GET handler.
+    router
+      ..head(
+        tracks,
+        (Request request) => _logged(
+          request,
+          ApiPaths.libraryTracksTemplate,
+          () async => methodNotAllowed(ApiPaths.libraryTracksTemplate, 'GET'),
+        ),
+      )
+      ..get(
+        tracks,
+        (Request request) => _loggedData(
+          request,
+          ApiPaths.libraryTracksTemplate,
+          () => _handleLibraryTracks(request),
+        ),
+      )
+      ..all(
+        tracks,
+        (Request request) => _logged(
+          request,
+          ApiPaths.libraryTracksTemplate,
+          () async => methodNotAllowed(ApiPaths.libraryTracksTemplate, 'GET'),
+        ),
+      )
+      ..head(
+        trackTemplate,
+        (Request request) => _logged(
+          request,
+          ApiPaths.libraryTrackTemplate,
+          () async => methodNotAllowed(ApiPaths.libraryTrackTemplate, 'GET'),
+        ),
+      )
+      ..get(trackTemplate, (Request request) {
+        final trackId = request.params['trackId']!;
+        return _loggedData(
+          request,
+          ApiPaths.libraryTrackTemplate,
+          () => _handleLibraryTrack(trackId),
+        );
+      })
+      ..all(
+        trackTemplate,
+        (Request request) => _logged(
+          request,
+          ApiPaths.libraryTrackTemplate,
+          () async => methodNotAllowed(ApiPaths.libraryTrackTemplate, 'GET'),
+        ),
+      )
+      ..head(
+        coverTemplate,
+        (Request request) => _logged(
+          request,
+          ApiPaths.libraryTrackCoverTemplate,
+          () async =>
+              methodNotAllowed(ApiPaths.libraryTrackCoverTemplate, 'GET'),
+        ),
+      )
+      ..get(coverTemplate, (Request request) {
+        final trackId = request.params['trackId']!;
+        return _loggedData(
+          request,
+          ApiPaths.libraryTrackCoverTemplate,
+          () => _handleLibraryCover(request, trackId),
+        );
+      })
+      ..all(
+        coverTemplate,
+        (Request request) => _logged(
+          request,
+          ApiPaths.libraryTrackCoverTemplate,
+          () async =>
+              methodNotAllowed(ApiPaths.libraryTrackCoverTemplate, 'GET'),
+        ),
+      )
+      ..head(
+        albums,
+        (Request request) => _logged(
+          request,
+          ApiPaths.libraryAlbumsTemplate,
+          () async => methodNotAllowed(ApiPaths.libraryAlbumsTemplate, 'GET'),
+        ),
+      )
+      ..get(
+        albums,
+        (Request request) => _loggedData(
+          request,
+          ApiPaths.libraryAlbumsTemplate,
+          _handleLibraryAlbums,
+        ),
+      )
+      ..all(
+        albums,
+        (Request request) => _logged(
+          request,
+          ApiPaths.libraryAlbumsTemplate,
+          () async => methodNotAllowed(ApiPaths.libraryAlbumsTemplate, 'GET'),
+        ),
+      )
+      ..head(
+        playlists,
+        (Request request) => _logged(
+          request,
+          ApiPaths.playlistsTemplate,
+          () async => methodNotAllowed(ApiPaths.playlistsTemplate, 'GET, POST'),
+        ),
+      )
+      ..get(
+        playlists,
+        (Request request) => _loggedData(
+          request,
+          ApiPaths.playlistsTemplate,
+          _handleListPlaylists,
+        ),
+      )
+      ..post(
+        playlists,
+        (Request request) => _loggedData(
+          request,
+          ApiPaths.playlistsTemplate,
+          () => _handleCreatePlaylist(request),
+        ),
+      )
+      ..all(
+        playlists,
+        (Request request) => _logged(
+          request,
+          ApiPaths.playlistsTemplate,
+          () async => methodNotAllowed(ApiPaths.playlistsTemplate, 'GET, POST'),
+        ),
+      )
+      ..head(
+        playlistItemsRemoveTemplate,
+        (Request request) => _logged(
+          request,
+          ApiPaths.playlistItemsRemoveTemplate,
+          () async =>
+              methodNotAllowed(ApiPaths.playlistItemsRemoveTemplate, 'POST'),
+        ),
+      )
+      ..post(playlistItemsRemoveTemplate, (Request request) {
+        final playlistId = request.params['playlistId']!;
+        return _loggedData(
+          request,
+          ApiPaths.playlistItemsRemoveTemplate,
+          () => _handleRemovePlaylistItems(request, playlistId),
+        );
+      })
+      ..all(
+        playlistItemsRemoveTemplate,
+        (Request request) => _logged(
+          request,
+          ApiPaths.playlistItemsRemoveTemplate,
+          () async =>
+              methodNotAllowed(ApiPaths.playlistItemsRemoveTemplate, 'POST'),
+        ),
+      )
+      ..head(
+        playlistItemsTemplate,
+        (Request request) => _logged(
+          request,
+          ApiPaths.playlistItemsTemplate,
+          () async => methodNotAllowed(ApiPaths.playlistItemsTemplate, 'POST'),
+        ),
+      )
+      ..post(playlistItemsTemplate, (Request request) {
+        final playlistId = request.params['playlistId']!;
+        return _loggedData(
+          request,
+          ApiPaths.playlistItemsTemplate,
+          () => _handleAddPlaylistItems(request, playlistId),
+        );
+      })
+      ..all(
+        playlistItemsTemplate,
+        (Request request) => _logged(
+          request,
+          ApiPaths.playlistItemsTemplate,
+          () async => methodNotAllowed(ApiPaths.playlistItemsTemplate, 'POST'),
+        ),
+      )
+      ..head(
+        playlistTemplate,
+        (Request request) => _logged(
+          request,
+          ApiPaths.playlistTemplate,
+          () async =>
+              methodNotAllowed(ApiPaths.playlistTemplate, 'GET, PATCH, DELETE'),
+        ),
+      )
+      ..get(playlistTemplate, (Request request) {
+        final playlistId = request.params['playlistId']!;
+        return _loggedData(
+          request,
+          ApiPaths.playlistTemplate,
+          () => _handleGetPlaylist(playlistId),
+        );
+      })
+      ..patch(playlistTemplate, (Request request) {
+        final playlistId = request.params['playlistId']!;
+        return _loggedData(
+          request,
+          ApiPaths.playlistTemplate,
+          () => _handleUpdatePlaylist(request, playlistId),
+        );
+      })
+      ..delete(playlistTemplate, (Request request) {
+        final playlistId = request.params['playlistId']!;
+        return _loggedData(
+          request,
+          ApiPaths.playlistTemplate,
+          () => _handleDeletePlaylist(request, playlistId),
+        );
+      })
+      ..all(
+        playlistTemplate,
+        (Request request) => _logged(
+          request,
+          ApiPaths.playlistTemplate,
+          () async =>
+              methodNotAllowed(ApiPaths.playlistTemplate, 'GET, PATCH, DELETE'),
+        ),
+      );
+  }
+
+  /// Wraps a production data handler: Bearer auth first (401), then the
+  /// loopback/private/link-local remote allow-list (403), then the handler.
+  Future<Response> _loggedData(
+    Request request,
+    String template,
+    Future<Response> Function() handler,
+  ) {
+    return _logged(request, template, () async {
+      _authenticate(request);
+      _ensureRemoteAllowed(request, _forbiddenDataRemote);
+      return handler();
+    });
   }
 
   /// Wraps one route handler so that request logs contain only the method,
@@ -340,6 +682,8 @@ class PcCoreServer {
         failure.message,
         headers: failure.headers,
       );
+    } on LibraryException catch (error) {
+      response = _libraryErrorResponse(error);
     } catch (_) {
       // Never expose or log exception details: messages may contain paths.
       response = _errorResponse(
@@ -365,7 +709,10 @@ class PcCoreServer {
   }
 
   Future<Response> _handleInfo() async {
-    final tracks = _tracks!;
+    final store = _libraryStore;
+    final trackCount = store == null
+        ? _tracks!.length
+        : await store.countTracks();
     final info = ServerInfo(
       service: ApiMetadata.serviceName,
       version: ApiMetadata.serviceVersion,
@@ -373,8 +720,10 @@ class PcCoreServer {
       capabilities: ServerCapabilities(
         upload: _uploadService != null,
         tagEdit: _tagWriteService != null,
+        library: store != null,
+        playlists: store != null,
       ),
-      trackCount: tracks.length,
+      trackCount: trackCount,
     );
     return _jsonResponse(200, info.toJson());
   }
@@ -394,7 +743,7 @@ class PcCoreServer {
       );
     }
 
-    final result = _pairing.pair(
+    final result = _pairing!.pair(
       pin: pairRequest.pin,
       deviceName: pairRequest.deviceName,
     );
@@ -466,27 +815,73 @@ class PcCoreServer {
   }
 
   Future<Response> _handleStream(Request request, String rawTrackId) async {
-    _authenticate(request);
-    final track = _tracks!.find(_decodeTrackId(rawTrackId));
-    if (track == null) {
-      throw const _RequestFailure(
-        404,
-        ApiErrorCodes.trackNotFound,
-        'Track not found.',
+    final store = _libraryStore;
+    if (store != null) {
+      _authenticate(request);
+      _ensureRemoteAllowed(request, _forbiddenDataRemote);
+      final trackId = _decodeTrackId(rawTrackId);
+      final track = await store.getTrack(trackId);
+      if (track == null) throw _trackNotFound;
+      final extension = _extensionOfPath(track.relativePath);
+      final contentType = _productionStreamContentTypes[extension];
+      if (contentType == null) throw _trackNotFound;
+      final root = await store.getRoot(track.rootId);
+      if (root == null) throw _trackNotFound;
+      final filePath = _resolveTrackFilePath(root.path, track.relativePath);
+      if (filePath == null) throw _trackNotFound;
+      final FileStat stat;
+      try {
+        stat = await File(filePath).stat();
+      } on FileSystemException {
+        throw _trackUnavailable;
+      }
+      if (stat.type != FileSystemEntityType.file) throw _trackUnavailable;
+      final size = stat.size;
+      final etag =
+          '"${stat.modified.microsecondsSinceEpoch.toRadixString(16)}'
+          '-${size.toRadixString(16)}"';
+      return _serveStreamFile(
+        request,
+        filePath: filePath,
+        size: size,
+        contentType: contentType,
+        etag: etag,
       );
     }
 
+    _authenticate(request);
+    final track = _tracks!.find(_decodeTrackId(rawTrackId));
+    if (track == null) throw _trackNotFound;
+    return _serveStreamFile(
+      request,
+      filePath: track.filePath,
+      size: track.size,
+      contentType: track.contentType,
+      etag: track.etag,
+    );
+  }
+
+  /// Validates the optional single range, opens the file and returns the
+  /// 200/206 (or headers-only HEAD) response. Open failures are reported as
+  /// safe JSON 404 responses; the reader is always closed.
+  Future<Response> _serveStreamFile(
+    Request request, {
+    required String filePath,
+    required int size,
+    required String contentType,
+    required String etag,
+  }) async {
     final rangeHeader = request.headers['range'];
     ByteRange? range;
     if (rangeHeader != null) {
-      range = parseByteRange(rangeHeader, track.size);
+      range = parseByteRange(rangeHeader, size);
       if (range == null) {
         throw _RequestFailure(
           416,
           ApiErrorCodes.rangeNotSatisfiable,
           'The requested byte range is not satisfiable.',
           headers: <String, String>{
-            'content-range': 'bytes */${track.size}',
+            'content-range': 'bytes */$size',
             'accept-ranges': 'bytes',
           },
         );
@@ -498,20 +893,20 @@ class PcCoreServer {
     // whose message would contain the host filesystem path.
     final RandomAccessFile reader;
     try {
-      reader = await File(track.filePath).open(mode: FileMode.read);
+      reader = await File(filePath).open(mode: FileMode.read);
     } on FileSystemException {
       throw _trackUnavailable;
     }
 
     final status = range == null ? 200 : 206;
-    final length = range?.length ?? track.size;
+    final length = range?.length ?? size;
     final headers = <String, String>{
-      'content-type': track.contentType,
+      'content-type': contentType,
       'content-length': '$length',
       'accept-ranges': 'bytes',
-      'etag': track.etag,
+      'etag': etag,
       if (range != null)
-        'content-range': 'bytes ${range.start}-${range.end}/${track.size}',
+        'content-range': 'bytes ${range.start}-${range.end}/$size',
     };
 
     // shelf_router answers HEAD by discarding the GET body without listening
@@ -564,7 +959,7 @@ class PcCoreServer {
     if (parts[0].toLowerCase() != 'bearer') throw _unauthorized;
     final token = parts[1];
     if (!pairingTokenRegExp.hasMatch(token)) throw _unauthorized;
-    if (_pairing.authenticate(token) == null) throw _unauthorized;
+    if (_pairing!.authenticate(token) == null) throw _unauthorized;
   }
 
   static String _decodeTrackId(String rawTrackId) {
@@ -574,6 +969,764 @@ class PcCoreServer {
       throw _trackNotFound;
     } on FormatException {
       throw _trackNotFound;
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Library, album, cover and playlist endpoints (S3-02). Only mounted in
+  // production mode (a LibraryStore is injected).
+  // -----------------------------------------------------------------------
+
+  static String _extensionOfPath(String path) {
+    final normalized = path.replaceAll('\\', '/');
+    final slash = normalized.lastIndexOf('/');
+    final base = slash >= 0 ? normalized.substring(slash + 1) : normalized;
+    final dot = base.lastIndexOf('.');
+    if (dot <= 0 || dot == base.length - 1) return '';
+    return base.substring(dot + 1).toLowerCase();
+  }
+
+  /// Resolves a stored root-relative posix path inside [rootPath].
+  ///
+  /// Returns null for empty, '.', '..', absolute-looking or escaping paths so
+  /// no request can ever read outside the registered root.
+  static String? _resolveTrackFilePath(String rootPath, String relativePath) {
+    final root = p.normalize(p.absolute(rootPath));
+    final segments = relativePath.replaceAll('\\', '/').split('/');
+    if (segments.isEmpty) return null;
+    for (final segment in segments) {
+      if (segment.isEmpty || segment == '.' || segment == '..') return null;
+      // Reject drive/alternate-stream syntax so a stored relative path can
+      // never resolve to another volume or NTFS stream.
+      if (segment.contains(':')) return null;
+    }
+    final candidate = p.normalize(p.joinAll(<String>[root, ...segments]));
+    if (!p.isWithin(root, candidate)) return null;
+    return candidate;
+  }
+
+  static String _coverContentType(String filePath) {
+    switch (_extensionOfPath(filePath)) {
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      default:
+        return 'application/octet-stream';
+    }
+  }
+
+  static TrackSortField _storeSortField(LibrarySortField field) {
+    switch (field) {
+      case LibrarySortField.custom:
+        return TrackSortField.custom;
+      case LibrarySortField.title:
+        return TrackSortField.title;
+      case LibrarySortField.artist:
+        return TrackSortField.artist;
+      case LibrarySortField.album:
+        return TrackSortField.album;
+      case LibrarySortField.year:
+        return TrackSortField.year;
+      case LibrarySortField.duration:
+        return TrackSortField.duration;
+      case LibrarySortField.recentlyAdded:
+        return TrackSortField.recentlyAdded;
+    }
+  }
+
+  static SortDirection _storeDirection(LibrarySortDirection direction) {
+    switch (direction) {
+      case LibrarySortDirection.asc:
+        return SortDirection.asc;
+      case LibrarySortDirection.desc:
+        return SortDirection.desc;
+    }
+  }
+
+  TrackDto _trackDto(LibraryTrack track) {
+    return TrackDto(
+      trackId: track.id,
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      albumArtist: track.albumArtist,
+      genre: track.genre,
+      year: track.year,
+      trackNumber: track.trackNumber,
+      discNumber: track.discNumber,
+      durationMs: track.durationMs,
+      sampleRate: track.sampleRate,
+      channels: track.channels,
+      bitDepth: track.bitDepth,
+      coverSha256: track.coverSha256,
+      coverMime: track.coverMime,
+      isMissing: track.isMissing,
+      addedAt: track.addedAt,
+      updatedAt: track.updatedAt,
+    );
+  }
+
+  Map<String, Object?> _trackPageJson(TrackPage page) {
+    return TrackPageDto(
+      tracks: <TrackDto>[for (final track in page.tracks) _trackDto(track)],
+      total: page.total,
+      nextCursor: page.nextCursor,
+      previousCursor: page.previousCursor,
+      anchorIndex: page.anchorIndex,
+    ).toJson();
+  }
+
+  Future<Response> _handleLibraryTracks(Request request) async {
+    final params = request.url.queryParameters;
+
+    final rawSort = params['sort'];
+    final LibrarySortField sortField;
+    if (rawSort == null) {
+      sortField = LibrarySortField.custom;
+    } else {
+      final parsed = LibrarySortField.tryFromWireName(rawSort);
+      if (parsed == null) throw _invalidLibraryQuery;
+      sortField = parsed;
+    }
+
+    final rawDirection = params['direction'];
+    final LibrarySortDirection sortDirection;
+    if (rawDirection == null) {
+      sortDirection = LibrarySortDirection.asc;
+    } else {
+      final parsed = LibrarySortDirection.tryFromWireName(rawDirection);
+      if (parsed == null) throw _invalidLibraryQuery;
+      sortDirection = parsed;
+    }
+
+    var limit = LibraryLimits.defaultPageSize;
+    final rawLimit = params['limit'];
+    if (rawLimit != null) {
+      final parsed = int.tryParse(rawLimit);
+      if (parsed == null) throw _invalidLibraryQuery;
+      limit = parsed;
+    }
+
+    final hasLocate = params.containsKey('locate');
+    var backward = false;
+    if (!hasLocate) {
+      final rawBackward = params['backward'];
+      if (rawBackward != null) {
+        if (rawBackward == 'true') {
+          backward = true;
+        } else if (rawBackward != 'false') {
+          throw _invalidLibraryQuery;
+        }
+      }
+    }
+
+    final query = TrackQuery(
+      search: params['search'],
+      sort: TrackSort(
+        field: _storeSortField(sortField),
+        direction: _storeDirection(sortDirection),
+      ),
+    );
+    final store = _libraryStore!;
+    final TrackPage page;
+    if (hasLocate) {
+      page = await store.locateTrack(
+        trackId: params['locate'] ?? '',
+        query: query,
+        limit: limit,
+      );
+    } else {
+      page = await store.queryTracks(
+        query: query,
+        limit: limit,
+        cursor: params['cursor'],
+        backward: backward,
+      );
+    }
+    return _jsonResponse(200, _trackPageJson(page));
+  }
+
+  Future<Response> _handleLibraryTrack(String rawTrackId) async {
+    final trackId = _decodeTrackId(rawTrackId);
+    final track = await _libraryStore!.getTrack(trackId);
+    if (track == null) throw _trackNotFound;
+    return _jsonResponse(200, _trackDto(track).toJson());
+  }
+
+  Future<Response> _handleLibraryCover(
+    Request request,
+    String rawTrackId,
+  ) async {
+    final trackId = _decodeTrackId(rawTrackId);
+    int? size;
+    final rawSize = request.url.queryParameters['size'];
+    if (rawSize != null) {
+      switch (rawSize) {
+        case '128':
+          size = 128;
+        case '256':
+          size = 256;
+        case '512':
+          size = 512;
+        default:
+          throw _invalidCoverSize;
+      }
+    }
+    final store = _libraryStore!;
+    final track = await store.getTrack(trackId);
+    if (track == null) throw _coverNotFound;
+    final coverPath = store.coverFilePath(track, size: size);
+    if (coverPath == null) throw _coverNotFound;
+    final coverFile = File(coverPath);
+    final FileStat stat;
+    try {
+      stat = await coverFile.stat();
+    } on FileSystemException {
+      throw _coverNotFound;
+    }
+    if (stat.type != FileSystemEntityType.file) throw _coverNotFound;
+    final sha256 = track.coverSha256;
+    final String etag;
+    if (sha256 != null && sha256.isNotEmpty) {
+      etag = '"$sha256-${size ?? 'original'}"';
+    } else {
+      etag =
+          '"${stat.modified.microsecondsSinceEpoch.toRadixString(16)}'
+          '-${stat.size.toRadixString(16)}"';
+    }
+    final cacheHeaders = <String, String>{
+      'etag': etag,
+      'cache-control': 'private, no-cache',
+    };
+    if (_ifNoneMatch(request.headers['if-none-match'], etag)) {
+      return Response(304, headers: cacheHeaders);
+    }
+    final Uint8List bytes;
+    try {
+      bytes = await coverFile.readAsBytes();
+    } on FileSystemException {
+      throw _coverNotFound;
+    }
+    return Response(
+      200,
+      body: bytes,
+      headers: <String, String>{
+        ...cacheHeaders,
+        'content-type': _coverContentType(coverPath),
+        'content-length': '${bytes.length}',
+      },
+    );
+  }
+
+  static bool _ifNoneMatch(String? header, String etag) {
+    if (header == null) return false;
+    for (final rawPart in header.split(',')) {
+      var part = rawPart.trim();
+      if (part == '*') return true;
+      if (part.startsWith('W/')) part = part.substring(2).trim();
+      if (part == etag) return true;
+    }
+    return false;
+  }
+
+  Future<Response> _handleLibraryAlbums() async {
+    final albums = await _libraryStore!.listAlbums();
+    return _jsonResponse(200, <String, Object?>{
+      'albums': <Map<String, Object?>>[
+        for (final album in albums)
+          AlbumDto(
+            album: album.album,
+            albumArtist: album.albumArtist,
+            trackCount: album.trackCount,
+            year: album.year,
+            coverSha256: album.coverSha256,
+            coverMime: album.coverMime,
+          ).toJson(),
+      ],
+    });
+  }
+
+  static String _decodePlaylistId(String rawPlaylistId) {
+    try {
+      return Uri.decodeComponent(rawPlaylistId);
+    } on ArgumentError {
+      throw _playlistNotFound;
+    } on FormatException {
+      throw _playlistNotFound;
+    }
+  }
+
+  Future<Response> _handleListPlaylists() async {
+    final playlists = await _libraryStore!.listPlaylists();
+    return _jsonResponse(200, <String, Object?>{
+      'playlists': <Map<String, Object?>>[
+        for (final playlist in playlists)
+          PlaylistSummaryDto(
+            id: playlist.id,
+            name: playlist.name,
+            description: playlist.description,
+            version: playlist.version,
+            createdAt: playlist.createdAt,
+            updatedAt: playlist.updatedAt,
+            trackCount: playlist.trackCount,
+          ).toJson(),
+      ],
+    });
+  }
+
+  Future<Response> _handleGetPlaylist(String rawPlaylistId) async {
+    final playlistId = _decodePlaylistId(rawPlaylistId);
+    final detail = await _libraryStore!.getPlaylist(playlistId);
+    if (detail == null) throw _playlistNotFound;
+    return _jsonResponse(
+      200,
+      _playlistDetailJson(detail),
+      headers: _playlistEtagHeaders(detail),
+    );
+  }
+
+  Map<String, String> _playlistEtagHeaders(PlaylistDetail detail) =>
+      <String, String>{'etag': '"${detail.playlist.version}"'};
+
+  Map<String, Object?> _playlistDetailJson(PlaylistDetail detail) {
+    final summary = detail.playlist;
+    return PlaylistDetailDto(
+      id: summary.id,
+      name: summary.name,
+      description: summary.description,
+      version: summary.version,
+      createdAt: summary.createdAt,
+      updatedAt: summary.updatedAt,
+      trackCount: summary.trackCount,
+      items: <PlaylistItemDto>[
+        for (final item in detail.items)
+          PlaylistItemDto(
+            trackId: item.trackId,
+            position: item.position,
+            track: item.track == null ? null : _trackDto(item.track!),
+          ),
+      ],
+    ).toJson();
+  }
+
+  String _requirePlaylistIdempotencyKey(Request request) {
+    final key = request.headers['idempotency-key'];
+    if (key == null || !LibraryLimits.requestIdPattern.hasMatch(key)) {
+      throw _invalidIdempotencyKey;
+    }
+    return key;
+  }
+
+  int _requirePlaylistIfMatch(Request request) {
+    final version = parseVersionIfMatch(request.headers['if-match']);
+    if (version == null) throw _invalidIfMatch;
+    return version;
+  }
+
+  Future<Object?> _readPlaylistJsonBody(
+    Request request, {
+    required int maxBytes,
+  }) async {
+    try {
+      return await _readJsonBody(request, maxBytes: maxBytes);
+    } on FormatException {
+      throw _invalidPlaylistBody;
+    }
+  }
+
+  static String _canonicalJson(Object? value) =>
+      jsonEncode(_canonicalizeJson(value));
+
+  static Object? _canonicalizeJson(Object? value) {
+    if (value is Map) {
+      final keys = value.keys.map((key) => key.toString()).toList()..sort();
+      return <String, Object?>{
+        for (final key in keys) key: _canonicalizeJson(value[key]),
+      };
+    }
+    if (value is List) {
+      return value.map(_canonicalizeJson).toList(growable: false);
+    }
+    return value;
+  }
+
+  static String _playlistFingerprint({
+    required String method,
+    required String path,
+    required String ifMatch,
+    required Object? body,
+  }) {
+    return '$method\n$path\n${ifMatch.trim()}\n${_canonicalJson(body)}';
+  }
+
+  /// Serializes every playlist write behind a single in-process queue so
+  /// same-key concurrent requests cannot both execute.
+  Future<T> _serializePlaylistWrite<T>(Future<T> Function() action) async {
+    final previous = _playlistWriteTail;
+    final done = Completer<void>();
+    _playlistWriteTail = done.future;
+    await previous;
+    try {
+      return await action();
+    } finally {
+      done.complete();
+    }
+  }
+
+  /// Runs one playlist write through the serial queue, the bounded
+  /// idempotency cache and the store.
+  Future<Response> _runPlaylistWrite({
+    required Request request,
+    required String? idempotencyKey,
+    required String fingerprint,
+    required Future<_CachedHttpResponse> Function() action,
+  }) {
+    final method = request.method.toUpperCase();
+    final path = request.url.path;
+    final cacheKey = idempotencyKey == null
+        ? null
+        : '$method\n$path\n$idempotencyKey';
+    return _serializePlaylistWrite<Response>(() async {
+      if (cacheKey != null) {
+        final existing = _idempotentWrites.remove(cacheKey);
+        if (existing != null) {
+          _idempotentWrites[cacheKey] = existing;
+          if (existing.fingerprint != fingerprint) {
+            throw _requestIdConflict;
+          }
+          return existing.response.toResponse();
+        }
+      }
+      final result = await action();
+      if (cacheKey != null &&
+          result.statusCode >= 200 &&
+          result.statusCode < 300) {
+        _idempotentWrites[cacheKey] = _IdempotencyEntry(
+          fingerprint: fingerprint,
+          response: result,
+        );
+        while (_idempotentWrites.length > _maxIdempotentWrites) {
+          _idempotentWrites.remove(_idempotentWrites.keys.first);
+        }
+      }
+      return result.toResponse();
+    });
+  }
+
+  _CachedHttpResponse _jsonResult(
+    int statusCode,
+    Object? body, {
+    Map<String, String> headers = const <String, String>{},
+  }) {
+    return _CachedHttpResponse(
+      statusCode: statusCode,
+      headers: <String, String>{
+        'content-type': 'application/json; charset=utf-8',
+        ...headers,
+      },
+      body: utf8.encode(jsonEncode(body)),
+    );
+  }
+
+  _CachedHttpResponse _playlistDetailResult(
+    int statusCode,
+    PlaylistDetail detail,
+  ) {
+    return _jsonResult(
+      statusCode,
+      _playlistDetailJson(detail),
+      headers: _playlistEtagHeaders(detail),
+    );
+  }
+
+  _CachedHttpResponse _playlistConflictResult(PlaylistDetail current) {
+    return _jsonResult(412, <String, Object?>{
+      'error': <String, Object?>{
+        'code': ApiErrorCodes.preconditionFailed,
+        'message':
+            'The playlist changed since it was loaded; reload the current '
+            'playlist.',
+      },
+      'current': _playlistDetailJson(current),
+    }, headers: _playlistEtagHeaders(current));
+  }
+
+  Future<_CachedHttpResponse> _mapPlaylistWriteError(
+    LibraryException error,
+    String playlistId,
+  ) async {
+    switch (error.code) {
+      case LibraryErrorCode.playlistConflict:
+        final current = await _libraryStore!.getPlaylist(playlistId);
+        if (current == null) throw _playlistNotFound;
+        return _playlistConflictResult(current);
+      case LibraryErrorCode.invalidPlaylist:
+        throw _invalidPlaylistRequest;
+      case LibraryErrorCode.playlistNotFound:
+        throw _playlistNotFound;
+      case LibraryErrorCode.invalidCursor:
+        throw _invalidCursor;
+      default:
+        throw _internalErrorFailure;
+    }
+  }
+
+  Future<Response> _handleCreatePlaylist(Request request) async {
+    final idempotencyKey = _requirePlaylistIdempotencyKey(request);
+    final decoded = await _readPlaylistJsonBody(
+      request,
+      maxBytes: LibraryLimits.maxCreateBodyBytes,
+    );
+    final PlaylistCreateRequest body;
+    try {
+      body = PlaylistCreateRequest.fromJson(decoded);
+    } on FormatException {
+      throw _invalidPlaylistBody;
+    }
+    final fingerprint = _playlistFingerprint(
+      method: 'POST',
+      path: request.url.path,
+      ifMatch: request.headers['if-match'] ?? '',
+      body: body.toJson(),
+    );
+    return _runPlaylistWrite(
+      request: request,
+      idempotencyKey: idempotencyKey,
+      fingerprint: fingerprint,
+      action: () async {
+        try {
+          final detail = await _libraryStore!.createPlaylist(
+            requestId: idempotencyKey,
+            name: body.name,
+            description: body.description ?? '',
+            trackIds: body.trackIds ?? const <String>[],
+          );
+          return _playlistDetailResult(201, detail);
+        } on LibraryException catch (error) {
+          throw _libraryPlaylistFailure(error);
+        }
+      },
+    );
+  }
+
+  Future<Response> _handleUpdatePlaylist(
+    Request request,
+    String rawPlaylistId,
+  ) async {
+    final idempotencyKey = _requirePlaylistIdempotencyKey(request);
+    final baseVersion = _requirePlaylistIfMatch(request);
+    final decoded = await _readPlaylistJsonBody(
+      request,
+      maxBytes: _maxPlaylistWriteBodyBytes,
+    );
+    final PlaylistUpdateRequest body;
+    try {
+      body = PlaylistUpdateRequest.fromJson(decoded);
+    } on FormatException {
+      throw _invalidPlaylistBody;
+    }
+    final playlistId = _decodePlaylistId(rawPlaylistId);
+    final fingerprint = _playlistFingerprint(
+      method: 'PATCH',
+      path: request.url.path,
+      ifMatch: '$baseVersion',
+      body: body.toJson(),
+    );
+    return _runPlaylistWrite(
+      request: request,
+      idempotencyKey: idempotencyKey,
+      fingerprint: fingerprint,
+      action: () async {
+        try {
+          final detail = await _libraryStore!.updatePlaylistInfo(
+            playlistId: playlistId,
+            expectedVersion: baseVersion,
+            name: body.name,
+            description: body.description,
+          );
+          return _playlistDetailResult(200, detail);
+        } on LibraryException catch (error) {
+          return _mapPlaylistWriteError(error, playlistId);
+        }
+      },
+    );
+  }
+
+  Future<Response> _handleDeletePlaylist(
+    Request request,
+    String rawPlaylistId,
+  ) async {
+    final baseVersion = _requirePlaylistIfMatch(request);
+    final playlistId = _decodePlaylistId(rawPlaylistId);
+    final fingerprint = _playlistFingerprint(
+      method: 'DELETE',
+      path: request.url.path,
+      ifMatch: '$baseVersion',
+      body: null,
+    );
+    return _runPlaylistWrite(
+      request: request,
+      idempotencyKey: null,
+      fingerprint: fingerprint,
+      action: () async {
+        try {
+          await _libraryStore!.deletePlaylist(
+            playlistId: playlistId,
+            expectedVersion: baseVersion,
+          );
+          return const _CachedHttpResponse(
+            statusCode: 204,
+            headers: <String, String>{'cache-control': 'no-store'},
+            body: <int>[],
+          );
+        } on LibraryException catch (error) {
+          return _mapPlaylistWriteError(error, playlistId);
+        }
+      },
+    );
+  }
+
+  Future<Response> _handleAddPlaylistItems(
+    Request request,
+    String rawPlaylistId,
+  ) async {
+    final idempotencyKey = _requirePlaylistIdempotencyKey(request);
+    final baseVersion = _requirePlaylistIfMatch(request);
+    final decoded = await _readPlaylistJsonBody(
+      request,
+      maxBytes: _maxPlaylistWriteBodyBytes,
+    );
+    final PlaylistItemsRequest body;
+    try {
+      body = PlaylistItemsRequest.fromJson(decoded);
+    } on FormatException {
+      throw _invalidPlaylistBody;
+    }
+    final playlistId = _decodePlaylistId(rawPlaylistId);
+    final fingerprint = _playlistFingerprint(
+      method: 'POST',
+      path: request.url.path,
+      ifMatch: '$baseVersion',
+      body: body.toJson(),
+    );
+    return _runPlaylistWrite(
+      request: request,
+      idempotencyKey: idempotencyKey,
+      fingerprint: fingerprint,
+      action: () async {
+        try {
+          final detail = await _libraryStore!.addPlaylistTracks(
+            playlistId: playlistId,
+            expectedVersion: baseVersion,
+            trackIds: body.trackIds,
+          );
+          return _playlistDetailResult(200, detail);
+        } on LibraryException catch (error) {
+          return _mapPlaylistWriteError(error, playlistId);
+        }
+      },
+    );
+  }
+
+  Future<Response> _handleRemovePlaylistItems(
+    Request request,
+    String rawPlaylistId,
+  ) async {
+    final idempotencyKey = _requirePlaylistIdempotencyKey(request);
+    final baseVersion = _requirePlaylistIfMatch(request);
+    final decoded = await _readPlaylistJsonBody(
+      request,
+      maxBytes: _maxPlaylistWriteBodyBytes,
+    );
+    final PlaylistItemsRequest body;
+    try {
+      body = PlaylistItemsRequest.fromJson(decoded);
+    } on FormatException {
+      throw _invalidPlaylistBody;
+    }
+    final playlistId = _decodePlaylistId(rawPlaylistId);
+    final fingerprint = _playlistFingerprint(
+      method: 'POST',
+      path: request.url.path,
+      ifMatch: '$baseVersion',
+      body: body.toJson(),
+    );
+    return _runPlaylistWrite(
+      request: request,
+      idempotencyKey: idempotencyKey,
+      fingerprint: fingerprint,
+      action: () async {
+        try {
+          final detail = await _libraryStore!.removePlaylistTracks(
+            playlistId: playlistId,
+            expectedVersion: baseVersion,
+            trackIds: body.trackIds,
+          );
+          return _playlistDetailResult(200, detail);
+        } on LibraryException catch (error) {
+          return _mapPlaylistWriteError(error, playlistId);
+        }
+      },
+    );
+  }
+
+  _RequestFailure _libraryPlaylistFailure(LibraryException error) {
+    switch (error.code) {
+      case LibraryErrorCode.invalidPlaylist:
+        return _invalidPlaylistRequest;
+      case LibraryErrorCode.playlistNotFound:
+        return _playlistNotFound;
+      case LibraryErrorCode.invalidCursor:
+        return _invalidCursor;
+      case LibraryErrorCode.playlistConflict:
+        return const _RequestFailure(
+          412,
+          ApiErrorCodes.preconditionFailed,
+          'The playlist changed since it was loaded; reload the current '
+          'playlist.',
+        );
+      default:
+        return _internalErrorFailure;
+    }
+  }
+
+  Response _libraryErrorResponse(LibraryException error) {
+    switch (error.code) {
+      case LibraryErrorCode.invalidCursor:
+        return _errorResponse(
+          400,
+          ApiErrorCodes.invalidCursor,
+          'The page cursor is invalid.',
+        );
+      case LibraryErrorCode.invalidPlaylist:
+        return _errorResponse(
+          400,
+          ApiErrorCodes.invalidRequest,
+          'The playlist request is invalid.',
+        );
+      case LibraryErrorCode.playlistNotFound:
+        return _errorResponse(
+          404,
+          ApiErrorCodes.notFound,
+          'Playlist not found.',
+        );
+      case LibraryErrorCode.playlistConflict:
+        return _errorResponse(
+          412,
+          ApiErrorCodes.preconditionFailed,
+          'The playlist changed since it was loaded; reload the current '
+          'playlist.',
+        );
+      default:
+        return _errorResponse(
+          500,
+          ApiErrorCodes.internalError,
+          'An internal error occurred.',
+        );
     }
   }
 
@@ -1271,6 +2424,93 @@ const _RequestFailure _forbiddenRemote = _RequestFailure(
   ApiErrorCodes.forbiddenRemote,
   'Tag editing is only allowed from loopback or private networks.',
 );
+
+const _RequestFailure _forbiddenDataRemote = _RequestFailure(
+  403,
+  ApiErrorCodes.forbiddenRemote,
+  'Library access is only allowed from loopback or private networks.',
+);
+
+const _RequestFailure _invalidLibraryQuery = _RequestFailure(
+  400,
+  ApiErrorCodes.invalidRequest,
+  'Invalid library query parameters.',
+);
+
+const _RequestFailure _invalidCursor = _RequestFailure(
+  400,
+  ApiErrorCodes.invalidCursor,
+  'The page cursor is invalid.',
+);
+
+const _RequestFailure _invalidCoverSize = _RequestFailure(
+  400,
+  ApiErrorCodes.invalidRequest,
+  'size must be 128, 256 or 512.',
+);
+
+const _RequestFailure _coverNotFound = _RequestFailure(
+  404,
+  ApiErrorCodes.notFound,
+  'Cover not found.',
+);
+
+const _RequestFailure _invalidPlaylistBody = _RequestFailure(
+  400,
+  ApiErrorCodes.invalidRequest,
+  'Request body must be valid JSON with the expected fields.',
+);
+
+const _RequestFailure _invalidPlaylistRequest = _RequestFailure(
+  400,
+  ApiErrorCodes.invalidRequest,
+  'The playlist request is invalid.',
+);
+
+const _RequestFailure _playlistNotFound = _RequestFailure(
+  404,
+  ApiErrorCodes.notFound,
+  'Playlist not found.',
+);
+
+const _RequestFailure _requestIdConflict = _RequestFailure(
+  409,
+  ApiErrorCodes.requestIdConflict,
+  'The Idempotency-Key was already used with a different request.',
+);
+
+const _RequestFailure _internalErrorFailure = _RequestFailure(
+  500,
+  ApiErrorCodes.internalError,
+  'An internal error occurred.',
+);
+
+/// A fully materialized response that can be replayed from the idempotency
+/// cache without touching the store again.
+class _CachedHttpResponse {
+  const _CachedHttpResponse({
+    required this.statusCode,
+    required this.headers,
+    required this.body,
+  });
+
+  final int statusCode;
+  final Map<String, String> headers;
+  final List<int> body;
+
+  Response toResponse() {
+    final copiedHeaders = Map<String, String>.of(headers);
+    if (body.isEmpty) return Response(statusCode, headers: copiedHeaders);
+    return Response(statusCode, body: body, headers: copiedHeaders);
+  }
+}
+
+class _IdempotencyEntry {
+  const _IdempotencyEntry({required this.fingerprint, required this.response});
+
+  final String fingerprint;
+  final _CachedHttpResponse response;
+}
 
 const _RequestFailure _invalidIfMatch = _RequestFailure(
   400,

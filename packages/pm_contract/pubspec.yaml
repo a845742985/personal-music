@@ -1,6 +1,6 @@
 name: pm_contract
 description: Pure Dart shared HTTP contract (paths, error codes, DTOs) for the personal-music PC core probe.
-version: 0.0.1-s0.6
+version: 0.1.0-s3.02
 publish_to: none
 
 environment:

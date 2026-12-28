@@ -56,16 +56,64 @@ class ServiceConfig {
     int maxPinAttempts = defaultMaxPinAttempts,
     int lockSeconds = defaultLockSeconds,
   }) {
+    return ServiceConfig._(
+      host: _normalizeHost(host),
+      port: _validatePort(port),
+      mediaPath: _validateMediaPath(mediaPath),
+      pin: _validatePin(pin),
+      pinTtlSeconds: _validatePinTtlSeconds(pinTtlSeconds),
+      maxPinAttempts: _validateMaxPinAttempts(maxPinAttempts),
+      lockSeconds: _validateLockSeconds(lockSeconds),
+    );
+  }
+
+  /// Configuration for an embedded host (S3-02).
+  ///
+  /// Embedded configuration has no probe media directory: production routes
+  /// are served from the injected `LibraryStore`. Starting a server with this
+  /// configuration and no injected library store fails in `start()`.
+  factory ServiceConfig.embedded({
+    required String host,
+    required int port,
+    required String pin,
+    int pinTtlSeconds = defaultPinTtlSeconds,
+    int maxPinAttempts = defaultMaxPinAttempts,
+    int lockSeconds = defaultLockSeconds,
+  }) {
+    return ServiceConfig._(
+      host: _normalizeHost(host),
+      port: _validatePort(port),
+      mediaPath: null,
+      pin: _validatePin(pin),
+      pinTtlSeconds: _validatePinTtlSeconds(pinTtlSeconds),
+      maxPinAttempts: _validateMaxPinAttempts(maxPinAttempts),
+      lockSeconds: _validateLockSeconds(lockSeconds),
+    );
+  }
+
+  static String _normalizeHost(String host) {
     final normalizedHost = host.trim();
     if (normalizedHost.isEmpty) {
       throw const ConfigException('host must not be empty.');
     }
+    return normalizedHost;
+  }
+
+  static int _validatePort(int port) {
     if (port < 0 || port > 65535) {
       throw const ConfigException('port must be between 0 and 65535.');
     }
+    return port;
+  }
+
+  static String _validateMediaPath(String mediaPath) {
     if (mediaPath.trim().isEmpty) {
       throw const ConfigException('media path must not be empty.');
     }
+    return mediaPath;
+  }
+
+  static String _validatePin(String pin) {
     if (pin.isEmpty) {
       throw const ConfigException('pin must not be empty.');
     }
@@ -74,24 +122,28 @@ class ServiceConfig {
         'pin must be at most $maxPinLength characters.',
       );
     }
+    return pin;
+  }
+
+  static int _validatePinTtlSeconds(int pinTtlSeconds) {
     if (pinTtlSeconds <= 0) {
       throw const ConfigException('pin-ttl-seconds must be greater than 0.');
     }
+    return pinTtlSeconds;
+  }
+
+  static int _validateMaxPinAttempts(int maxPinAttempts) {
     if (maxPinAttempts < 1) {
       throw const ConfigException('max-pin-attempts must be at least 1.');
     }
+    return maxPinAttempts;
+  }
+
+  static int _validateLockSeconds(int lockSeconds) {
     if (lockSeconds < 1) {
       throw const ConfigException('lock-seconds must be at least 1.');
     }
-    return ServiceConfig._(
-      host: normalizedHost,
-      port: port,
-      mediaPath: mediaPath,
-      pin: pin,
-      pinTtlSeconds: pinTtlSeconds,
-      maxPinAttempts: maxPinAttempts,
-      lockSeconds: lockSeconds,
-    );
+    return lockSeconds;
   }
 
   ServiceConfig._({
@@ -106,7 +158,9 @@ class ServiceConfig {
 
   final String host;
   final int port;
-  final String mediaPath;
+
+  /// Probe media directory or file. Null for [ServiceConfig.embedded].
+  final String? mediaPath;
   final String pin;
   final int pinTtlSeconds;
   final int maxPinAttempts;
@@ -119,7 +173,8 @@ class ServiceConfig {
   /// Never includes the PIN or media path; safe if logged accidentally.
   @override
   String toString() =>
-      'ServiceConfig(host: $host, port: $port, mediaPath: <redacted>, '
+      'ServiceConfig(host: $host, port: $port, '
+      'mediaPath: ${mediaPath == null ? '<none>' : '<redacted>'}, '
       'pin: <redacted>, pinTtlSeconds: $pinTtlSeconds, '
       'maxPinAttempts: $maxPinAttempts, lockSeconds: $lockSeconds)';
 

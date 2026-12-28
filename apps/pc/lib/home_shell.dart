@@ -26,6 +26,8 @@ import 'package:personal_music_pc/playback/queue_panel.dart';
 import 'package:personal_music_pc/pc_data_directory.dart';
 import 'package:personal_music_pc/playlists/playlist_detail_page.dart';
 import 'package:personal_music_pc/playlists/playlist_dialogs.dart';
+import 'package:personal_music_pc/remote/remote_access_host.dart';
+import 'package:personal_music_pc/remote/remote_host_controller.dart';
 import 'package:personal_music_pc/settings_page.dart';
 import 'package:personal_music_pc/update/external_opener.dart';
 import 'package:personal_music_pc/upload/upload_recovery_controller.dart';
@@ -73,6 +75,7 @@ class HomeShell extends StatefulWidget {
     this.uploadFolderExists,
     this.rescanUploadRoot,
     this.uploadClock,
+    this.remoteAccessFactory,
   });
 
   /// Test seams; production uses LOCALAPPDATA/PM_PC_DATA_DIR and FRB.
@@ -127,6 +130,14 @@ class HomeShell extends StatefulWidget {
   /// Clock injected into UploadService and the upload task list (tests).
   final DateTime Function()? uploadClock;
 
+  /// Optional factory for the embedded remote-access host (design §8). Null
+  /// (existing tests and embedded uses) hides the 远程访问 settings section
+  /// and never starts a server. Production (main) wires [RemoteHostController];
+  /// HomeShell creates one host per successful library open, calls
+  /// `initialize()` without blocking the UI, and disposes the previous host
+  /// when the library is reopened or the shell unmounts.
+  final RemoteAccessHostFactory? remoteAccessFactory;
+
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
@@ -146,6 +157,7 @@ class _HomeShellState extends State<HomeShell> {
   FavoritesController? _favorites;
   UploadService? _uploadService;
   UploadRecoveryController? _uploadRecovery;
+  RemoteAccessHost? _remoteAccess;
   bool _queueOpen = false;
   List<PlaylistSummary> _playlists = const <PlaylistSummary>[];
   String? _selectedPlaylistId;
@@ -181,9 +193,22 @@ class _HomeShellState extends State<HomeShell> {
     widget.updateController?.removeListener(_onUpdateChanged);
     _uploadRecovery?.dispose();
     _uploadRecovery = null;
+    _remoteAccess?.dispose();
+    _remoteAccess = null;
     _favorites?.dispose();
     _playback?.dispose();
     super.dispose();
+  }
+
+  /// Starts preference loading/auto-start in the background. The host reports
+  /// failures through its own view (shown in the 远程访问 settings section),
+  /// so initialization must never block or break the library UI.
+  Future<void> _initializeRemoteAccess(RemoteAccessHost host) async {
+    try {
+      await host.initialize();
+    } catch (_) {
+      // Fail closed in the UI; the section stays at its last view state.
+    }
   }
 
   String _dataBaseDirectory() {
@@ -200,7 +225,9 @@ class _HomeShellState extends State<HomeShell> {
     UploadRecoveryController? pendingRecovery;
     try {
       String? base;
-      if (widget.storeFactory == null || widget.prefsStore == null) {
+      if (widget.storeFactory == null ||
+          widget.prefsStore == null ||
+          widget.remoteAccessFactory != null) {
         base = _dataBaseDirectory();
       }
       final uploadPlatform = widget.uploadPlatform;
@@ -283,7 +310,22 @@ class _HomeShellState extends State<HomeShell> {
       final previous = _playback;
       final previousFavorites = _favorites;
       final previousUploadRecovery = _uploadRecovery;
+      final previousRemoteAccess = _remoteAccess;
       final uploadRecovery = pendingRecovery;
+      RemoteAccessHost? remoteAccess;
+      final remoteAccessFactory = widget.remoteAccessFactory;
+      if (remoteAccessFactory != null) {
+        try {
+          remoteAccess = remoteAccessFactory(
+            store: store,
+            uploadService: uploadService,
+            dataDir: base ?? _dataBaseDirectory(),
+          );
+        } catch (_) {
+          // Remote access is optional; never fail the library open over it.
+          remoteAccess = null;
+        }
+      }
       setState(() {
         _store = store;
         _prefs = prefs;
@@ -291,6 +333,7 @@ class _HomeShellState extends State<HomeShell> {
         _favorites = favorites;
         _uploadService = uploadService;
         _uploadRecovery = uploadRecovery;
+        _remoteAccess = remoteAccess;
         _queueOpen = false;
         _rootsById = rootsById;
         _trackCount = count;
@@ -302,6 +345,10 @@ class _HomeShellState extends State<HomeShell> {
       previous?.dispose();
       previousFavorites?.dispose();
       previousUploadRecovery?.dispose();
+      previousRemoteAccess?.dispose();
+      if (remoteAccess != null) {
+        unawaited(_initializeRemoteAccess(remoteAccess));
+      }
       if (uploadRecovery != null) {
         final recovery = uploadRecovery;
         unawaited(
@@ -910,6 +957,7 @@ class _HomeShellState extends State<HomeShell> {
         uploadFolderExists: widget.uploadFolderExists,
         rescanUploadRoot: widget.rescanUploadRoot ?? _rescanUploadRoot,
         uploadClock: widget.uploadClock,
+        remoteAccess: _remoteAccess,
         onLibraryChanged: () => unawaited(_onLibraryChanged()),
       );
     }

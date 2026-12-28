@@ -2,7 +2,7 @@
 
 personal-music 的 PC 端服务（Dart + shelf + drift）。当前包含：**S0-06 服务端探针**（手动 PIN 配对、Bearer token、带 Range 的字节流）、**S1-01 曲库存储/手动扫描/稳定 track ID**、**S1-02 曲库查询/排序/键集分页/定位/手动排序/专辑/路径查找**、**S1-03 离线播放状态持久化**（单行 `playback_state`），**S1-05 歌单持久层**（`playlists` / `playlist_items`，版本冲突与创建请求去重），**S1-06 PC 本地收藏**（`favorite_tracks`）与“曲目所属歌单”查询，以及 **S2-04 封面分级缓存/清理、最近播放（`recent_plays`）与 3000 首性能基线**、**PC9-C 上传状态机/HTTP 五端点/恢复清理**、**WB-A 标签写回服务（平台接口/状态机/恢复/封面暂存）**（见文末 PC9-C 与 WB-A 章；本包在 PC9-A 后为 drift/SQLite schema v7，见 PC9-A 章；此前各章记录的 v6 为当时状态）；**不含 UI、Android 客户端或音频解码**；队列/四模式/重启恢复的播放器实现在 `packages/pm_domain` 与 `apps/pc`（本包只提供 schema v6 的曲库/播放状态/歌单/本地收藏/最近播放持久化 API 与封面缓存，不含歌单 HTTP 路由、If-Match/412 映射、收藏/最近 UI、“添加到歌单”选择器或封面 HTTP 路由）。
 
-> 状态：S0-06 服务端探针与 S1-01 的 Dart 曲库模块已实现并通过本机测试。lead 已在本目录之外接入 `apps/pc`（FRB 元数据、SQLite/LibraryPage、120 文件派生测试库）并判定 **S1-01 功能通过（带素材/身份限制）**，详见 [PC 曲库 S1-01 验证](../../docs/evidence/2026-12-25-pc-library-s1-01.md)。**不代表 S0-06、真实个人曲库 100+ 首使用或 S0/S1 全部验收通过**；Android 真机播放、局域网/防火墙仍未验证，真实用户曲库与其余 S1 功能未完成。S1-02 的 Dart 侧 schema v2 与查询/排序/键集分页/定位/手动排序/专辑/路径查找已实现并通过本机测试（36 项新测试，当前共 153 tests，见下方 S1-02 章节）。lead 已在 `apps/pc` 接入 HomeShell/AllSongsPage/LibraryHomeView、排序偏好与真实单曲播放，并完成 5 项新 Windows 集成测试（整套 11 项通过）与 120 文件真实录音派生库查询验证，判定 **S1-02 功能通过（带范围限制）**，详见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。不代表真实用户曲库日常使用（S1-07）或 S1 全部通过；本轮 UI/FRB 集成后的验证状态以该证据为准。S1-03 的 schema v3/`playback_state` 已在 `apps/pc` 的 `PlaybackController` 中接入（队列/当前/进度/模式/音量持久化、暂停态重启恢复），lead 判定 **S1-03 功能通过（带范围限制）**，详见 [PC 播放队列 S1-03 验证](../../docs/evidence/2026-12-25-pc-playback-s1-03.md)。本包只负责持久化 API；队列/四模式/UI 的测试与范围限制以该证据为准。S1-05 的 Dart 侧歌单持久层已实现并通过本机测试（新增 28 项：26 个歌单行为测试 + 1 个 schema + 1 个迁移；当前共 196 tests，见下方 S1-05 章节）。本包不包含歌单 HTTP 路由/412 映射与 UI 接入；歌单功能的端到端验收与范围限制以 lead 后续的集成与证据为准，不能由本包测试推断 S1-05 已验收。lead 随后已在 `apps/pc` 接入 UI 并判定 **S1-05 功能通过（带范围限制）**，详见 [PC 歌单 S1-05 验证](../../docs/evidence/2026-12-25-pc-playlists-s1-05.md)。S1-06 的 Dart 侧 PC 本地收藏（`favorite_tracks`）与 `playlistIdsContainingTrack` 已实现并通过本机测试（新增 13 项：`favorites_test.dart` 11 + schema 1 + 迁移 1；当时共 **209 tests**，见下方 S1-06 章节）；本包不包含收藏 UI（心形按钮/收藏页）或“添加到歌单”选择器，S1-06 的端到端验收以 lead 后续的集成与证据为准，不能由本包测试推断 S1-06 已验收。lead 随后已在 `apps/pc` 接入 收藏控制器/心形（Now Playing、PlayerBar、AllSongs、Playlist 行同步）、正在播放页与“添加到歌单”弹层，并判定 **S1-06 功能通过（带范围限制）**，详见 [PC 播放页心形与＋号 S1-06 验证](../../docs/evidence/2026-12-25-pc-now-playing-s1-06.md)；本包测试仍不推断 UI/端到端已验收。**S2-04（本包部分）** 已实现封面 128/256/512 分级缓存与未引用清理、schema v6 最近播放 Store API、3000 首性能基线与证据 JSON（见下方 S2-04 章节；QA 修订后当前共 **228 tests**）；本包不包含 `apps/pc` 的收藏/最近页与封面 UI 接入，不单独声称 S2-04 或 S2 验收通过。（PC9-A 后当前为 schema v7、共 **275 tests**，见文末 PC9-A 章。**PC9-C 后当前共 359 tests**（新增 UploadService/HTTP/恢复清理 84 项，`apiVersion` 升为 `s2-05`），**WB-A 后当前共 465 tests**（新增标签写回服务 106 项），见文末 PC9-C 与 WB-A 章。）
+> 状态：S0-06 服务端探针与 S1-01 的 Dart 曲库模块已实现并通过本机测试。lead 已在本目录之外接入 `apps/pc`（FRB 元数据、SQLite/LibraryPage、120 文件派生测试库）并判定 **S1-01 功能通过（带素材/身份限制）**，详见 [PC 曲库 S1-01 验证](../../docs/evidence/2026-12-25-pc-library-s1-01.md)。**不代表 S0-06、真实个人曲库 100+ 首使用或 S0/S1 全部验收通过**；Android 真机播放、局域网/防火墙仍未验证，真实用户曲库与其余 S1 功能未完成。S1-02 的 Dart 侧 schema v2 与查询/排序/键集分页/定位/手动排序/专辑/路径查找已实现并通过本机测试（36 项新测试，当前共 153 tests，见下方 S1-02 章节）。lead 已在 `apps/pc` 接入 HomeShell/AllSongsPage/LibraryHomeView、排序偏好与真实单曲播放，并完成 5 项新 Windows 集成测试（整套 11 项通过）与 120 文件真实录音派生库查询验证，判定 **S1-02 功能通过（带范围限制）**，详见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。不代表真实用户曲库日常使用（S1-07）或 S1 全部通过；本轮 UI/FRB 集成后的验证状态以该证据为准。S1-03 的 schema v3/`playback_state` 已在 `apps/pc` 的 `PlaybackController` 中接入（队列/当前/进度/模式/音量持久化、暂停态重启恢复），lead 判定 **S1-03 功能通过（带范围限制）**，详见 [PC 播放队列 S1-03 验证](../../docs/evidence/2026-12-25-pc-playback-s1-03.md)。本包只负责持久化 API；队列/四模式/UI 的测试与范围限制以该证据为准。S1-05 的 Dart 侧歌单持久层已实现并通过本机测试（新增 28 项：26 个歌单行为测试 + 1 个 schema + 1 个迁移；当前共 196 tests，见下方 S1-05 章节）。本包不包含歌单 HTTP 路由/412 映射与 UI 接入；歌单功能的端到端验收与范围限制以 lead 后续的集成与证据为准，不能由本包测试推断 S1-05 已验收。lead 随后已在 `apps/pc` 接入 UI 并判定 **S1-05 功能通过（带范围限制）**，详见 [PC 歌单 S1-05 验证](../../docs/evidence/2026-12-25-pc-playlists-s1-05.md)。S1-06 的 Dart 侧 PC 本地收藏（`favorite_tracks`）与 `playlistIdsContainingTrack` 已实现并通过本机测试（新增 13 项：`favorites_test.dart` 11 + schema 1 + 迁移 1；当时共 **209 tests**，见下方 S1-06 章节）；本包不包含收藏 UI（心形按钮/收藏页）或“添加到歌单”选择器，S1-06 的端到端验收以 lead 后续的集成与证据为准，不能由本包测试推断 S1-06 已验收。lead 随后已在 `apps/pc` 接入 收藏控制器/心形（Now Playing、PlayerBar、AllSongs、Playlist 行同步）、正在播放页与“添加到歌单”弹层，并判定 **S1-06 功能通过（带范围限制）**，详见 [PC 播放页心形与＋号 S1-06 验证](../../docs/evidence/2026-12-25-pc-now-playing-s1-06.md)；本包测试仍不推断 UI/端到端已验收。**S2-04（本包部分）** 已实现封面 128/256/512 分级缓存与未引用清理、schema v6 最近播放 Store API、3000 首性能基线与证据 JSON（见下方 S2-04 章节；QA 修订后当前共 **228 tests**）；本包不包含 `apps/pc` 的收藏/最近页与封面 UI 接入，不单独声称 S2-04 或 S2 验收通过。（PC9-A 后当前为 schema v7、共 **275 tests**，见文末 PC9-A 章。**PC9-C 后当前共 359 tests**（新增 UploadService/HTTP/恢复清理 84 项，`apiVersion` ... (line truncated to 2000 chars)
 
 > **WB-D（2026-12-28）**：新增标签编辑 HTTP 三端点（`GET/PATCH /api/tracks/<trackId>/edit`、`POST /api/covers/stage`）、`PcCoreServer.tagWriteService` 可选注入与 `start()` 启动恢复、`capabilities.tagEdit`、pm_contract 标签编辑契约/错误码/DTO。当前共 **492 tests**（WB-A 465 + WB-D 27；未改既有测试）；pm_contract **25 tests**。详见文末 WB-D 章与 [WB-D 证据](../../docs/evidence/2026-12-28-wb-d-http.md)。
 
@@ -1438,3 +1438,82 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ". .\scripts\env.ps1; Set
 - **封面**：先 `POST /api/covers/stage`（JPEG/PNG/WebP ≤10 MiB）拿 `stageId` 与 `expiresAt`（2h）；同一次 PATCH 里 `cover:{mode:'set',stageId}` 与文本一起提交（一次版本 +1）；只换封面时 `fields:{}`；清除 `cover:{mode:'remove'}`；不改 `cover` 省略或 keep。取消/失败草稿可丢弃 stage（TTL 自动清理）；410 重新上传。
 - **错误**：`error.code` 为准；400 修正请求（头/JSON）；413 缩小 body；415 换 JPEG/PNG/WebP；422 修正字段/封面；507 提示释放空间；500 可重试读请求但失败任务同 key 不重做（换 key）。
 - **S3-02 宿主**：在 `apps/pc` 组装 `TagWriteService`（`LibraryStore` + FRB `TagWritePlatform` + 应用数据目录下的 `coverStageDir`，**不要**放在曲库根内），构造 `PcCoreServer(tagWriteService: ...)`；`start()` 会自动 `recover()`（幂等）；token/配对/stream/上传共用同一服务与端口；远端允许表沿用 `uploadRemoteAddressResolver`；恢复顺序建议 store → tag recover（server.start 内）→ 扫描/HTTP。
+
+## S3-02 生产模式：库 / 专辑 / 封面 / 生产流 / 歌单 HTTP 与配对会话管理
+
+> 状态：pc_core 侧已按 `docs/design/2026-12-28-s3-02-pc-remote-host.md` §2–§6 实现并通过本机测试（真实回环 HTTP + 真实 `LibraryStore.openInMemory` + 临时合成文件 + 假 metadata reader）。`apps/pc` 宿主接线、`pm_client` 与 App 侧由其他任务完成；本模块不单独宣称真实音频、真实手机/LAN 或 S3 全片通过。
+
+### 模式与配置
+
+- `PcCoreServer(..., LibraryStore? libraryStore)`：注入 `libraryStore` 即**生产模式**——不加载 `TrackRepository`、`/api/info` 的 `trackCount = store.countTracks()`、`capabilities.library/playlists = true`；未注入即既有**探针模式**（既有路由与行为不变、两新能力位 `false`、新路由 404）。`upload`/`tagEdit` 仍只由是否注入对应服务决定。
+- `ServiceConfig.embedded({host, port, pin, pinTtlSeconds, maxPinAttempts, lockSeconds})`：无 `mediaPath`（`mediaPath == null`，`toString` 显示 `<none>`）；校验规则与普通构造一致。`start()` 在既无 `libraryStore` 又无 `mediaPath` 时抛 `StateError`。CLI 仍用 `ServiceConfig(...)`，`--media` 必填行为不变。
+- `start()` 顺序：解析曲库/探测媒体 → 初始化配对状态 → 注入的 upload 恢复清理 → tag 恢复 → 监听。监听失败或启动失败不残留 `_pairing`/监听，可用同一实例重试；`close()` 可重复调用、幂等。
+
+### 新路由（均需 `Authorization: Bearer`）
+
+| 方法/路径 | 成功 | 说明 |
+| --- | --- | --- |
+| `GET /api/library/tracks` | 200 `TrackPageDto` | `search`、`sort`（默认 `custom`）、`direction`（默认 `asc`）、`limit`（整数，夹取 1..200，默认 50）、`cursor`、`backward=true|false`、`locate`。非法枚举/非整数/非法 `backward` → 400 `INVALID_REQUEST`；坏/篡改/跨 store/查询不匹配游标 → 400 `INVALID_CURSOR`；`locate` 优先并忽略 `cursor`/`backward`（连 `backward` 合法性与 `cursor` 都不校验）；未知 query 键忽略；分页/搜索/排序/定位语义完全复用 `LibraryStore.queryTracks/locateTrack`。 |
+| `GET /api/library/tracks/<trackId>` | 200 `TrackDto` | 未知 → 404 `TRACK_NOT_FOUND`；missing 行仍 200 且 `isMissing=true`。 |
+| `GET /api/library/tracks/<trackId>/cover?size=128|256|512` | 200 图片字节 | `size` 可选，提供时只接受 128/256/512，否则 400 `INVALID_REQUEST`；未知曲目/无封面/文件不可读 → 404 `NOT_FOUND`；沿用 `LibraryStore.coverFilePath` 变体与回退。`Content-Type` 由实际文件扩展推断（jpg/jpeg、png、webp，其余安全回落 `application/octet-stream`）；强 `ETag`：有 `coverSha256` 时为 `"<sha>-<size|original>"`，缺失时用实际文件 `mtime`+`size`；`Cache-Control: private, no-cache`；`If-None-Match`（精确/弱/列表/`*`）→ 304（空 body + ETag + Cache-Control）。不泄露路径。 |
+| `GET /api/library/albums` | 200 `{"albums":[AlbumDto]}` | 语义同 `LibraryStore.listAlbums`，不分页。 |
+| `GET /api/stream/<trackId>` | 200/206，HEAD 同 | 生产模式按稳定 UUID 查库并解析：仅 `.mp3/.flac/.wav/.ape/.opus`（大小写不敏感，`.ogg` 不支持）→ 映射 `audio/mpeg`、`audio/flac`、`audio/wav`、`audio/x-ape`、`audio/ogg`；未知/缺根/缺文件/不可打开/不支持格式 → 404 `TRACK_NOT_FOUND`；相对路径经 `getRoot(rootId)` 拼根并校验段（拒绝空段、`.`、`..`、`:` 与越界）。单 Range/HEAD/416（`Content-Range: bytes */<len>`、`Accept-Ranges: bytes`）/强 ETag（实际文件 mtime+size，带引号）/Content-Length；先打开文件再提交响应，HEAD 与流结束始终关句柄。探针模式 stream 行为不变。 |
+| `GET /api/playlists` | 200 `{"playlists":[PlaylistSummaryDto]}` | 创建顺序（store 口径），不分页。 |
+| `POST /api/playlists` | 201 detail + `ETag: "<version>"` | 需 `Idempotency-Key`；body ≤16 KiB；支持重放与 409。 |
+| `GET /api/playlists/<playlistId>` | 200 detail + `ETag` | 未知 → 404 `NOT_FOUND`。 |
+| `PATCH /api/playlists/<playlistId>` | 200 detail + `ETag` | 需 `Idempotency-Key` + `If-Match`；body `{name,description}` 均必填字符串；412 响应 `{"error":...,"current":<最新 detail>}`（歌单已消失 → 404），并带当前 `current` 的 ETag。 |
+| `DELETE /api/playlists/<playlistId>` | 204 无 body | 需 `If-Match`；412 附 `current`；未知 404；只删歌单与成员行，不动曲目/文件/队列/顺序；204 带 `Cache-Control: no-store`。 |
+| `POST /api/playlists/<playlistId>/items` | 200 detail + `ETag` | 需 `Idempotency-Key` + `If-Match`；body `{trackIds:[...]}`；去重、仅追加、仅实际新增才 `version+1`；未知 trackId → 400 `INVALID_REQUEST`。 |
+| `POST /api/playlists/<playlistId>/items/remove` | 200 detail + `ETag` | 需 `Idempotency-Key` + `If-Match`；body `{trackIds:[...]}`；未知/不在歌单的 ID 忽略，仅实际移除才 `version+1`。 |
+
+生产数据端点（全部库/专辑/封面/歌单/生产流）在鉴权后追加远程地址限制：仅回环/私网/链路本地，否则 403 `FORBIDDEN_REMOTE`；`127.0.0.1` 绑定且无连接信息时安全放行（与上传复用同一 resolver）。探针模式不施加该限制。
+
+### 歌单写入：校验顺序、幂等与并发（实现细节）
+
+1. 顺序：鉴权 401 → 远程 403 → 请求头 400（`Idempotency-Key` 形状、`If-Match` 强校验器 `"<正整数>"`）→ body 大小 413 / 形状 400（DTO 仅校验 JSON 形状；未知键忽略）→ 幂等重放/冲突（409 `REQUEST_ID_CONFLICT`）→ store 校验（`invalidPlaylist`→400 `INVALID_REQUEST`）→ 不存在（`playlistNotFound`→404 `NOT_FOUND`）→ 版本（`playlistConflict`→412 `PRECONDITION_FAILED` + `current`；取不到当前 → 404）。`NOT_FOUND` 先于 412 由 store 自身顺序保证。
+2. 幂等缓存：进程内 `LinkedHashMap` LRU，最多 512 条；键为 `method + path + Idempotency-Key`；条目记录指向 `{fingerprint, status, headers, body}`。fingerprint = 方法 + 请求路径 + `If-Match`（PATCH/items/remove 用解析后的版本号；create 用原始头值）+ DTO `toJson()` 的键排序规范化 JSON。仅缓存 2xx；命中同键同指纹原样回放状态行/头/体，同键不同指纹 → 409；未命中执行后写入，超 512 逐出最旧。
+3. 写串行：所有歌单写请求（create/PATCH/DELETE/items/items-remove）经服务内单 `Future` 队列依次执行，与 store 自身串行队列叠加；同键并发时第二个请求在队列后命中缓存回放，避免双执行。
+4. 跨重启限制（设计允许）：create 在同键重放时仍由 store 的 `create_request_id` 兜底（返回当前既有歌单，无法再校验载荷差异）；PATCH/加歌/移除不跨重启重放——旧 `If-Match` 会得到 412，客户端需重新读取后换新 `Idempotency-Key`。`create` 缓存被 LRU 逐出后同键再请求会落到 store 兜底并返回歌单当前状态（测试已覆盖）。
+5. 实现新增的请求体上限：create 严格 16 KiB（契约 `LibraryLimits.maxCreateBodyBytes`）；PATCH/items/remove 采用 256 KiB 上限（契约未规定，纯防御性，超出 413）。客户端不应依赖大 body。
+6. `Idempotency-Key` 只对 create/PATCH/items/items-remove 必填；DELETE 不要求也不读取该头。
+
+### 配对本地管理（不新增 HTTP 端点）
+
+- `PairedSession {id, deviceName, issuedAt}`：`id` 为进程内不透明序号 `s1`、`s2`…（单调不复用；撤销后仍递增），不是 token 或 token 摘要。
+- `TokenStore` 新增：`List<PairedSession> sessions`（按签发顺序、移除已撤销）、`bool revokeSession(String id)`、`int revokeAllSessions()`；内部仅保存 token 的 SHA-256 摘要和本地序号映射，不保留明文。撤销立即移除摘要，旧 token 下一次请求即 401。既有 `storedRecords/authenticate/length/issue` 不变。
+- `PairingService` 新增：`sessions`、`revokeSession`、`revokeAllSessions`、`rotatePin(String newPin)`（重置 PIN 摘要/TTL/已用/失败计数/锁定，保留已配对 token）、只读 `pinExpiresAt`、`pinConsumed`、`lockedUntil`（到期后返回 null，即使内部计数尚未清零）、`snapshot`。`rotatePin` 校验非空且 ≤`maxPinLength`（构造器同样校验上限）。
+- `PairingSnapshot {pinExpiresAt, pinConsumed, lockedUntil, sessions}`：`sessions` 为不可变副本，`toJson()` 不含 PIN/token/摘要。
+- `PcCoreServer`：`PairingSnapshot get pairingSnapshot`、`void rotatePairingPin(String pin)`、`bool revokePairedSession(String id)`、`int revokeAllPairedSessions()`；未 `start()`（或 `close()` 之后、启动失败后）调用抛 `StateError`。PIN 只由宿主持有与展示。
+
+### 安全与日志
+
+- 所有新路由错误消息为固定安全英文文案（`code` 为准）；不包含路径、文件名、SQLite/异常文本、token、PIN、标签/歌单原文或真实 ID；库/歌单 500 统一 `INTERNAL_ERROR`；歌单 store 错误按 code 映射，不回显 `LibraryException.message`。
+- 新路由对错误方法返回 405 + `Allow`（非 stream 的 GET 路由对 HEAD 也返回 405 `Allow: GET`；`/api/playlists` 为 `GET, POST`；`/api/playlists/<id>` 为 `GET, PATCH, DELETE`；items/remove 为 `POST`；生产 stream 为 `GET, HEAD`，探针 stream 保持 `GET`）；未知路径 404 `NOT_FOUND`。
+- 请求日志仍只含 `<METHOD> <路由模板> <状态码> <耗时>ms`，新模板取自 `ApiPaths` 常量（如 `/api/library/tracks/<trackId>/cover`、`/api/playlists/<playlistId>/items/remove`），不含真实 trackId/playlistId、查询串、头、body 或路径。
+
+### 测试与验证（2026-12-28）
+
+- `services/pc_core`：`dart format .` → 0 changed；`dart analyze` → No issues found；`dart test -r compact` → **532 passed / 0 failed**（既有 492 + 新增 40，无 skip；约 11 秒；Windows x64 + Dart 3.14.4 + SQLite 3.55.0）。
+- 新增/扩展测试：`test/library_http_test.dart`（27 项：生产 info/能力键/embedded 配置与启动失败清理；全部生产端点 401 一致且不泄露存在性；公网 403 与回环/私网/链路本地放行；track 分页/反向/夹取/搜索/全部排序字段/locate 优先/非法 query/坏游标/篡改/跨 store 游标；详情与 missing；专辑口径与封面元数据；封面原图与 128/256/512 变体、强 ETag、304、JPEG 回退、缺失与删文件 404；生产流 5 格式 + 大写扩展、Range 闭/开/后缀/截断、416、HEAD、HEAD 后文件可删、缺失文件/根、未支持 `.ogg`（真实文件 + 原始 SQLite 改行，文件存在仍 404）；请求日志卫生；配对快照/撤销即 401/重建 ID/PIN 轮换保持 token/锁定与 TTL 重置/`StateError`）、`test/playlist_http_test.dart`（9 项：创建/读取/列表/ETag/DTO 键；头/大小/形状/store 校验与 400/409/413 顺序；幂等重放（JSON 重排）与同键异载荷/异版本 409；PATCH 重放、409、412 current、缓存跨后续写入、store 校验先于 404/412；DELETE 204/412/404 与曲目保留；items 追加去重、无变化不升版、移除忽略未知、unknown trackId 400、未知歌单先 400/404 顺序；同键并发幂等、异键同版本一成一 412、PATCH/create 并发；512 条 LRU 逐出后 create 落 store 兜底；全部错误方法 405+Allow 与未知子路径 404）、`test/pairing_service_test.dart`（新增 4 项：会话不透明 ID/撤销/全撤销、PairingService 会话管理、rotatePin 重置 TTL/消耗/失败/锁定且保留 token、rotatePin 入参校验）。
+- 既有断言同步更新：`info_pair`/`upload`/`tag_write` HTTP 测试的 `apiVersion` 改为 `s3-02`（`ApiMetadata.apiVersion`），info capabilities 键集合增加 `library`/`playlists` 并断言探针/仅上传/仅标签注入时为 false。探针/stream/head/logging/上传/标签既有行为断言未改且全部通过。
+
+```powershell
+$env:PUB_CACHE = 'D:\toolchains\cache\pub'
+Set-Location services/pc_core
+D:\toolchains\dart-sdk\dart-sdk\bin\dart.exe format .
+D:\toolchains\dart-sdk\dart-sdk\bin\dart.exe analyze
+D:\toolchains\dart-sdk\dart-sdk\bin\dart.exe test -r compact
+```
+
+### 未验证 / 限制 / 交接
+
+- **未真机/真实网络**：全部经 `127.0.0.1` 回环临时端口；远程地址限制用注入 resolver 验证，未验证真实 LAN/公网/防火墙/多客户端/慢客户端/连接中断。
+- **未真实音频**：库文件与封面除封面变体用 `package:image` 生成的真实 PNG/JPEG 字节外，音频均为合成字节；不证明真实解码/播放器兼容。
+- **`apps/pc` 宿主未在本包验证**：`main.dart`/`RemoteHostController` 的接线（设置持久化、启动/停止、PIN 展示/轮换、设置页 UI、断连）由 host-dev 完成；本包只提供上述 API 与真实回环测试。
+- **幂等/配对状态进程内**：配对会话、PIN、锁定与歌单幂等缓存都在内存；重启后 token 全部失效需重新配对，歌单 create 依赖 store 的 `create_request_id` 兜底（不校验载荷差异），PATCH/items 不跨重启重放。
+- **`PairingSnapshot`/`lockedUntil`**：`lockedUntil` 在锁定期已过后返回 null（内部失败计数在下次配对时才清零）；`pinConsumed` 为已消耗标志、不因 TTL 过期变回 false（TTL 过期由 `pinExpiresAt` 判断）。
+- **新 GET 路由的 HEAD**：除生产 stream 支持 HEAD 外，其余新路由 HEAD 返回 405（按“错误方法 405”处理），`Allow` 只列 GET/POST 等契约方法；若宿主/反向代理需要 HEAD 语义，需要后续放宽。
+- **PATCH/items body 上限 256 KiB 为实现选择**（契约仅规定 create 16 KiB）；超出返回 413；`_readJsonBody` 无读取超时，慢 body 仍可能占用连接。
+- **歌单幂等缓存只按服务实例**：同一 `PcCoreServer` 对象 stop/start 不重置内存缓存（store 仍保留数据）；换新服务实例即清空。
+- **生产 stream 无 If-None-Match/If-Range**：设计只要求强 ETag/Range/HEAD；ETag 由实际文件 mtime+size 生成，文件在 stat 与读取之间变化时可能返回不匹配的长度（与既有探针同样的竞态窗口）。
+- **cover `ETag` 的 `coverSha256` 来自 DB**：若历史/手工行含非法 sha 字符串，仍会拼进 ETag（store 正常扫描只写 64 位小写 hex）；不提供跨变体 ETag 复用保证（原图与 128/256/512 各不同）。

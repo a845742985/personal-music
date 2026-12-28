@@ -320,4 +320,190 @@ void main() {
       );
     });
   });
+
+  group('sessions and PIN rotation', () {
+    test('TokenStore sessions have opaque ids and revoke immediately', () {
+      final store = TokenStore();
+      final now = DateTime.utc(2026, 12, 25, 12);
+      expect(store.sessions, isEmpty);
+      final first = store.issue(deviceName: 'Phone A', now: now);
+      final second = store.issue(
+        deviceName: 'Phone B',
+        now: now.add(const Duration(seconds: 1)),
+      );
+      final sessions = store.sessions;
+      expect(sessions.map((session) => session.id).toList(), <String>[
+        's1',
+        's2',
+      ]);
+      expect(sessions[0].deviceName, 'Phone A');
+      expect(sessions[0].issuedAt, now);
+      expect(sessions[1].deviceName, 'Phone B');
+      expect(sessions[1].issuedAt, now.add(const Duration(seconds: 1)));
+      final firstDigest = sha256.convert(utf8.encode(first)).toString();
+      final secondDigest = sha256.convert(utf8.encode(second)).toString();
+      for (final session in sessions) {
+        expect(session.id, isNot(first));
+        expect(session.id, isNot(second));
+        expect(session.id, isNot(firstDigest));
+        expect(session.id, isNot(secondDigest));
+      }
+      expect(store.revokeSession('missing'), isFalse);
+      expect(store.revokeSession('s1'), isTrue);
+      expect(store.revokeSession('s1'), isFalse);
+      expect(store.authenticate(first), isNull);
+      expect(store.authenticate(second)?.deviceName, 'Phone B');
+      expect(store.sessions.map((session) => session.id).toList(), <String>[
+        's2',
+      ]);
+      expect(store.length, 1);
+      final third = store.issue(deviceName: 'Phone C', now: now);
+      expect(store.sessions.map((session) => session.id).toList(), <String>[
+        's2',
+        's3',
+      ]);
+      expect(store.revokeAllSessions(), 2);
+      expect(store.sessions, isEmpty);
+      expect(store.authenticate(second), isNull);
+      expect(store.authenticate(third), isNull);
+      expect(store.revokeAllSessions(), 0);
+      expect(store.length, 0);
+    });
+
+    test(
+      'PairingService lists and revokes sessions without touching others',
+      () {
+        final now = DateTime.utc(2026, 12, 25, 12);
+        final service = _service(now: () => now);
+        expect(service.sessions, isEmpty);
+        expect(service.pinConsumed, isFalse);
+        expect(service.pinExpiresAt, now.add(const Duration(seconds: 300)));
+        expect(service.lockedUntil, isNull);
+
+        final first = service.pair(pin: _pin, deviceName: 'Phone A');
+        expect(first.status, PairStatus.success);
+        final tokenA = first.token!;
+        expect(service.pinConsumed, isTrue);
+        service.rotatePin(_pin);
+        final second = service.pair(pin: _pin, deviceName: 'Phone B');
+        expect(second.status, PairStatus.success);
+        final tokenB = second.token!;
+
+        final sessions = service.sessions;
+        expect(sessions.map((session) => session.id).toList(), <String>[
+          's1',
+          's2',
+        ]);
+        expect(sessions[0].deviceName, 'Phone A');
+        expect(sessions[0].issuedAt, now);
+        expect(sessions[1].deviceName, 'Phone B');
+        final digestA = sha256.convert(utf8.encode(tokenA)).toString();
+        final digestB = sha256.convert(utf8.encode(tokenB)).toString();
+        for (final session in sessions) {
+          expect(session.id, isNot(tokenA));
+          expect(session.id, isNot(tokenB));
+          expect(session.id, isNot(digestA));
+          expect(session.id, isNot(digestB));
+        }
+        expect(service.authenticate(tokenA)?.deviceName, 'Phone A');
+        expect(service.revokeSession('nope'), isFalse);
+        expect(service.revokeSession('s1'), isTrue);
+        expect(service.authenticate(tokenA), isNull);
+        expect(service.authenticate(tokenB)?.deviceName, 'Phone B');
+        expect(service.sessions.single.id, 's2');
+        final snapshot = service.snapshot;
+        expect(snapshot.sessions.single.id, 's2');
+        expect(snapshot.pinConsumed, isTrue);
+        expect(snapshot.pinExpiresAt, service.pinExpiresAt);
+        expect(snapshot.lockedUntil, isNull);
+        expect(service.revokeAllSessions(), 1);
+        expect(service.authenticate(tokenB), isNull);
+        expect(service.sessions, isEmpty);
+        expect(service.revokeAllSessions(), 0);
+      },
+    );
+
+    test(
+      'rotatePin resets TTL, consumption, failures and lock, keeping tokens',
+      () {
+        var now = DateTime.utc(2026, 12, 25, 12);
+        final service = _service(
+          now: () => now,
+          pinTtl: const Duration(seconds: 100),
+          maxPinAttempts: 3,
+          lockDuration: const Duration(seconds: 60),
+        );
+        for (var attempt = 0; attempt < 3; attempt++) {
+          service.pair(pin: _wrongPin, deviceName: 'Phone');
+        }
+        expect(service.lockedUntil, now.add(const Duration(seconds: 60)));
+        expect(service.pinConsumed, isFalse);
+        now = now.add(const Duration(seconds: 10));
+        service.rotatePin('654321');
+        expect(service.lockedUntil, isNull);
+        expect(service.pinConsumed, isFalse);
+        expect(service.pinExpiresAt, now.add(const Duration(seconds: 100)));
+        expect(
+          service.pair(pin: _wrongPin, deviceName: 'Phone').status,
+          PairStatus.pinInvalid,
+        );
+        expect(
+          service.pair(pin: _wrongPin, deviceName: 'Phone').status,
+          PairStatus.pinInvalid,
+        );
+        final paired = service.pair(pin: '654321', deviceName: 'Phone A');
+        expect(paired.status, PairStatus.success);
+        final token = paired.token!;
+        expect(service.pinConsumed, isTrue);
+        now = now.add(const Duration(seconds: 50));
+        service.rotatePin('111222');
+        expect(service.pinConsumed, isFalse);
+        expect(service.pinExpiresAt, now.add(const Duration(seconds: 100)));
+        expect(service.authenticate(token)?.deviceName, 'Phone A');
+        expect(
+          service.pair(pin: '654321', deviceName: 'Phone B').status,
+          PairStatus.pinInvalid,
+        );
+        final second = service.pair(pin: '111222', deviceName: 'Phone B');
+        expect(second.status, PairStatus.success);
+        expect(service.sessions.map((session) => session.id).toList(), <String>[
+          's1',
+          's2',
+        ]);
+        now = now.add(const Duration(seconds: 100));
+        service.rotatePin('777888');
+        expect(service.pinConsumed, isFalse);
+        now = now.add(const Duration(seconds: 100));
+        expect(
+          service.pair(pin: '777888', deviceName: 'Phone C').status,
+          PairStatus.pinExpired,
+        );
+        expect(service.authenticate(token)?.deviceName, 'Phone A');
+      },
+    );
+
+    test('rotatePin validates the new PIN', () {
+      final now = DateTime.utc(2026, 12, 25, 12);
+      final service = _service(now: () => now);
+      expect(() => service.rotatePin(''), throwsArgumentError);
+      expect(
+        () => service.rotatePin('1' * (maxPinLength + 1)),
+        throwsArgumentError,
+      );
+      expect(service.pinConsumed, isFalse);
+      service.rotatePin('123456');
+      expect(service.pinConsumed, isFalse);
+      expect(service.pinExpiresAt, now.add(const Duration(seconds: 300)));
+      expect(
+        () => PairingService(
+          pin: '1' * (maxPinLength + 1),
+          pinTtl: const Duration(seconds: 1),
+          maxPinAttempts: 5,
+          lockDuration: const Duration(seconds: 1),
+          now: () => now,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
 }

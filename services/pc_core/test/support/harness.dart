@@ -61,8 +61,9 @@ void expectErrorEnvelope(
   HttpResult result, {
   required int status,
   required String code,
+  String? reason,
 }) {
-  expect(result.statusCode, status, reason: result.body);
+  expect(result.statusCode, status, reason: reason ?? result.body);
   expect(result.header('content-type'), contains('application/json'));
   final decoded = result.json;
   expect(decoded, isA<Map<String, Object?>>());

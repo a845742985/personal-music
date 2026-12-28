@@ -1,0 +1,15 @@
+name: pm_client
+description: Pure Dart HTTP client for the personal-music PC core service (pairing, library, playlists, covers and production stream).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  pm_contract:
+    path: ../pm_contract
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.30.0

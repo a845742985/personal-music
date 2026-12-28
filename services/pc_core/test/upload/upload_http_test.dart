@@ -189,7 +189,9 @@ void main() {
       final info = ServerInfo.fromJson(withService.json);
       expect(info.capabilities.upload, isTrue);
       expect(info.capabilities.tagEdit, isFalse);
-      expect(info.apiVersion, 's2-05');
+      expect(info.capabilities.library, isFalse);
+      expect(info.capabilities.playlists, isFalse);
+      expect(info.apiVersion, ApiMetadata.apiVersion);
       expect(
         (withService.json! as Map<String, dynamic>)['capabilities']
             as Map<String, dynamic>,
