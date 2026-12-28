@@ -1,0 +1,108 @@
+# 发布合规材料说明（docs/release）
+
+> **状态（2026-12-28）：S5-02 未完成，S5 发布门禁未通过，不得据本目录声明 S5-02 已完成。**
+> 本目录由 `scripts/generate-release-compliance.py` 生成 `THIRD_PARTY_NOTICES.md` 与 `sbom.cdx.json`，并附四份产品法律文本、发布清单与校验工具。
+> 生成器的 `--strict` PASS 只代表其覆盖的 Dart/Rust 锁定依赖与 PC FFmpeg sidecar 检查通过，**不等于** S5-02 完成：Android Gradle/Maven 依赖、Android Media3 FFmpeg 扩展、根 README/下载说明、关于页离线文档嵌入等仍未完成或未覆盖（见 §7）。
+
+## 1. 目录与角色
+
+| 文件 | 角色 | 当前状态 |
+| --- | --- | --- |
+| [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | 第三方组件与许可证声明、FFmpeg 合规章节、附录 | 已生成（2026-12-28）；`--strict` PASS；不含 Android Gradle/Maven 与 Android Media3 FFmpeg 扩展 |
+| [sbom.cdx.json](sbom.cdx.json) | CycloneDX 1.5 SBOM（JSON） | 已生成；325 个 `components`（324 个锁定组件 + 1 个 FFmpeg）；固定 1.5 schema 校验 0 错误 |
+| [legal/learning.md](legal/learning.md) | 学习声明 | 已提供；需所有者/法务复核 |
+| [legal/disclaimer.md](legal/disclaimer.md) | 免责声明 | 已提供；需所有者/法务复核 |
+| [legal/privacy.md](legal/privacy.md) | 隐私说明 | 已提供；已按当前实现收紧日志/清理/写回/离线副本措辞；仍待 S5-01 按发布版本复核 |
+| [legal/licenses.md](legal/licenses.md) | 开源许可与第三方声明 | 已提供；已加入 IJG 致谢与离线副本状态；仍待所有者/法务复核 |
+| [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) | S5-03 发布打包与人工放行清单 | 多数项目尚未完成 |
+| [tools/validate_sbom_schema.py](tools/validate_sbom_schema.py) | 固定 1.5 schema 的可复现校验工具（需可选 `jsonschema`） | 已提供并验证（jsonschema 4.26.0，0 错误） |
+| `scripts/generate-release-compliance.py` | 生成器（仓库 `scripts/`） | 仅标准库、无网络访问、原子写入 |
+| `docs/evidence/2026-12-28-pc-compliance.md` | 本次修改的证据与验证记录 | 已更新；见该文件 |
+
+## 2. 当前自动核对结果（2026-12-28）
+
+- 锁定文件：7 个 Dart `pubspec.lock`（360 条目、131 唯一组件）+ 2 个 Cargo `Cargo.lock`（288 条目、193 唯一组件）；合计 324 个唯一锁定组件（第三方 317、项目自有 7），`UNRESOLVED` 0。
+- SBOM：`components` 325 个 = 324 个锁定组件 + 1 个 `FFmpeg` 组件（`bom-ref=ffmpeg-sidecar@9.1`、`purl=pkg:generic/ffmpeg@9.1`、`licenses=[{expression: LGPL-2.1-or-later}]`、两个二进制的 SHA-256、来源 externalReferences、configure/重链接材料/源码归档等属性）。`serialNumber=urn:uuid:20a5e9cc-09a3-5dad-b0db-332ffbc29927`。
+- SBOM 大小 660,125 字节，sha256 `6b7a4d639fbf79418537439d0e5bdae7cd8d3c107f9c5948c4291b954cff8ef9`；通知 203,669 字节，sha256 `715e4e559cb24709abcb8cabd279a28948155fa64a79b4e264ac77d5e599b80c`。
+- FFmpeg PC sidecar：状态 `ok`（已执行实际 `ffmpeg.exe`/`ffprobe.exe -version`）。版本一致性：manifest、`config/ffmpeg-version.txt`、`source/ffmpeg-9.1`、源码归档名与实际二进制输出均为 9.1；二进制与清单/SHA256SUMS 相符。
+  - `ffmpeg.exe`：2,935,296 B，sha256 `88fae6abc7d4fe1d71b7c263ccc2bfadcdc2c9ba2b0ec2cb0a6f3c26d52d52ee`
+  - `ffprobe.exe`：2,712,064 B，sha256 `263767a37bed72b1706fd6f74eeae5c0919374d116342c96335ec81e8f826a1d`
+  - `manifest.json` sha256：`fd7ec25ac90a9433ba288b72339c9460f751efffcb4bf425ca26ff50b4b46b99`
+  - 源码归档 `ffmpeg-9.1.tar.xz` sha256：`1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433`
+- 许可证扫描：Dart/Rust 表达式中未检出 GPL 类；原始许可证文本扫描无阻断命中；`sky_engine` 合并许可证中 LLVM Exception 的 `GPLv2` 提及作为非阻断提示记录（`pm:gpl-text-scan-mentions`），需人工复核。MPL-2.0 的 Symphonia 系列列入弱 copyleft 清单。
+- 根 README 检查：**WARN（非门禁）** — 当前根 README 缺少 docs/release 合规材料链接、GitHub Releases API 更新检查披露、下载包 SHA-256 核对说明、Windows 安装包未签名披露。根 README/下载说明由 S5-01/S5-03 更新，本任务不改根 README（C-05 仍未关闭）。
+- 生成器 `--strict`：**PASS**（退出码 0）。这只覆盖生成器可检查的门禁；S5-02 仍未完成。
+
+## 3. 重新生成与门禁
+
+在仓库根目录（Python 3.10+，本机用 3.12.14；仅标准库、无网络访问）：
+
+```powershell
+& python scripts/generate-release-compliance.py `
+  --pub-cache <pub 缓存 hosted/pub.dev> `
+  --cargo-registry <cargo registry src> `
+  --ffmpeg-compliance-dir <ffmpeg-sidecar/compliance> `
+  --out-dir docs/release `
+  --strict
+```
+
+- 省略参数时使用默认值（本机：`D:/toolchains/cache/pub/hosted/pub.dev`、`D:/toolchains/rust/cargo/registry/src`、`D:/toolchains/flutter/flutter`、`D:/toolchains/ffmpeg-sidecar/compliance`；输出默认 `docs/release`）。
+- 其他参数：`--project-root`、`--flutter-root`、`--ffmpeg-metadata`、`--no-ffmpeg-exec`、`--include-build-tools`、`--extra-dart-lockfile`、`--extra-cargo-lockfile`、`--timestamp`、`--strict`。
+- `--strict` 失败条件：仓库 LICENSE 校验失败、`UNRESOLVED` 数量大于 0、检出 GPL 类表达式、原始许可证文本出现阻断命中、FFmpeg 状态不是 `ok`（版本/哈希/manifest/源码/二进制/SHA256SUMS 任一不一致或缺失）。根 README 检查只告警、不阻断。
+- 输出采用同目录临时文件 + `os.replace` 原子替换。固定排序且不写入运行时间（只有显式 `--timestamp` 才写入带时区的合法 ISO-8601 值）。默认 `out-dir` 之外生成时，通知中的相对链接会改写为代码片段的仓库相对路径，避免链接失效。
+- 已验证拦截：临时 manifest 仅将 `ffmpeg_version` 改为 `6.0` 时，`--strict` 退出码 2、FFmpeg `invalid`、版本一致性/实际二进制/源码检查 FAIL、SBOM 不含 FFmpeg 组件；manifest 缺 `sha256` 时同样 FAIL；FFmpeg 材料目录为空/缺失时状态 `pending`、退出码 2；`--no-ffmpeg-exec` 时实际二进制检查为 `SKIP` 并明确记录（默认 Windows 会执行）。
+
+## 4. SBOM 约定
+
+- 固定为 CycloneDX 1.5。`metadata.component` 是根应用 `personal-music`；`components` 是按确定性规则排序的锁定组件，状态 `ok` 时追加 FFmpeg 组件。
+- 许可证编码：Rust 优先 `expression`；Dart 单/多许可证用 `license.id`，但固定 1.5 schema 的 SPDX 枚举之外的标识（当前为 `Unicode-3.0`）改用 `license.name`，以免 schema 校验失败。多许可证组件额外写 `pm:license-multi-note`：多个对象不表示 SPDX `OR`/`AND` 结论，需人工判定。
+- 依赖范围：`components` 是 lockfile 全集，包含 Dart/Rust 的 dev/test/build 依赖，不等于最终随包组件集；`pm:dependency-kinds`、`pm:direct-dev-only`、metadata 的 `pm:direct-dev-only-dart` 与通知 §1.3 已披露，S5-03 需按 release 依赖图拆分。
+- lockfile 组件的 `hashes` 来自 lockfile 的 sha256/checksum；FFmpeg 组件的 `hashes` 来自实际读取两个二进制的 SHA-256。
+- FFmpeg 组件的合规细节在通知 §7 与 `pm:ffmpeg-*` 属性中；Android Media3 FFmpeg 扩展不在其中。
+
+## 5. 固定版本 schema 校验（可复现）
+
+- 规范 tag：`1.5`；commit：`c320fc0f0b46873864927d9d5684eea7ba439728`；来源目录：`https://raw.githubusercontent.com/CycloneDX/specification/c320fc0f0b46873864927d9d5684eea7ba439728/schema/`。
+- 固定文件及 SHA-256：
+
+| 文件 | SHA-256 |
+| --- | --- |
+| `bom-1.5.schema.json` | `067f7824b08653839ea050ae9e09ca48375eadc2652b0e2a299476e7db90335b` |
+| `spdx.schema.json`（`$comment=v1.0-3.21`） | `4f6e2b05c05d26a4f2dc5879fbc2fca94b0a28db46289d0c51345621b71cfbfc` |
+| `jsf-0.82.schema.json` | `8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae` |
+
+- 校验需要可选的 `jsonschema`（本次实测 4.26.0）；生成器运行本身不需要它。示例（PowerShell）：
+
+```powershell
+$tmp = Join-Path $env:TEMP 'pm-cdx15-schema'
+python -m pip install --quiet --target (Join-Path $env:TEMP 'pm-jsonschema') jsonschema
+$env:PYTHONPATH = Join-Path $env:TEMP 'pm-jsonschema'
+python docs/release/tools/validate_sbom_schema.py --sbom docs/release/sbom.cdx.json --schema-dir $tmp --fetch
+```
+
+- 结果（2026-12-28）：`validation_errors=0`。工具会逐文件校验固定 SHA-256，并打印 `cyclonedx_spec_commit`、`spdx_schema_comment`、`jsonschema_version` 与错误列表；离线环境可预先按固定 commit 下载并保留 schema 文件，不加 `--fetch`。
+- 说明：此前仅用 CycloneDX `master` schema 校验并报告“0 错误”的方法不可复现，且不等于 1.5 校验通过；本次已改为固定 tag 1.5/commit 并修正 `Unicode-3.0` 的 `license.name` 编码。
+
+## 6. FFmpeg 合规材料（发布必须随附）
+
+- 控制策略：只接受 LGPL 兼容构建（当前 LGPL-2.1-or-later）；`--disable-gpl --disable-nonfree --disable-version3`。上游附带的 `COPYING.GPLv2`/`COPYING.GPLv3` 是源码树文件，不代表启用了对应组件。
+- 本机材料目录：`D:/toolchains/ffmpeg-sidecar`（仓库外，发布时必须打包随附，不能只给链接或书面承诺）。至少包括：`manifest.json`、`bin/ffmpeg.exe`、`bin/ffprobe.exe`、`compliance/source/ffmpeg-9.1`（完整构建树）、`compliance/source/ffmpeg-9.1.tar.xz`、`compliance/relink`（静态库、头文件、链接命令与重链接脚本）、`compliance/config`（configure 参数、`config.h`、日志、版本/许可证输出等）、`compliance/licenses`、`SHA256SUMS.txt`、`compliance/README.md`。
+- 生成器核验了：manifest 版本与 `config/ffmpeg-version.txt`、源码树/归档名及实际 `-version` 一致；二进制大小/SHA-256 与 manifest 和 `SHA256SUMS.txt` 匹配；`.o` 377 个、头文件 143 个、静态库 6 个存在；config/构建/重链接/安装日志与 README 非空。
+- 人工/法务复核仍需：IJG/libjpeg 致谢与修改说明（发布物保留 `compliance/licenses/LICENSE.md`；当前构建脚本未给 FFmpeg 源码打补丁，若未来修改须列明）；configure 日志、二进制实际功能与启用组件的最终确认。
+- Android Media3 FFmpeg 扩展若启用，属于另一套静态链接材料，当前**未收集、未核验、未写入本目录**。
+
+## 7. 未完成项、阻塞与已知限制
+
+1. **P1 阻塞（Android）**：Android Gradle/Maven 依赖（Media3 1.11.2、AndroidX、Kotlin stdlib 等）与 Android Media3 FFmpeg 扩展的可重链接/源码材料未纳入通知与 SBOM；本轮不构建 Android，未修复。Android 发布前必须用 Gradle 依赖报告补齐并单独处理 FFmpeg 扩展。
+2. **C-05（根 README/下载说明）**：根 README 仍缺合规材料入口、更新检查联网披露、下载包 SHA-256 核对与 Windows 安装包未签名披露；根 README 不在 task-15 修改范围，生成器只 WARN。
+3. **S5-01 关于页/离线文档嵌入未接入**：`privacy.md` 与 `licenses.md` 已写明离线副本待 S5-01 接入；隐私说明已按当前实现收紧日志落盘/清理入口、S4 写回备份与上传/写回功能的现在时措辞。发布版前需按最终实现复核。
+4. **写回 S4 尚未落地**：相关备份/临时文件当前不存在；文案已标注，本目录不宣称已有写回备份。
+5. **U-02 更新检查限流行为**：当前核心在限流暂停期间可能同时拒绝手动检查，与隐私说明/PRD 的“仅暂停自动检查”表述存在待决差异；由所有者/相关任务统一后再复核 privacy，本任务未擅自改该行为或文案结论。
+6. **发布级拆分**：lockfile 组件含 dev/test/build 依赖，S5-03 需按 release 依赖图拆分随包组件与许可证原文包；本生成器只披露不拆分。
+7. **其他**：多许可证对象非法律结论；版权行提取已限制为真实版权行，但未做 AUTHORS/NOTICE 全量核验；原始文本扫描有 MPL 白名单/非阻断提及，需人工复核；FFmpeg 材料与 schema 文件不在仓库内；Inno Setup 许可记录与发布资产 SHA256SUMS 尚未生成；未新增独立夹具测试（已做伪 manifest、缺哈希、空材料目录、非默认 out-dir、`--no-ffmpeg-exec` 等手工验证）。
+
+## 8. 结论
+
+- 可声明：生成器在其覆盖范围内通过 `--strict`；SBOM 通过固定 CycloneDX 1.5 schema 校验；PC FFmpeg 9.1 材料完成版本/哈希/二进制/配置/SHA256SUMS 交叉验证；原 QA 5 个 P2 中 C-02/C-03/C-04/C-06 及 C-14 的证据不实部分已修复或在范围内披露。
+- **不可声明**：S5-02 已完成、S5 发布门禁通过、Android 合规已完成、根 README 已更新、应用内离线副本已提供。详见 [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)。
+
