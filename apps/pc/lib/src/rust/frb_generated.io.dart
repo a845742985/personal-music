@@ -6,6 +6,7 @@
 import 'api/audio.dart';
 import 'api/fs_ops.dart';
 import 'api/metadata.dart';
+import 'api/tag_write.dart';
 import 'api/upload.dart';
 
 import 'dart:async';
@@ -49,6 +50,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  CoverInput dco_decode_box_autoadd_cover_input(dynamic raw);
+
+  @protected
   FsDirProbe dco_decode_box_autoadd_fs_dir_probe(dynamic raw);
 
   @protected
@@ -62,6 +66,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FsReplaceOutcome dco_decode_box_autoadd_fs_replace_outcome(dynamic raw);
+
+  @protected
+  TagCapabilitiesDto dco_decode_box_autoadd_tag_capabilities_dto(dynamic raw);
+
+  @protected
+  TagChangesInput dco_decode_box_autoadd_tag_changes_input(dynamic raw);
+
+  @protected
+  TagWriteErrorInfo dco_decode_box_autoadd_tag_write_error_info(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_16(dynamic raw);
@@ -79,6 +92,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UploadProbeErrorInfo dco_decode_box_autoadd_upload_probe_error_info(
     dynamic raw,
   );
+
+  @protected
+  WriteTempDto dco_decode_box_autoadd_write_temp_dto(dynamic raw);
+
+  @protected
+  CoverInput dco_decode_cover_input(dynamic raw);
 
   @protected
   double dco_decode_f_32(dynamic raw);
@@ -162,6 +181,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FsReplaceOutcome? dco_decode_opt_box_autoadd_fs_replace_outcome(dynamic raw);
 
   @protected
+  TagCapabilitiesDto? dco_decode_opt_box_autoadd_tag_capabilities_dto(
+    dynamic raw,
+  );
+
+  @protected
+  TagWriteErrorInfo? dco_decode_opt_box_autoadd_tag_write_error_info(
+    dynamic raw,
+  );
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_16(dynamic raw);
 
   @protected
@@ -179,7 +208,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  WriteTempDto? dco_decode_opt_box_autoadd_write_temp_dto(dynamic raw);
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  TagBoolResult dco_decode_tag_bool_result(dynamic raw);
+
+  @protected
+  TagCapabilitiesDto dco_decode_tag_capabilities_dto(dynamic raw);
+
+  @protected
+  TagCapabilitiesResult dco_decode_tag_capabilities_result(dynamic raw);
+
+  @protected
+  TagChangesInput dco_decode_tag_changes_input(dynamic raw);
+
+  @protected
+  TagCoverBytesResult dco_decode_tag_cover_bytes_result(dynamic raw);
+
+  @protected
+  TagReplaceResult dco_decode_tag_replace_result(dynamic raw);
+
+  @protected
+  TagWriteErrorInfo dco_decode_tag_write_error_info(dynamic raw);
+
+  @protected
+  TagWriteTempResult dco_decode_tag_write_temp_result(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -201,6 +257,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UploadProbeErrorInfo dco_decode_upload_probe_error_info(dynamic raw);
+
+  @protected
+  WriteTempDto dco_decode_write_temp_dto(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -233,6 +292,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  CoverInput sse_decode_box_autoadd_cover_input(SseDeserializer deserializer);
+
+  @protected
   FsDirProbe sse_decode_box_autoadd_fs_dir_probe(SseDeserializer deserializer);
 
   @protected
@@ -256,6 +318,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TagCapabilitiesDto sse_decode_box_autoadd_tag_capabilities_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TagChangesInput sse_decode_box_autoadd_tag_changes_input(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TagWriteErrorInfo sse_decode_box_autoadd_tag_write_error_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int sse_decode_box_autoadd_u_16(SseDeserializer deserializer);
 
   @protected
@@ -273,6 +350,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UploadProbeErrorInfo sse_decode_box_autoadd_upload_probe_error_info(
     SseDeserializer deserializer,
   );
+
+  @protected
+  WriteTempDto sse_decode_box_autoadd_write_temp_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoverInput sse_decode_cover_input(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_32(SseDeserializer deserializer);
@@ -374,6 +459,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TagCapabilitiesDto? sse_decode_opt_box_autoadd_tag_capabilities_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TagWriteErrorInfo? sse_decode_opt_box_autoadd_tag_write_error_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer);
 
   @protected
@@ -393,7 +488,46 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  WriteTempDto? sse_decode_opt_box_autoadd_write_temp_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  TagBoolResult sse_decode_tag_bool_result(SseDeserializer deserializer);
+
+  @protected
+  TagCapabilitiesDto sse_decode_tag_capabilities_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TagCapabilitiesResult sse_decode_tag_capabilities_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TagChangesInput sse_decode_tag_changes_input(SseDeserializer deserializer);
+
+  @protected
+  TagCoverBytesResult sse_decode_tag_cover_bytes_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TagReplaceResult sse_decode_tag_replace_result(SseDeserializer deserializer);
+
+  @protected
+  TagWriteErrorInfo sse_decode_tag_write_error_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TagWriteTempResult sse_decode_tag_write_temp_result(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -417,6 +551,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UploadProbeErrorInfo sse_decode_upload_probe_error_info(
     SseDeserializer deserializer,
   );
+
+  @protected
+  WriteTempDto sse_decode_write_temp_dto(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -461,6 +598,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_cover_input(
+    CoverInput self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_fs_dir_probe(
     FsDirProbe self,
     SseSerializer serializer,
@@ -491,6 +634,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_tag_capabilities_dto(
+    TagCapabilitiesDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_tag_changes_input(
+    TagChangesInput self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_tag_write_error_info(
+    TagWriteErrorInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_u_16(int self, SseSerializer serializer);
 
   @protected
@@ -510,6 +671,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     UploadProbeErrorInfo self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_box_autoadd_write_temp_dto(
+    WriteTempDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cover_input(CoverInput self, SseSerializer serializer);
 
   @protected
   void sse_encode_f_32(double self, SseSerializer serializer);
@@ -644,6 +814,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_tag_capabilities_dto(
+    TagCapabilitiesDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_tag_write_error_info(
+    TagWriteErrorInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_16(int? self, SseSerializer serializer);
 
   @protected
@@ -665,8 +847,59 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_write_temp_dto(
+    WriteTempDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tag_bool_result(TagBoolResult self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tag_capabilities_dto(
+    TagCapabilitiesDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tag_capabilities_result(
+    TagCapabilitiesResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tag_changes_input(
+    TagChangesInput self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tag_cover_bytes_result(
+    TagCoverBytesResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tag_replace_result(
+    TagReplaceResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tag_write_error_info(
+    TagWriteErrorInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tag_write_temp_result(
+    TagWriteTempResult self,
     SseSerializer serializer,
   );
 
@@ -696,6 +929,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     UploadProbeErrorInfo self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_write_temp_dto(WriteTempDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);

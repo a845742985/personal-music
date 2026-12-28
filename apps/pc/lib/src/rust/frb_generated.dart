@@ -6,6 +6,7 @@
 import 'api/audio.dart';
 import 'api/fs_ops.dart';
 import 'api/metadata.dart';
+import 'api/tag_write.dart';
 import 'api/upload.dart';
 
 import 'dart:async';
@@ -72,7 +73,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1780834178;
+  int get rustContentHash => 1839555418;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -141,6 +142,10 @@ abstract class RustLibApi extends BaseApi {
 
   Future<FsProbeResult> crateApiFsOpsProbeDirectory({required String path});
 
+  Future<TagCoverBytesResult> crateApiTagWriteReadWrittenCover({
+    required String path,
+  });
+
   Future<FsReplaceResult> crateApiFsOpsReplaceFileWithBackup({
     required String target,
     required String replacement,
@@ -148,6 +153,28 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<FsSha256Result> crateApiFsOpsSha256File({required String path});
+
+  Future<TagCapabilitiesResult> crateApiTagWriteTagCapabilities({
+    required String path,
+  });
+
+  Future<TagReplaceResult> crateApiTagWriteTagReplace({
+    required String target,
+    required String temp,
+    required String backup,
+  });
+
+  Future<TagBoolResult> crateApiTagWriteTagRollback({
+    required String backup,
+    required String target,
+  });
+
+  Future<TagWriteTempResult> crateApiTagWriteTagWriteTemp({
+    required String source,
+    required String temp,
+    required TagChangesInput changes,
+    required CoverInput cover,
+  });
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -716,6 +743,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "probe_directory", argNames: ["path"]);
 
   @override
+  Future<TagCoverBytesResult> crateApiTagWriteReadWrittenCover({
+    required String path,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 20,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_tag_cover_bytes_result,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTagWriteReadWrittenCoverConstMeta,
+        argValues: [path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTagWriteReadWrittenCoverConstMeta =>
+      const TaskConstMeta(debugName: "read_written_cover", argNames: ["path"]);
+
+  @override
   Future<FsReplaceResult> crateApiFsOpsReplaceFileWithBackup({
     required String target,
     required String replacement,
@@ -731,7 +788,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 21,
             port: port_,
           );
         },
@@ -762,7 +819,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 22,
             port: port_,
           );
         },
@@ -779,6 +836,146 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiFsOpsSha256FileConstMeta =>
       const TaskConstMeta(debugName: "sha256_file", argNames: ["path"]);
+
+  @override
+  Future<TagCapabilitiesResult> crateApiTagWriteTagCapabilities({
+    required String path,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 23,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_tag_capabilities_result,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTagWriteTagCapabilitiesConstMeta,
+        argValues: [path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTagWriteTagCapabilitiesConstMeta =>
+      const TaskConstMeta(debugName: "tag_capabilities", argNames: ["path"]);
+
+  @override
+  Future<TagReplaceResult> crateApiTagWriteTagReplace({
+    required String target,
+    required String temp,
+    required String backup,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(target, serializer);
+          sse_encode_String(temp, serializer);
+          sse_encode_String(backup, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 24,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_tag_replace_result,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTagWriteTagReplaceConstMeta,
+        argValues: [target, temp, backup],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTagWriteTagReplaceConstMeta => const TaskConstMeta(
+    debugName: "tag_replace",
+    argNames: ["target", "temp", "backup"],
+  );
+
+  @override
+  Future<TagBoolResult> crateApiTagWriteTagRollback({
+    required String backup,
+    required String target,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(backup, serializer);
+          sse_encode_String(target, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 25,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_tag_bool_result,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTagWriteTagRollbackConstMeta,
+        argValues: [backup, target],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTagWriteTagRollbackConstMeta =>
+      const TaskConstMeta(
+        debugName: "tag_rollback",
+        argNames: ["backup", "target"],
+      );
+
+  @override
+  Future<TagWriteTempResult> crateApiTagWriteTagWriteTemp({
+    required String source,
+    required String temp,
+    required TagChangesInput changes,
+    required CoverInput cover,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(source, serializer);
+          sse_encode_String(temp, serializer);
+          sse_encode_box_autoadd_tag_changes_input(changes, serializer);
+          sse_encode_box_autoadd_cover_input(cover, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 26,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_tag_write_temp_result,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTagWriteTagWriteTempConstMeta,
+        argValues: [source, temp, changes, cover],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTagWriteTagWriteTempConstMeta =>
+      const TaskConstMeta(
+        debugName: "tag_write_temp",
+        argNames: ["source", "temp", "changes", "cover"],
+      );
 
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
@@ -904,6 +1101,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CoverInput dco_decode_box_autoadd_cover_input(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_cover_input(raw);
+  }
+
+  @protected
   FsDirProbe dco_decode_box_autoadd_fs_dir_probe(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_fs_dir_probe(raw);
@@ -931,6 +1134,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FsReplaceOutcome dco_decode_box_autoadd_fs_replace_outcome(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_fs_replace_outcome(raw);
+  }
+
+  @protected
+  TagCapabilitiesDto dco_decode_box_autoadd_tag_capabilities_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_tag_capabilities_dto(raw);
+  }
+
+  @protected
+  TagChangesInput dco_decode_box_autoadd_tag_changes_input(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_tag_changes_input(raw);
+  }
+
+  @protected
+  TagWriteErrorInfo dco_decode_box_autoadd_tag_write_error_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_tag_write_error_info(raw);
   }
 
   @protected
@@ -963,6 +1184,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_upload_probe_error_info(raw);
+  }
+
+  @protected
+  WriteTempDto dco_decode_box_autoadd_write_temp_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_write_temp_dto(raw);
+  }
+
+  @protected
+  CoverInput dco_decode_cover_input(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return CoverInput(
+      action: dco_decode_String(arr[0]),
+      path: dco_decode_opt_String(arr[1]),
+    );
   }
 
   @protected
@@ -1207,6 +1446,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TagCapabilitiesDto? dco_decode_opt_box_autoadd_tag_capabilities_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_tag_capabilities_dto(raw);
+  }
+
+  @protected
+  TagWriteErrorInfo? dco_decode_opt_box_autoadd_tag_write_error_info(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_tag_write_error_info(raw);
+  }
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_16(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_u_16(raw);
@@ -1241,9 +1500,125 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  WriteTempDto? dco_decode_opt_box_autoadd_write_temp_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_write_temp_dto(raw);
+  }
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_list_prim_u_8_strict(raw);
+  }
+
+  @protected
+  TagBoolResult dco_decode_tag_bool_result(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return TagBoolResult(
+      ok: dco_decode_bool(arr[0]),
+      error: dco_decode_opt_box_autoadd_tag_write_error_info(arr[1]),
+    );
+  }
+
+  @protected
+  TagCapabilitiesDto dco_decode_tag_capabilities_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    return TagCapabilitiesDto(
+      readable: dco_decode_bool(arr[0]),
+      writable: dco_decode_bool(arr[1]),
+      playable: dco_decode_bool(arr[2]),
+      format: dco_decode_opt_String(arr[3]),
+      reason: dco_decode_opt_String(arr[4]),
+      encodingStatus: dco_decode_String(arr[5]),
+      encodingSuspiciousFrames: dco_decode_u_32(arr[6]),
+      coverWritable: dco_decode_bool(arr[7]),
+      coverReason: dco_decode_opt_String(arr[8]),
+      fields: dco_decode_list_String(arr[9]),
+    );
+  }
+
+  @protected
+  TagCapabilitiesResult dco_decode_tag_capabilities_result(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return TagCapabilitiesResult(
+      value: dco_decode_opt_box_autoadd_tag_capabilities_dto(arr[0]),
+      error: dco_decode_opt_box_autoadd_tag_write_error_info(arr[1]),
+    );
+  }
+
+  @protected
+  TagChangesInput dco_decode_tag_changes_input(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return TagChangesInput(
+      changedFields: dco_decode_list_String(arr[0]),
+      title: dco_decode_opt_String(arr[1]),
+      artist: dco_decode_opt_String(arr[2]),
+      album: dco_decode_opt_String(arr[3]),
+      genre: dco_decode_opt_String(arr[4]),
+      year: dco_decode_opt_String(arr[5]),
+      trackNumber: dco_decode_opt_String(arr[6]),
+    );
+  }
+
+  @protected
+  TagCoverBytesResult dco_decode_tag_cover_bytes_result(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return TagCoverBytesResult(
+      bytes: dco_decode_opt_list_prim_u_8_strict(arr[0]),
+      error: dco_decode_opt_box_autoadd_tag_write_error_info(arr[1]),
+    );
+  }
+
+  @protected
+  TagReplaceResult dco_decode_tag_replace_result(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return TagReplaceResult(
+      outcome: dco_decode_opt_box_autoadd_fs_replace_outcome(arr[0]),
+      error: dco_decode_opt_box_autoadd_tag_write_error_info(arr[1]),
+    );
+  }
+
+  @protected
+  TagWriteErrorInfo dco_decode_tag_write_error_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return TagWriteErrorInfo(
+      code: dco_decode_String(arr[0]),
+      message: dco_decode_String(arr[1]),
+      osCode: dco_decode_opt_box_autoadd_u_32(arr[2]),
+    );
+  }
+
+  @protected
+  TagWriteTempResult dco_decode_tag_write_temp_result(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return TagWriteTempResult(
+      value: dco_decode_opt_box_autoadd_write_temp_dto(arr[0]),
+      error: dco_decode_opt_box_autoadd_tag_write_error_info(arr[1]),
+    );
   }
 
   @protected
@@ -1301,6 +1676,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       kind: dco_decode_String(arr[0]),
       win32Code: dco_decode_opt_box_autoadd_u_32(arr[1]),
       message: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
+  WriteTempDto dco_decode_write_temp_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return WriteTempDto(
+      writtenSha256: dco_decode_String(arr[0]),
+      sizeBytes: dco_decode_u_64(arr[1]),
+      format: dco_decode_String(arr[2]),
+      changedFields: dco_decode_list_String(arr[3]),
+      coverAction: dco_decode_String(arr[4]),
     );
   }
 
@@ -1478,6 +1868,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CoverInput sse_decode_box_autoadd_cover_input(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_cover_input(deserializer));
+  }
+
+  @protected
   FsDirProbe sse_decode_box_autoadd_fs_dir_probe(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_fs_dir_probe(deserializer));
@@ -1516,6 +1912,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TagCapabilitiesDto sse_decode_box_autoadd_tag_capabilities_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_tag_capabilities_dto(deserializer));
+  }
+
+  @protected
+  TagChangesInput sse_decode_box_autoadd_tag_changes_input(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_tag_changes_input(deserializer));
+  }
+
+  @protected
+  TagWriteErrorInfo sse_decode_box_autoadd_tag_write_error_info(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_tag_write_error_info(deserializer));
+  }
+
+  @protected
   int sse_decode_box_autoadd_u_16(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_u_16(deserializer));
@@ -1547,6 +1967,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_upload_probe_error_info(deserializer));
+  }
+
+  @protected
+  WriteTempDto sse_decode_box_autoadd_write_temp_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_write_temp_dto(deserializer));
+  }
+
+  @protected
+  CoverInput sse_decode_cover_input(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_action = sse_decode_String(deserializer);
+    var var_path = sse_decode_opt_String(deserializer);
+    return CoverInput(action: var_action, path: var_path);
   }
 
   @protected
@@ -1834,6 +2270,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TagCapabilitiesDto? sse_decode_opt_box_autoadd_tag_capabilities_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_tag_capabilities_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  TagWriteErrorInfo? sse_decode_opt_box_autoadd_tag_write_error_info(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_tag_write_error_info(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1893,6 +2355,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  WriteTempDto? sse_decode_opt_box_autoadd_write_temp_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_write_temp_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1901,6 +2376,131 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     } else {
       return null;
     }
+  }
+
+  @protected
+  TagBoolResult sse_decode_tag_bool_result(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_ok = sse_decode_bool(deserializer);
+    var var_error = sse_decode_opt_box_autoadd_tag_write_error_info(
+      deserializer,
+    );
+    return TagBoolResult(ok: var_ok, error: var_error);
+  }
+
+  @protected
+  TagCapabilitiesDto sse_decode_tag_capabilities_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_readable = sse_decode_bool(deserializer);
+    var var_writable = sse_decode_bool(deserializer);
+    var var_playable = sse_decode_bool(deserializer);
+    var var_format = sse_decode_opt_String(deserializer);
+    var var_reason = sse_decode_opt_String(deserializer);
+    var var_encodingStatus = sse_decode_String(deserializer);
+    var var_encodingSuspiciousFrames = sse_decode_u_32(deserializer);
+    var var_coverWritable = sse_decode_bool(deserializer);
+    var var_coverReason = sse_decode_opt_String(deserializer);
+    var var_fields = sse_decode_list_String(deserializer);
+    return TagCapabilitiesDto(
+      readable: var_readable,
+      writable: var_writable,
+      playable: var_playable,
+      format: var_format,
+      reason: var_reason,
+      encodingStatus: var_encodingStatus,
+      encodingSuspiciousFrames: var_encodingSuspiciousFrames,
+      coverWritable: var_coverWritable,
+      coverReason: var_coverReason,
+      fields: var_fields,
+    );
+  }
+
+  @protected
+  TagCapabilitiesResult sse_decode_tag_capabilities_result(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_value = sse_decode_opt_box_autoadd_tag_capabilities_dto(
+      deserializer,
+    );
+    var var_error = sse_decode_opt_box_autoadd_tag_write_error_info(
+      deserializer,
+    );
+    return TagCapabilitiesResult(value: var_value, error: var_error);
+  }
+
+  @protected
+  TagChangesInput sse_decode_tag_changes_input(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_changedFields = sse_decode_list_String(deserializer);
+    var var_title = sse_decode_opt_String(deserializer);
+    var var_artist = sse_decode_opt_String(deserializer);
+    var var_album = sse_decode_opt_String(deserializer);
+    var var_genre = sse_decode_opt_String(deserializer);
+    var var_year = sse_decode_opt_String(deserializer);
+    var var_trackNumber = sse_decode_opt_String(deserializer);
+    return TagChangesInput(
+      changedFields: var_changedFields,
+      title: var_title,
+      artist: var_artist,
+      album: var_album,
+      genre: var_genre,
+      year: var_year,
+      trackNumber: var_trackNumber,
+    );
+  }
+
+  @protected
+  TagCoverBytesResult sse_decode_tag_cover_bytes_result(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_bytes = sse_decode_opt_list_prim_u_8_strict(deserializer);
+    var var_error = sse_decode_opt_box_autoadd_tag_write_error_info(
+      deserializer,
+    );
+    return TagCoverBytesResult(bytes: var_bytes, error: var_error);
+  }
+
+  @protected
+  TagReplaceResult sse_decode_tag_replace_result(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_outcome = sse_decode_opt_box_autoadd_fs_replace_outcome(
+      deserializer,
+    );
+    var var_error = sse_decode_opt_box_autoadd_tag_write_error_info(
+      deserializer,
+    );
+    return TagReplaceResult(outcome: var_outcome, error: var_error);
+  }
+
+  @protected
+  TagWriteErrorInfo sse_decode_tag_write_error_info(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_code = sse_decode_String(deserializer);
+    var var_message = sse_decode_String(deserializer);
+    var var_osCode = sse_decode_opt_box_autoadd_u_32(deserializer);
+    return TagWriteErrorInfo(
+      code: var_code,
+      message: var_message,
+      osCode: var_osCode,
+    );
+  }
+
+  @protected
+  TagWriteTempResult sse_decode_tag_write_temp_result(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_value = sse_decode_opt_box_autoadd_write_temp_dto(deserializer);
+    var var_error = sse_decode_opt_box_autoadd_tag_write_error_info(
+      deserializer,
+    );
+    return TagWriteTempResult(value: var_value, error: var_error);
   }
 
   @protected
@@ -1961,6 +2561,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       kind: var_kind,
       win32Code: var_win32Code,
       message: var_message,
+    );
+  }
+
+  @protected
+  WriteTempDto sse_decode_write_temp_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_writtenSha256 = sse_decode_String(deserializer);
+    var var_sizeBytes = sse_decode_u_64(deserializer);
+    var var_format = sse_decode_String(deserializer);
+    var var_changedFields = sse_decode_list_String(deserializer);
+    var var_coverAction = sse_decode_String(deserializer);
+    return WriteTempDto(
+      writtenSha256: var_writtenSha256,
+      sizeBytes: var_sizeBytes,
+      format: var_format,
+      changedFields: var_changedFields,
+      coverAction: var_coverAction,
     );
   }
 
@@ -2084,6 +2701,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_cover_input(
+    CoverInput self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_cover_input(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_fs_dir_probe(
     FsDirProbe self,
     SseSerializer serializer,
@@ -2129,6 +2755,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_tag_capabilities_dto(
+    TagCapabilitiesDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tag_capabilities_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_tag_changes_input(
+    TagChangesInput self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tag_changes_input(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_tag_write_error_info(
+    TagWriteErrorInfo self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tag_write_error_info(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_u_16(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_16(self, serializer);
@@ -2162,6 +2815,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_upload_probe_error_info(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_write_temp_dto(
+    WriteTempDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_write_temp_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_cover_input(CoverInput self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.action, serializer);
+    sse_encode_opt_String(self.path, serializer);
   }
 
   @protected
@@ -2440,6 +3109,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_tag_capabilities_dto(
+    TagCapabilitiesDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_tag_capabilities_dto(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_tag_write_error_info(
+    TagWriteErrorInfo? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_tag_write_error_info(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_u_16(int? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -2496,6 +3191,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_write_temp_dto(
+    WriteTempDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_write_temp_dto(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
     SseSerializer serializer,
@@ -2506,6 +3214,100 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (self != null) {
       sse_encode_list_prim_u_8_strict(self, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_tag_bool_result(
+    TagBoolResult self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.ok, serializer);
+    sse_encode_opt_box_autoadd_tag_write_error_info(self.error, serializer);
+  }
+
+  @protected
+  void sse_encode_tag_capabilities_dto(
+    TagCapabilitiesDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.readable, serializer);
+    sse_encode_bool(self.writable, serializer);
+    sse_encode_bool(self.playable, serializer);
+    sse_encode_opt_String(self.format, serializer);
+    sse_encode_opt_String(self.reason, serializer);
+    sse_encode_String(self.encodingStatus, serializer);
+    sse_encode_u_32(self.encodingSuspiciousFrames, serializer);
+    sse_encode_bool(self.coverWritable, serializer);
+    sse_encode_opt_String(self.coverReason, serializer);
+    sse_encode_list_String(self.fields, serializer);
+  }
+
+  @protected
+  void sse_encode_tag_capabilities_result(
+    TagCapabilitiesResult self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_tag_capabilities_dto(self.value, serializer);
+    sse_encode_opt_box_autoadd_tag_write_error_info(self.error, serializer);
+  }
+
+  @protected
+  void sse_encode_tag_changes_input(
+    TagChangesInput self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_String(self.changedFields, serializer);
+    sse_encode_opt_String(self.title, serializer);
+    sse_encode_opt_String(self.artist, serializer);
+    sse_encode_opt_String(self.album, serializer);
+    sse_encode_opt_String(self.genre, serializer);
+    sse_encode_opt_String(self.year, serializer);
+    sse_encode_opt_String(self.trackNumber, serializer);
+  }
+
+  @protected
+  void sse_encode_tag_cover_bytes_result(
+    TagCoverBytesResult self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_list_prim_u_8_strict(self.bytes, serializer);
+    sse_encode_opt_box_autoadd_tag_write_error_info(self.error, serializer);
+  }
+
+  @protected
+  void sse_encode_tag_replace_result(
+    TagReplaceResult self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_fs_replace_outcome(self.outcome, serializer);
+    sse_encode_opt_box_autoadd_tag_write_error_info(self.error, serializer);
+  }
+
+  @protected
+  void sse_encode_tag_write_error_info(
+    TagWriteErrorInfo self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.code, serializer);
+    sse_encode_String(self.message, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.osCode, serializer);
+  }
+
+  @protected
+  void sse_encode_tag_write_temp_result(
+    TagWriteTempResult self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_write_temp_dto(self.value, serializer);
+    sse_encode_opt_box_autoadd_tag_write_error_info(self.error, serializer);
   }
 
   @protected
@@ -2559,6 +3361,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.kind, serializer);
     sse_encode_opt_box_autoadd_u_32(self.win32Code, serializer);
     sse_encode_String(self.message, serializer);
+  }
+
+  @protected
+  void sse_encode_write_temp_dto(WriteTempDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.writtenSha256, serializer);
+    sse_encode_u_64(self.sizeBytes, serializer);
+    sse_encode_String(self.format, serializer);
+    sse_encode_list_String(self.changedFields, serializer);
+    sse_encode_String(self.coverAction, serializer);
   }
 
   @protected
