@@ -42,5 +42,7 @@ windows = { version = "=0.62.2", features = [
     # PC9-B fs_ops: SHGetKnownFolderPath(FOLDERID_Music) + CoTaskMemFree.
     "Win32_UI_Shell",
     "Win32_UI_Shell_PropertiesSystem",
+    # S4-03 WB-B tag encoding gate: MultiByteToWideChar/WideCharToMultiByte(936/54936).
+    "Win32_Globalization",
 ] }
 windows-core = "=0.62.2"

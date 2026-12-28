@@ -6,12 +6,13 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
+use lofty::ape::{APE_PICTURE_TYPES, ApeFile};
 use lofty::config::ParseOptions;
-use lofty::file::{AudioFile, TaggedFile, TaggedFileExt};
+use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
 use lofty::picture::{Picture, PictureType};
 use lofty::prelude::Accessor;
 use lofty::probe::Probe;
-use lofty::tag::{ItemKey, Tag, TagExt};
+use lofty::tag::{ItemKey, ItemValue, Tag, TagExt};
 
 use crate::logging::display_name;
 
@@ -95,7 +96,56 @@ pub fn read_track_metadata(path: &Path, include_cover: bool) -> Result<TrackMeta
         }
     }
 
+    // lofty 0.26 keeps APE cover art as binary tag items, so the generic tag
+    // conversion above exposes no pictures for APE files. Read the binary
+    // `Cover Art (...)` items directly through the APE reader so an APE cover
+    // written by `tag_write` is visible to the scanner/metadata path.
+    if include_cover && metadata.cover_bytes.is_none() && tagged.file_type() == FileType::Ape {
+        if let Some((bytes, mime)) = read_ape_cover(path) {
+            metadata.cover_bytes = Some(bytes);
+            metadata.cover_mime = mime;
+        }
+    }
+
     Ok(metadata)
+}
+
+/// Reads the selectable APE cover (front cover preferred, otherwise the first
+/// non-empty `Cover Art (...)` binary item) for `path`.
+fn read_ape_cover(path: &Path) -> Option<(Vec<u8>, Option<String>)> {
+    let mut file = std::fs::File::open(path).ok()?;
+    let ape_file = ApeFile::read_from(&mut file, ParseOptions::new().read_cover_art(true)).ok()?;
+    let tag = ape_file.ape()?;
+    let mut fallback: Option<Picture> = None;
+    for key in APE_PICTURE_TYPES {
+        let Some(item) = tag.get(key) else {
+            continue;
+        };
+        let ItemValue::Binary(bytes) = item.value() else {
+            continue;
+        };
+        let Ok(picture) = Picture::from_ape_bytes(key, bytes) else {
+            continue;
+        };
+        if picture.data().is_empty() {
+            continue;
+        }
+        if key.eq_ignore_ascii_case("Cover Art (Front)") {
+            return Some((
+                picture.data().to_vec(),
+                picture.mime_type().map(|mime| mime.as_str().to_owned()),
+            ));
+        }
+        if fallback.is_none() {
+            fallback = Some(picture);
+        }
+    }
+    fallback.map(|picture| {
+        (
+            picture.data().to_vec(),
+            picture.mime_type().map(|mime| mime.as_str().to_owned()),
+        )
+    })
 }
 
 /// Prefer the primary tag (ID3v2 for MP3/WAV, Vorbis comments for FLAC), falling

@@ -546,3 +546,157 @@ pub fn inspect_upload(path: &Path) -> Result<AudioUploadInspection, UploadProbeE
 - `upload_probe::tests`：5 种真实夹具 mp3/flac/wav/ape/opus 通过；带标签 MP3/FLAC/WAV 通过；错配扩展 5 例全部 `EXTENSION_MISMATCH`；`.ogg`/`.OGG` 拒绝（Opus 字节）与未知扩展；垃圾内容 5 种扩展；截断（Opus 尾裁 1 字节、WAV 1000 B、FLAC 16 B、MP3/APE 仅头部）均不可播放；不存在/目录安全错误；中文+空格目录中 FLAC/Opus 通过；大写扩展通过；ID3 前缀 FLAC 通过、ID3 前缀 APE 拒绝。
 - 既有 5 个 `#[ignore]` sidecar 用例：`PM_FFMPEG_SIDECAR=... cargo test --offline -- --ignored` → **5 passed/0 failed**，未因本任务改动回归（本轮仅改 sidecar 可见性，未改行为）。
 
+
+## WB-B Rust/lofty 标签写回模块与编码门禁（2026-12-28）
+
+> 交付：`src/tag_encoding.rs`、`src/tag_write.rs`、`tests/tag_writeback.rs`，以及 `src/metadata.rs` 的 APE 封面读取小改；`Cargo.toml` 仅为 `windows` 增加 `Win32_Globalization` feature，无新 crate、`Cargo.lock` 未变。**不含 FRB、`apps/pc`、`services/pc_core`、SQLite 或 HTTP**；未 git commit/push。证据与未验证项见 [2026-12-28-wb-b-rust-write.md](../../docs/evidence/2026-12-28-wb-b-rust-write.md)。
+
+### 范围、文件与依赖改动
+
+- 新增 `src/tag_encoding.rs`：按容器读取原始主标签区并做严格编码检查（ID3v2.2/2.3/2.4、ID3v1 可疑来源、WAV ID3 chunk、FLAC/Opus/Ogg-Vorbis 注释、APEv2 文本项）。GBK/GB18030 严格解码与回编码使用 Windows 代码页 API（CP936 主、CP54936 回退；`Win32_Globalization`），非 Windows 用编译桩（`unverified`）。
+- 新增 `src/tag_write.rs`：`tag_capabilities` / `tag_write_temp` / `read_written_cover`；`tag_replace` / `tag_rollback` 是 `fs_ops` 原语的薄封装；`ReplaceOutcome` 从 `fs_ops` 重导出。
+- `src/metadata.rs`：lofty 0.26 把 APE 封面保存为二进制 `Cover Art (...)` item，通用 `Tag` 转换后 `Tag::pictures()` 为空；为让 APE 封面写回可被扫描/元数据读取看到，`read_track_metadata(include_cover=true)` 在 APE 主标签无图片时用 `ApeFile` 读取二进制封面（`Cover Art (Front)` 优先，其次第一个非空 picture item）。既有 MP3/FLAC/WAV/Opus 读取路径未改。
+- `src/lib.rs` 注册 `tag_encoding`、`tag_write`；`Cargo.toml` 的 `windows` 依赖新增 `Win32_Globalization`（`MultiByteToWideChar`/`WideCharToMultiByte`）。`Cargo.lock` 未改。
+- 不修改 `apps/pc`、`services/pc_core`、`scripts`、开发文档；不触碰真实曲库；测试夹具只读，写入全部在 D: 临时目录（`PM_WB_TEST_TMP` 可覆盖，结束后清理）。
+
+### `tag_encoding` 公共 API
+
+```rust
+pub const REASON_ENCODING_SUSPECTED: &str = "ENCODING_SUSPECTED";
+pub const REASON_ENCODING_UNVERIFIED: &str = "ENCODING_UNVERIFIED";
+
+pub enum EncodingStatus { Clean, SuspectedGbk, InvalidUtf8, Unknown, Unverified }
+impl EncodingStatus {
+    pub const fn as_str(self) -> &'static str; // clean|suspected_gbk|invalid_utf8|unknown|unverified
+    pub const fn is_clean(self) -> bool;
+}
+pub struct EncodingReport { pub status: EncodingStatus, pub suspicious_frames: u32 }
+impl EncodingReport {
+    pub const fn clean() -> Self;
+    pub const fn is_clean(&self) -> bool;
+    pub fn reason_code(&self) -> Option<&'static str>; // suspected_gbk -> SUSPECTED; 其余非 clean -> UNVERIFIED
+}
+pub fn check_file_encoding(path: &Path) -> EncodingReport;
+```
+
+- **reason 映射**：`clean` 无原因；`suspected_gbk` → `ENCODING_SUSPECTED`；`invalid_utf8` / `unknown` / `unverified` → `ENCODING_UNVERIFIED`。`EncodingReport.suspicious_frames` 统计触发 GBK 嫌疑或严格解码失败的文本帧/项；结构性/标志性问题可能为 0。
+- **ID3v2**：从文件开头（MP3）或 RIFF `id3 `/`ID3 ` chunk（WAV）定位；校验版本 2.2/2.3/2.4、syncsafe 大小、帧边界、帧 ID（`[A-Z0-9]`）、v2.2 的 3 字节帧长/帧头、v2.3/v2.4 的状态/格式标志。文本帧 = `T*` 与 `COMM`/`USLT`（v2.2 `COM`/`ULT`）；`TXXX` 与普通 `T*` 按同一编码整帧严格解码；`COMM`/`USLT` 按“编码 + 3 字节语言 + 描述 + 文本”分段严格解码（UTF-16 按对齐找 `00 00` 终止符）。`W*` 与已知非文本帧（APIC/PRIV/GEOB/CHAP/CTOC/…）跳过；未知帧 ID → `unverified`；未知版本 → `unknown`。
+- **编码规则**：ID3v2.2/v2.3 仅允许编码 0（ISO-8859-1）与 1（带 BOM 的 UTF-16）；ID3v2.4 允许 0/1/2（UTF-16BE）/3（UTF-8）。所有声明编码都做严格解码并回编码比对；非法 UTF-8、缺 BOM/奇数长度/孤立代理项等 → `invalid_utf8`（含非法 UTF-16）。编码 0 的帧若含非 ASCII 字节，尝试 CP936 后 CP54936 严格解码 + 回编码；解出 CJK/CJK 标点/全角字符即判 `suspected_gbk`（宁可误判只读）；非 Windows 上这类帧 → `unverified`。
+- **标志 fail-closed**：ID3v2 标签级 unsynchronisation（0x80）、扩展头（0x40）、v2.2 压缩、experimental（0x20）或保留位 → `unverified` 并停止帧遍历（v2.4 footer 0x10 允许）；任意帧的压缩/加密/分组/帧级 unsync/data-length-indicator（格式标志非 0）或未知状态位 → `unverified`。
+- **ID3v1**：仅作可疑来源（固定 128 字节；title/artist/album/comment；ID3v1.1 的 28 字节 comment 也支持）。字段含非 ASCII 且 CP936/CP54936 严格解码出 CJK → `suspected_gbk`；纯 ASCII 不影响；不因 ID3v1 本身判非法 UTF-8。非 Windows 非 ASCII → `unverified`。
+- **APE**：定位文件尾（或 ID3v1 前）的 APEv2 footer/header；按 footer 的 size/item_count 解析 item；item flags 按 lofty/APEv2 规范（bit0 read-only，bits1-2 类型：0 text、1 binary、2 locator、3 reserved）。text/locator 值必须严格 UTF-8，否则 `invalid_utf8`；binary 跳过；类型 3、结构/长度/键非法 → `unverified`。
+- **Vorbis comment（FLAC/Opus/Ogg Vorbis）**：FLAC 遍历 metadata block（跳过可选前导 ID3v2）；Opus 先复用 `sidecar::validate_ogg_container` 校验 Ogg 页，再重组首个逻辑流的 `OpusHead`+`OpusTags` 包（可跨页；Ogg Vorbis 亦支持 `\x01vorbis`/`\x03vorbis`）；vendor 与每条 comment 必须严格 UTF-8（值/键/长度结构），非法 → `invalid_utf8`/结构错误 → `unverified`。接受 OpusTags/FLAC 注释尾部的全 0 padding（lofty 写 Opus 封面时会把包补 0 到页边界；实测）。Ogg Vorbis 的 `0x01` framing 字节被接受。
+- **资源上限**：ID3v2 标签 ≤32 MiB、≤4096 帧；APE/FLAC 注释块 ≤16 MiB；Ogg 至多 256 页、重组包 ≤2 MiB；超限 → `unverified`/结构失败 → `unknown`，不会无界分配。遇到标签级不可判定标志早停，避免解析被 unsync 破坏的帧。
+
+### `tag_write` 公共 API
+
+```rust
+pub const REASON_UNSUPPORTED_FORMAT: &str = "UNSUPPORTED_FORMAT";
+pub const REASON_FORMAT_NOT_WRITABLE: &str = "FORMAT_NOT_WRITABLE";
+pub const REASON_UNSUPPORTED_COVER: &str = "UNSUPPORTED_COVER";
+pub const MAX_TITLE_CHARS: usize = 512;
+pub const MAX_ARTIST_CHARS: usize = 512;
+pub const MAX_ALBUM_CHARS: usize = 512;
+pub const MAX_GENRE_CHARS: usize = 255;
+pub const MIN_YEAR: u32 = 1000;
+pub const MAX_YEAR: u32 = 9999;
+pub const MIN_TRACK_NUMBER: u32 = 1;
+pub const MAX_TRACK_NUMBER: u32 = 9999;
+pub const MAX_COVER_BYTES: usize = 5 * 1024 * 1024;
+
+pub enum TagWriteErrorCode {
+    TrackMissing, UnsupportedFormat, FormatNotWritable, EncodingSuspected, EncodingUnverified,
+    InvalidFields, CoverInvalid, CoverTooLarge, UnsupportedCover, AlreadyExists, InvalidPath,
+    CopyFailed, TagWriteFailed, ReadbackMismatch, FsyncFailed, AccessDenied, FsError,
+}
+pub struct TagWriteError { pub code: TagWriteErrorCode, pub message: String, pub os_code: Option<u32> }
+impl TagWriteError { pub fn new(...) -> Self; pub const fn code_str(&self) -> &'static str; }
+
+pub struct TagCapabilities {
+    pub readable: bool, pub writable: bool, pub playable: bool,
+    pub format: Option<String>, pub reason: Option<String>,
+    pub encoding: EncodingReport,
+    pub cover_writable: bool, pub cover_reason: Option<String>,
+    pub fields: Vec<String>,
+}
+pub struct TagChanges {
+    pub title: Option<Option<String>>,
+    pub artist: Option<Option<String>>,
+    pub album: Option<Option<String>>,
+    pub genre: Option<Option<String>>,
+    pub year: Option<Option<String>>,
+    pub track_number: Option<Option<String>>,
+}
+impl TagChanges { pub fn is_empty(&self) -> bool; }
+pub enum CoverWrite { #[default] Keep, Remove, Set(PathBuf) }
+pub struct WriteTempResult {
+    pub written_sha256: String, pub size_bytes: u64, pub format: String,
+    pub changed_fields: Vec<String>, pub cover_action: String,
+}
+pub use crate::fs_ops::ReplaceOutcome;
+
+pub fn tag_capabilities(path: &Path) -> Result<TagCapabilities, TagWriteError>;
+pub fn tag_write_temp(source: &Path, temp: &Path, changes: &TagChanges, cover: CoverWrite)
+    -> Result<WriteTempResult, TagWriteError>;
+pub fn tag_replace(target: &Path, temp: &Path, backup: &Path) -> Result<ReplaceOutcome, TagWriteError>;
+pub fn tag_rollback(backup: &Path, target: &Path) -> Result<(), TagWriteError>;
+pub fn read_written_cover(path: &Path) -> Result<Option<Vec<u8>>, TagWriteError>;
+```
+
+- **`TagChanges` 语义**：外层 `None` 不改；`Some(None)` 清除；`Some(Some(value))` 设置。字段白名单即六个字段（`changed_fields` 用 wire 名 `trackNumber`，Rust 字段名 `track_number`）。`year` / `track_number` 是规范十进制字符串（不允许前导 0、`+`、`3/12` 等；写入时转成原生数值，回读按数值比较）。title/artist/album ≤512 个 Unicode 标量值、genre ≤255；空串/纯空白/控制字符拒绝；year ∈ 1000..=9999；trackNumber ∈ 1..=9999。不支持字段/非法值 → `INVALID_FIELDS`（消息只含字段名，不含值/路径）。
+- **封面输入**：`Set(path)` 只接受已规范化 JPEG（`FF D8 FF` 开头、`FF D9` 结尾、≤5 MiB）；非图片/截断 → `COVER_INVALID`；可识别的 PNG/GIF/BMP/WebP/TIFF → `UNSUPPORTED_COVER`；超限 → `COVER_TOO_LARGE`。只做结构校验，不重新编码/缩放（规范化由调用方负责）。`Keep` 不改图片；`Remove` 删除全部内嵌图片（确保元数据读取无封面可选）；`Set` 仅替换 `CoverFront`（移除已有 front 后追加新 front），其他 picture 类型保留；不修改未请求字段。APE 的 `Set`/`Remove` 操作 `Cover Art (...)` 二进制 item。
+- **`tag_capabilities`**：按内容嗅探/lofty 文件类型 + 上传白名单（`.mp3/.flac/.wav/.ape/.opus`，大小写不敏感）判定；`.ogg`/其他扩展即使 lofty 可写也 `writable=false`、`reason=UNSUPPORTED_FORMAT`、`playable=false`（`readable` 可仍为 true）；损坏/错配/不可识别 → `UNSUPPORTED_FORMAT`。`readable`/`playable` 复用 `upload_probe::inspect_upload`（内容嗅探 + 容器结构 + lofty 音频属性）。编码非 clean → `writable=false`、`cover_writable=false`、`fields=[]`，`reason` 为编码原因；**即使文件可播放也整首只读**。clean 时五格式 `writable=true`、`fields=["title","artist","album","genre","year","trackNumber"]`、`cover_writable=true`。缺失/非普通文件：`tag_capabilities` 返回 `Err(TRACK_MISSING)`。
+- **`tag_write_temp` 流程**：校验 source 是普通文件、temp 尚不存在且与 source 解析后不同路径（不相同则 `INVALID_PATH`；temp 已存在则 `ALREADY_EXISTS`，不覆盖）→ 字段/封面校验 → 能力门禁（编码/格式/封面）→ 以 `create_new` 流式复制 source→temp 并 flush → lofty 重写主标签 → 重新打开 temp 做回读验证 → `sync_all(temp)` → 流式 SHA-256 + 大小 → 返回。任何一步失败都删除本次创建的 temp；source 从不以写方式打开。**可选空间预检未在 Rust 内做**（设计允许）；由 pc_core 在调用前检查。
+- **lofty 选项**：显式 `WriteOptions::new().lossy_text_encoding(false).implicit_truncation(false).remove_others(false).respect_read_only(true)`；主标签：MP3/WAV 为 ID3v2，FLAC/Opus 为 Vorbis comments，APE 为 APE tag（`ApeFile`/`ApeTag` 直接读写，确保二进制封面 item）。**ID3v2 版本**：现有 v2.2/v2.3 重写为 v2.3；现有 v2.4 或无 ID3v2 时写 v2.4（中文/emoji 走 lofty 编码器：UTF-8 或带 BOM 的 UTF-16，不手写原始字节）。v2.2 → v2.3 升级，其余未请求帧保留（lofty 常规路径）。
+- **回读验证**：逐项核对每个请求设置字段完全相等、清除字段不存在、未请求白名单字段保持写前值（主标签为空但存在次级标签如 ID3v1/ID3v2 时，新主标签先从旧标签 seed 六个字段与图片，再应用变更，避免建立主标签后丢字段/封面）；封面 `Keep` 比对所有图片的 (类型,MIME,SHA-256) 多重集不变，`Remove` 断言无图片，`Set` 断言非 front 图片保持 + 恰有一个新 front（SHA-256=输入 JPEG）。失败 → `READBACK_MISMATCH`，删除 temp。
+- **`tag_replace`**：只调用 `fs_ops::replace_file_with_backup`（`ReplaceFileW(target, temp, backup)`）；返回 `ReplaceOutcome { succeeded, win32_code, hresult }`。**返回码仅诊断**：调用方必须按 journal + 目标/备份 SHA-256 + 身份重读决定前滚/回滚。**`tag_rollback`**：`fs_ops::move_replace_validated` 薄封装，校验由调用方完成。
+- **错误消息安全**：固定安全文本（`INVALID_FIELDS` 仅附字段名）；I/O 错误仅附 OS 码（`os_code`），`tag_replace`/`tag_rollback` 透传 `fs_ops` 的“操作 + base name + win32 码”消息；不含目录、完整路径、标签值或封面字节。`Display` 为 `CODE: message`（可选 `(os N)`）。
+
+### 实测能力矩阵（lofty 0.26.0，真实夹具复制到 D: 后往返）
+
+| 格式/容器 | readable | playable | 文本写 | 封面 Set/Keep/Remove | fields | capability reason |
+| --- | --- | --- | --- | --- | --- | --- |
+| .mp3（Mpeg/ID3v2） | 是 | 是（Symphonia） | 可（中文/emoji/清除/保留） | 可（APIC；保持原封面哈希） | 六项 | 无（clean 时） |
+| .flac（FLAC/Vorbis） | 是 | 是（Symphonia） | 可 | 可（picture block） | 六项 | 无 |
+| .wav（RIFF+ID3v2） | 是 | 是（Symphonia；写后全解码 66150 帧） | 可 | 可（APIC） | 六项 | 无 |
+| .ape（APE tag） | 是 | 是（sidecar 写后解码 66150 帧） | 可 | 可（`Cover Art (Front)` 二进制 item；metadata 读取已补 APE 封面） | 六项 | 无 |
+| .opus（Ogg Opus/Vorbis） | 是 | 是（sidecar 写后解码 72000 帧） | 可 | 可（`METADATA_BLOCK_PICTURE`） | 六项 | 无 |
+| .ogg（Opus 内容）/其他 | 可/视内容 | 否 | 否 | 否 | 空 | `UNSUPPORTED_FORMAT` |
+| GBK 可疑 MP3 | 是 | 是 | 否 | 否 | 空 | `ENCODING_SUSPECTED` |
+| ID3v2 unsync 等不可判定 | 是 | 是 | 否 | 否 | 空 | `ENCODING_UNVERIFIED` |
+| FLAC/Opus 非法 UTF-8 Vorbis comment | 实测 true（lofty 仍可读） | 是 | 否 | 否 | 空 | `ENCODING_UNVERIFIED` |
+| APE text item GBK 字节（非法 UTF-8） | false | false | 否 | 否 | 空 | `ENCODING_UNVERIFIED` |
+
+- 上表为实际运行结果（日志见证据）；不存在“lofty 可写但本模块只读”的 allowlist 格式。曾发现两个必须修正的兼容点（均已修并覆盖测试）：APE item flags 的类型位是 bits1-2（不是 bits0-1）；lofty 写 Opus 封面时 OpusTags 包尾部以 0 填充到页边界（编码门禁接受尾部 NUL padding）。
+- 封面 `Keep` 在带既有封面的 `tagged_cover.mp3`/`tagged_cover.flac` 与 `tagged_nocover.wav` 上回读哈希一致；所有未请求字段（artist/album/genre/year/track）保持不变。
+- `tag_capabilities` 里 `cover_writable` 只在 clean 且格式 allowlist 内为 true；`fields` 仅在 `writable=true` 时为六项。
+
+### 错误码（`TagWriteErrorCode::as_str`）
+
+`TRACK_MISSING`、`UNSUPPORTED_FORMAT`、`FORMAT_NOT_WRITABLE`、`ENCODING_SUSPECTED`、`ENCODING_UNVERIFIED`、`INVALID_FIELDS`、`COVER_INVALID`、`COVER_TOO_LARGE`、`UNSUPPORTED_COVER`、`ALREADY_EXISTS`（temp 已存在不覆盖）、`INVALID_PATH`（temp=source 等）、`COPY_FAILED`、`TAG_WRITE_FAILED`、`READBACK_MISMATCH`、`FSYNC_FAILED`、`ACCESS_DENIED`、`FS_ERROR`。能力原因码：`UNSUPPORTED_FORMAT`、`FORMAT_NOT_WRITABLE`、`ENCODING_SUSPECTED`、`ENCODING_UNVERIFIED`、`UNSUPPORTED_COVER`。
+
+### 给 FRB / WB-A 的后续适配点（本任务未实现 FRB）
+
+- 函数为同步 Rust 库 API；FRB 薄层建议放后台线程并直接绑定 `tag_capabilities`/`tag_write_temp`/`tag_replace`/`tag_rollback`/`read_written_cover` 与 `tag_encoding::check_file_encoding`。`Path` 参数在 FRB 层用 `String` 转 `Path`；`CoverWrite` 在 Dart 侧用枚举 + 可选路径，`TagChanges` 用可空字段（外层“未改” vs 内层“清除”需三态）。
+- `EncodingReport.status` 是枚举，FRB/Dart 用 `as_str()`（`clean|suspected_gbk|invalid_utf8|unknown|unverified`）；`reason_code()` 与 `TagCapabilities.reason`/`cover_reason` 都已是稳定字符串。
+- 错误映射：`TagWriteError` 建议暴露 `code`、`message`、`os_code`，或拼成 `CODE: message`（`code_str()`）；Dart 端按 `code` 映射设计 §4.4 的错误分类，未知转 INTERNAL；不得把完整路径/标签值写入日志。
+- `tag_replace` 返回的重导出 `ReplaceOutcome` 需映射为 `{succeeded, win32Code?, hresult?}`；`tag_rollback` 供 Dart 在验证 backup 哈希/路径边界/同卷后调用。`fs_ops::same_volume`/`file_identity`/`sha256_file` 已在既有模块中。
+- `WriteTempResult.changed_fields` 使用 wire 名 `trackNumber`；封面动作为 `keep|remove|set`；`written_sha256` 为 64 位小写 hex。
+- `TagCapabilities` 不携带当前字段值（WB-A 仍用既有 metadata 读取/DB）；封面当前值/哈希由既有封面缓存与 `read_written_cover` 辅助验证。
+
+### 限制与未验证
+
+- 仅在 Windows 11 x64/NTFS + MSVC 上编译/运行；非 Windows 只编译桩（`GBK` 相关帧 → `unverified`），未在非 Windows 目标实测。未测 FAT32/exFAT/ReFS/SMB/UNC、只读属性/ACL 拒绝、磁盘满、并发写同一文件、超长路径或 >2 GiB 文件；空间预检留给调用方。
+- 写后播放回归验证的是 `decode::decode_file` 全量解码（MP3/FLAC/WAV 用 Symphonia，APE/Opus 用 sidecar，需 `PM_FFMPEG_SIDECAR`；未设置时测试打印 `SIDECAR_DECODE not_executed` 而不静默通过）；未单独测试播放中的 seek/跳转与真实播放器占用句柄。
+- 编码检查是原始标签区扫描：不扫描 FLAC 前导 ID3v2（只读次级标签）、WAV 的 RIFF INFO/LIST、MP3 的 APE 标签（APE 检查仅用于 .ape 与 MP3 尾部 APE 文本项；WiM 不相关）；不验证 MP3 音频帧/标签 CRC；不检查 ID3v2.4 多值分隔语义之外的字段语义。ID3v2.2 仅有单元测试构造字节，未用真实 v2.2 文件。
+- 未做 GBK 显式转码（V1 设计不做）；不能运行 CP936/54936 严格解码时按 `unverified` 只读；ape/opus/ogg 的注释尾部 NUL padding 被接受；非法 UTF-8 的 APE item 会让 lofty 无法读取（capabilities readable=false）。
+- 未在真实曲库/真实音乐文件上运行；未做性能基准；未更新 FRB、Dart 或 apps/pc。`metadata.rs` 的 APE 封面读取变更只验证了本模块写出的 APE 封面与既有夹具，未做真实曲库扫描回归（夹具均为合成音频）。
+- ID3v2 新标签默认 v2.4；旧 v2.2/v2.3 会被统一写成 v2.3（v2.2 帧 ID 会随 lofty 转换），这是有意的版本策略，但未验证第三方播放器兼容性。
+
+### 测试（本机 2026-12-28，WB-B 增补）
+
+- 基线（改动前 HEAD `671c1d7`，PC9-B 已含）：`cargo test --offline` → **149 passed + 5 ignored**（lib 131+5 ignored、bin 4、集成 14）。
+- 最终：`cargo fmt --all -- --check` exit 0；`cargo clippy --offline --all-targets -- -D warnings` exit 0；`cargo test --offline` → lib **148 passed/5 ignored** + main 0 + bin(writeback_probe) 4 + 集成 `tag_writeback` 7 + 集成 `writeback_probe` 14 + doc 0 = **173 passed + 5 ignored**。`PM_FFMPEG_SIDECAR=... cargo test --offline -- --ignored` → **5 passed**。
+- 新增：`tag_encoding::tests` 12 个（UTF-8/UTF-16 中文 clean、v2.2/v2.3 编码限制、GBK 嫌疑、ID3 标志/压缩/未知帧 → unverified、非法 UTF-8/UTF-16、Vorbis comment、APE item、ID3v1、大/多帧上限）、`tag_write::tests` 5 个（字段校验与上限、JPEG 校验、错误码/消息安全、图片指纹、回读 mismatch 全路径）、集成 `tests/tag_writeback.rs` 7 个（能力矩阵、五格式中文/清除/保留往返、Set/Keep/Remove、既有封面 Keep、错误/不支持/损坏/过大/已存在拒绝、GBK/UTF-16/flags/FLAC/Opus/APE 非法编码、tag_replace+rollback、写后 Symphonia/sidecar 解码）。
+- 符号/日志：能力日志行如 `CAPABILITY format=flac readable=true writable=true playable=true ...`；解码日志含 `SYMPHONIA_DECODE executed format=wav frames=66150`、`SIDECAR_DECODE executed format=ape frames=66150`、`SIDECAR_DECODE executed format=opus frames=72000`；GBK 行 `ENCODING gbk status=suspected_gbk suspicious_frames=1`。完整输出与计数见证据文档。
+

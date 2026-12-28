@@ -23,4 +23,6 @@ pub mod metadata;
 pub mod output;
 pub mod playback;
 pub mod sidecar;
+pub mod tag_encoding;
+pub mod tag_write;
 pub mod upload_probe;
