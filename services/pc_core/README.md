@@ -1,8 +1,8 @@
 # pc_core
 
-personal-music 的 PC 端服务（Dart + shelf + drift）。当前包含：**S0-06 服务端探针**（手动 PIN 配对、Bearer token、带 Range 的字节流）、**S1-01 曲库存储/手动扫描/稳定 track ID**、**S1-02 曲库查询/排序/键集分页/定位/手动排序/专辑/路径查找**、**S1-03 离线播放状态持久化**（单行 `playback_state`），**S1-05 歌单持久层**（`playlists` / `playlist_items`，版本冲突与创建请求去重），以及 **S1-06 PC 本地收藏**（`favorite_tracks`）与“曲目所属歌单”查询（当前 drift/SQLite schema v5）；**不含 UI、Android 客户端或音频解码**；队列/四模式/重启恢复的播放器实现在 `packages/pm_domain` 与 `apps/pc`（本包只提供 schema v5 的曲库/播放状态/歌单/本地收藏持久化 API，不含歌单 HTTP 路由、If-Match/412 映射、收藏 UI 或“添加到歌单”选择器）。
+personal-music 的 PC 端服务（Dart + shelf + drift）。当前包含：**S0-06 服务端探针**（手动 PIN 配对、Bearer token、带 Range 的字节流）、**S1-01 曲库存储/手动扫描/稳定 track ID**、**S1-02 曲库查询/排序/键集分页/定位/手动排序/专辑/路径查找**、**S1-03 离线播放状态持久化**（单行 `playback_state`），**S1-05 歌单持久层**（`playlists` / `playlist_items`，版本冲突与创建请求去重），**S1-06 PC 本地收藏**（`favorite_tracks`）与“曲目所属歌单”查询，以及 **S2-04 封面分级缓存/清理、最近播放（`recent_plays`）与 3000 首性能基线**（当前 drift/SQLite schema v6）；**不含 UI、Android 客户端或音频解码**；队列/四模式/重启恢复的播放器实现在 `packages/pm_domain` 与 `apps/pc`（本包只提供 schema v6 的曲库/播放状态/歌单/本地收藏/最近播放持久化 API 与封面缓存，不含歌单 HTTP 路由、If-Match/412 映射、收藏/最近 UI、“添加到歌单”选择器或封面 HTTP 路由）。
 
-> 状态：S0-06 服务端探针与 S1-01 的 Dart 曲库模块已实现并通过本机测试。lead 已在本目录之外接入 `apps/pc`（FRB 元数据、SQLite/LibraryPage、120 文件派生测试库）并判定 **S1-01 功能通过（带素材/身份限制）**，详见 [PC 曲库 S1-01 验证](../../docs/evidence/2026-12-25-pc-library-s1-01.md)。**不代表 S0-06、真实个人曲库 100+ 首使用或 S0/S1 全部验收通过**；Android 真机播放、局域网/防火墙仍未验证，真实用户曲库与其余 S1 功能未完成。S1-02 的 Dart 侧 schema v2 与查询/排序/键集分页/定位/手动排序/专辑/路径查找已实现并通过本机测试（36 项新测试，当前共 153 tests，见下方 S1-02 章节）。lead 已在 `apps/pc` 接入 HomeShell/AllSongsPage/LibraryHomeView、排序偏好与真实单曲播放，并完成 5 项新 Windows 集成测试（整套 11 项通过）与 120 文件真实录音派生库查询验证，判定 **S1-02 功能通过（带范围限制）**，详见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。不代表真实用户曲库日常使用（S1-07）或 S1 全部通过；本轮 UI/FRB 集成后的验证状态以该证据为准。S1-03 的 schema v3/`playback_state` 已在 `apps/pc` 的 `PlaybackController` 中接入（队列/当前/进度/模式/音量持久化、暂停态重启恢复），lead 判定 **S1-03 功能通过（带范围限制）**，详见 [PC 播放队列 S1-03 验证](../../docs/evidence/2026-12-25-pc-playback-s1-03.md)。本包只负责持久化 API；队列/四模式/UI 的测试与范围限制以该证据为准。S1-05 的 Dart 侧歌单持久层已实现并通过本机测试（新增 28 项：26 个歌单行为测试 + 1 个 schema + 1 个迁移；当前共 196 tests，见下方 S1-05 章节）。本包不包含歌单 HTTP 路由/412 映射与 UI 接入；歌单功能的端到端验收与范围限制以 lead 后续的集成与证据为准，不能由本包测试推断 S1-05 已验收。lead 随后已在 `apps/pc` 接入 UI 并判定 **S1-05 功能通过（带范围限制）**，详见 [PC 歌单 S1-05 验证](../../docs/evidence/2026-12-25-pc-playlists-s1-05.md)。S1-06 的 Dart 侧 PC 本地收藏（`favorite_tracks`）与 `playlistIdsContainingTrack` 已实现并通过本机测试（新增 13 项：`favorites_test.dart` 11 + schema 1 + 迁移 1；当前共 **209 tests**，见下方 S1-06 章节）；本包不包含收藏 UI（心形按钮/收藏页）或“添加到歌单”选择器，S1-06 的端到端验收以 lead 后续的集成与证据为准，不能由本包测试推断 S1-06 已验收。lead 随后已在 `apps/pc` 接入 收藏控制器/心形（Now Playing、PlayerBar、AllSongs、Playlist 行同步）、正在播放页与“添加到歌单”弹层，并判定 **S1-06 功能通过（带范围限制）**，详见 [PC 播放页心形与＋号 S1-06 验证](../../docs/evidence/2026-12-25-pc-now-playing-s1-06.md)；本包测试仍不推断 UI/端到端已验收。
+> 状态：S0-06 服务端探针与 S1-01 的 Dart 曲库模块已实现并通过本机测试。lead 已在本目录之外接入 `apps/pc`（FRB 元数据、SQLite/LibraryPage、120 文件派生测试库）并判定 **S1-01 功能通过（带素材/身份限制）**，详见 [PC 曲库 S1-01 验证](../../docs/evidence/2026-12-25-pc-library-s1-01.md)。**不代表 S0-06、真实个人曲库 100+ 首使用或 S0/S1 全部验收通过**；Android 真机播放、局域网/防火墙仍未验证，真实用户曲库与其余 S1 功能未完成。S1-02 的 Dart 侧 schema v2 与查询/排序/键集分页/定位/手动排序/专辑/路径查找已实现并通过本机测试（36 项新测试，当前共 153 tests，见下方 S1-02 章节）。lead 已在 `apps/pc` 接入 HomeShell/AllSongsPage/LibraryHomeView、排序偏好与真实单曲播放，并完成 5 项新 Windows 集成测试（整套 11 项通过）与 120 文件真实录音派生库查询验证，判定 **S1-02 功能通过（带范围限制）**，详见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。不代表真实用户曲库日常使用（S1-07）或 S1 全部通过；本轮 UI/FRB 集成后的验证状态以该证据为准。S1-03 的 schema v3/`playback_state` 已在 `apps/pc` 的 `PlaybackController` 中接入（队列/当前/进度/模式/音量持久化、暂停态重启恢复），lead 判定 **S1-03 功能通过（带范围限制）**，详见 [PC 播放队列 S1-03 验证](../../docs/evidence/2026-12-25-pc-playback-s1-03.md)。本包只负责持久化 API；队列/四模式/UI 的测试与范围限制以该证据为准。S1-05 的 Dart 侧歌单持久层已实现并通过本机测试（新增 28 项：26 个歌单行为测试 + 1 个 schema + 1 个迁移；当前共 196 tests，见下方 S1-05 章节）。本包不包含歌单 HTTP 路由/412 映射与 UI 接入；歌单功能的端到端验收与范围限制以 lead 后续的集成与证据为准，不能由本包测试推断 S1-05 已验收。lead 随后已在 `apps/pc` 接入 UI 并判定 **S1-05 功能通过（带范围限制）**，详见 [PC 歌单 S1-05 验证](../../docs/evidence/2026-12-25-pc-playlists-s1-05.md)。S1-06 的 Dart 侧 PC 本地收藏（`favorite_tracks`）与 `playlistIdsContainingTrack` 已实现并通过本机测试（新增 13 项：`favorites_test.dart` 11 + schema 1 + 迁移 1；当时共 **209 tests**，见下方 S1-06 章节）；本包不包含收藏 UI（心形按钮/收藏页）或“添加到歌单”选择器，S1-06 的端到端验收以 lead 后续的集成与证据为准，不能由本包测试推断 S1-06 已验收。lead 随后已在 `apps/pc` 接入 收藏控制器/心形（Now Playing、PlayerBar、AllSongs、Playlist 行同步）、正在播放页与“添加到歌单”弹层，并判定 **S1-06 功能通过（带范围限制）**，详见 [PC 播放页心形与＋号 S1-06 验证](../../docs/evidence/2026-12-25-pc-now-playing-s1-06.md)；本包测试仍不推断 UI/端到端已验收。**S2-04（本包部分）** 已实现封面 128/256/512 分级缓存与未引用清理、schema v6 最近播放 Store API、3000 首性能基线与证据 JSON（见下方 S2-04 章节；当前共 **224 tests**）；本包不包含 `apps/pc` 的收藏/最近页与封面 UI 接入，不单独声称 S2-04 或 S2 验收通过。
 
 ## 运行
 
@@ -185,13 +185,14 @@ dart test -r expanded
 
 ## 依赖
 
-运行时依赖（解析版本见 `pubspec.lock`）：`drift` 2.31.0、`sqlite3` 2.9.4、`path` 1.9.1、`pinyin` 3.3.0、`unorm_dart` 0.3.4、`shelf` 1.4.3、`shelf_router` 1.1.5、`crypto` 3.0.8、`args` 2.7.0、`pm_contract`（`path: ../../packages/pm_contract`）。开发依赖：`build_runner` 2.15.1、`drift_dev` 2.31.0、`test` 1.30.0、`lints` 6.1.0。`test` 锁在 1.30.0 是为了配合 drift_dev 2.31 / analyzer <11（原 1.34.0 依赖 analyzer 13+）；不依赖 Flutter、Rust 或真实音频。SQLite 运行库、pinyin/unorm 依赖与代码生成说明见后文 S1-01/S1-02 章节。
+运行时依赖（解析版本见 `pubspec.lock`）：`drift` 2.31.0、`sqlite3` 2.9.4、`path` 1.9.1、`pinyin` 3.3.0、`unorm_dart` 0.3.4、`shelf` 1.4.3、`shelf_router` 1.1.5、`crypto` 3.0.8、`args` 2.7.0、`image` 4.15.1（MIT，纯 Dart；S2-04 新增）、`pm_contract`（`path: ../../packages/pm_contract`）。`image` 的传递依赖：`archive` 4.8.3（MIT，打包/压缩格式支持，本次新增）、`posix` 6.5.4（MIT，本次新增）、`ffi` 2.2.0（BSD-3-Clause，Dart 项目作者；已在既有锁文件中，由 posix 等使用，本次未升级）；均为宽松许可，无 GPL/AGPL 依赖。开发依赖：`build_runner` 2.15.1、`drift_dev` 2.31.0、`test` 1.30.0、`lints` 6.1.0。`test` 锁在 1.30.0 是为了配合 drift_dev 2.31 / analyzer <11（原 1.34.0 依赖 analyzer 13+）；不依赖 Flutter、Rust 或真实音频。SQLite 运行库、pinyin/unorm 依赖与代码生成说明见后文 S1-01/S1-02 章节。
 
 ## 代码结构
 
 ```text
 services/pc_core/
   bin/pc_core_server.dart       CLI 入口（--help、退出码、SIGINT 关闭）
+  tool/performance_3000.dart    S2-04 3000 首性能基线（独立命令，不在 dart test 内）
   lib/pc_core.dart              库导出
   lib/src/config.dart           ServiceConfig、参数解析/校验、脱敏 toString
   lib/src/pairing.dart          TokenStore（仅 SHA-256 摘要）+ PIN 状态机
@@ -202,7 +203,7 @@ services/pc_core/
   lib/src/library/sort_keys.dart   S1-02：NFC/全半角/大小写/拼音/自然数字/搜索键归一化
   lib/src/library/app_database.g.dart   drift 生成物（勿手改）
   test/                         package:test 单元与真实 HTTP 测试
-  test/library/                 S1-01/S1-02/S1-03/S1-05 行为测试（扫描/身份/封面/DB/查询排序分页/定位专辑/手动排序/迁移/路径/播放状态/歌单）
+  test/library/                 S1-01/S1-02/S1-03/S1-05/S1-06/S2-04 行为测试（扫描/身份/封面及变体/DB/查询排序分页/定位专辑/手动排序/迁移/路径/播放状态/歌单/收藏/最近播放）
   test/support/harness.dart     临时夹具与 HTTP 测试辅助
   test/support/sqlite_test_setup.dart  Windows SQLite DLL override 测试辅助
 ```
@@ -272,9 +273,12 @@ class LibraryStore {
   Future<LibraryTrack?> getTrack(String trackId);
   Future<List<ScanSummary>> listScanRuns();               // 最新在前
   String get coverCacheDir;
-  String? coverFilePath(LibraryTrack track);
+  String? coverFilePath(LibraryTrack track, {int? size});
+  String? albumCoverFilePath(AlbumSummary album, {int? size});
 }
 ```
+
+> 上表是 S1-01 时的 API；S2-04 追加 `pruneUnreferencedCovers()`、`recordRecentPlay`、`listRecentTrackIds`、`listRecentTracks`、`clearRecentPlays` 与 `albumCoverFilePath`，详见下方 S2-04 章节。
 
 - 模型：`LibraryRoot{id,path,createdAt,lastScanAt?}`；`ScanSummary{id,rootId,startedAt,finishedAt,added,updated,unchanged,missing,errors,errorText?}`；`LibraryTrack` 字段与 `tracks` 列一一对应（camelCase）。错误统一 `LibraryException(message, {LibraryErrorCode code})`，code：`invalidRootPath / duplicateRoot / nestedRoot / rootNotFound / rootUnavailable / scanFailed`。
 - 扫描器会为新增/变更文件调用 `metadataReader(absolutePath, includeCover: true)`；未变文件不调用。应用层只需提供 metadata reader，不要在其中写库或写封面缓存。
@@ -288,7 +292,7 @@ class LibraryStore {
 - 磁盘上不存在但库中存在的行：`missing++`；首次缺失写 `is_missing=1, missing_at=now, updated_at=now`，保留 ID 与全部 metadata；后续仍缺失不重复写 `missing_at`，但每次扫描仍计 `missing`。文件重新出现且尺寸/mtime 改变时走更新并清 missing；同尺寸/mtime 回来走 unchanged 并清 missing。
 - 每次扫描在**单个 drift 事务**内更新 tracks / scan_runs / root.last_scan_at（中途异常整体回滚）；枚举或事务异常时额外写入一条失败 `scan_runs`（`errors=1`，不更新 `last_scan_at`）并抛 `LibraryException`。`rescanAll` 按 path 顺序逐个根扫描，遇到致命错误会中止后续根（已完成的根保留记录）。
 - `title`：取 trim 后非空文本，否则回退为文件名去扩展名。其他 nullable metadata 原样写入（空字符串不额外转 null）。`coverBytes` 为 null/空视为无封面；`coverMime` 归一为小写主类型；扩展名映射 jpeg→jpg、png、webp、gif、bmp、avif、tiff、svg+xml→svg，其余（含未知/null）→bin。
-- 封面缓存：目录由 `open` 创建；文件名为 `<sha256>.<ext>`（内容寻址；同字节同 mime 共享一个文件，不同 mime 得不同扩展名文件）；先写同目录随机 `.part` 临时文件再 rename，已存在目标则复用并清理临时文件。无 GC：更新后不再引用的旧封面文件会留在缓存目录。
+- 封面缓存：目录由 `open` 创建；文件名为 `<sha256>.<ext>`（内容寻址；同字节同 mime 共享一个文件，不同 mime 得不同扩展名文件）；先写同目录随机 `.part` 临时文件再 rename，已存在目标则复用并清理临时文件。S1-01 时无 GC：更新后不再引用的旧封面文件会留在缓存目录；S2-04 已追加 128/256/512 变体与显式 `pruneUnreferencedCovers()`（见下方 S2-04 章节；扫描本身仍不自动清理旧文件）。
 - `listScanRuns()` 按插入顺序（rowid）倒序，最新在前；`listTracks()` 含缺失行，按 `rootId, relativePath` 排序；`listRoots()` 按 `path` 排序。时间戳均以 UTC 秒精度返回。
 - 已知边界：身份只由 `(root_id, relative_path)` 决定；Windows 下仅大小写变化的改名会被视为新文件（旧行变 missing、新行新 ID）；根路径的符号链接/junction 别名可绕过 nested 检查；不做 Unicode NFC 归一、不做跨卷移动身份保持；单进程单 LibraryStore 为唯一写者，无跨进程锁/单例保护；未配置 WAL；一次扫描一个大事务覆盖全部变更，大曲库性能未测。
 
@@ -313,7 +317,7 @@ dart test test/library -r expanded
 
 - **真实用户曲库仍未验证**：模块内只用假 reader 与合成字节；lead 的集成验证使用 4 段 Windows 系统录音派生的 120 个带合成标签/封面文件（真实 FRB+SQLite+UI，但非 120 首不同商业曲目，也非用户曲库）。真实个人 100+ 曲库的日常使用留 S1-07；本模块不单独声称 S1-01 或 S1 验收通过。
 - **FRB metadata 适配器交接（lead 实现）**：在 apps/pc 内实现 `Future<AudioMetadata> Function(String absolutePath, {required bool includeCover})`（可直接把实现方法的 tear-off 传给 `rescanRoot/rescanAll`）：用 FRB/Rust metadata 桥读取标签、技术信息与嵌入封面；扫描器目前始终传 `includeCover: true`。不要在该函数里落库或写封面缓存；失败时抛异常即可被扫描器按文件计入 `errors`，不中止整次扫描。字段：`title / artist / album / albumArtist / genre / year / trackNumber / discNumber / durationMs / sampleRate / channels / bitDepth / coverBytes (Uint8List?) / coverMime`；缺失用 null；title 为空交给扫描器回退文件名。应用层打开 DB 前须自行保证 SQLite DLL 可用（见上）。
-- **S1-01 交付时未实现/现已补齐或仍缺**：曲库查询/搜索/排序/定位/手动排序/专辑/路径查找的 Dart API 已由下方 S1-02 补齐（UI 仍由 lead 接入）；搜索键的 Unicode NFC 仅用于排序键，不用于搜索键。仍未有播放队列/歌单/标签写回、封面缩略图/尺寸变体/GC、文件系统 watcher/自动扫描、同卷 FileID/跨卷移动身份保持、符号链接或 junction 根的 realpath 归一、多进程并发写保护/WAL、性能基准。
+- **S1-01 交付时未实现/现已补齐或仍缺**：曲库查询/搜索/排序/定位/手动排序/专辑/路径查找的 Dart API 已由下方 S1-02 补齐（UI 仍由 lead 接入）；搜索键的 Unicode NFC 仅用于排序键，不用于搜索键。播放队列/歌单等后续已由其他模块补齐；封面尺寸变体/GC（`pruneUnreferencedCovers`）与 3000 首性能基线已由下方 S2-04 补齐，封面 HTTP/UI 接入仍未实现；仍未有标签写回、文件系统 watcher/自动扫描、同卷 FileID/跨卷移动身份保持、符号链接或 junction 根的 realpath 归一、多进程并发写保护/WAL。
 - **S0 部分**：92 个既有测试在依赖降级后仍全部通过；S0 的未验证项与限制保持上文原样，本次未修复也未宣称它们通过。
 - **代码生成环境限制**：见上，本机用 `--force-jit`；升级 build_runner/drift 时复核该问题是否消失并重跑生成、schema/FK 测试与迁移测试。
 
@@ -556,3 +560,122 @@ enum LibraryErrorCode { ..., invalidFavorite } // 追加在既有值之后，原
 - `playlistIdsContainingTrack` 使用 `playlist_items` 的 `(playlist_id, track_id)` 唯一索引中 `track_id` 非前导列，未另加单列索引；大库/大歌单性能未测。
 - 并发/隔离假设与既有一致：单进程单 `LibraryStore` 写者；收藏 UI 的乐观更新/回滚/焦点由 lead 的 Flutter 集成测试覆盖（合成静音 WAV + 真实 SQLite，不是用户真实曲库）。
 - 本轮 pc_core 任务仅改 `services/pc_core/**`、未 commit；lead 后续的 UI/文档/测试改动见仓库提交与 [S1-06 证据](../../docs/evidence/2026-12-25-pc-now-playing-s1-06.md)。
+
+## S2-04 PC 补齐：封面分级缓存、最近播放（schema v6）与 3000 首性能基线
+
+> 状态：本包实现 Dart/pc_core 侧 S2-04 核心：封面 128/256/512 分级缓存与未引用清理、schema v6 `recent_plays` 与本机最近播放 Store API、3000 首性能基线与证据 JSON。**不包含** `apps/pc` 的收藏/最近页、封面 UI 接入、封面 HTTP 路由或封面暂存；本轮未改 `apps/pc`、`native/rust_core`、计划文档，也未 commit。本包测试不能单独代表 S2-04/S2 验收通过。
+
+### 依赖、许可与锁版本
+
+- 新增运行时依赖 `image: 4.15.1`（精确锁定，纯 Dart，MIT，上游 https://github.com/brendan-duncan/image）；已确认 pub.dev 可用并执行 `dart pub get` 更新 `pubspec.lock`。解析出的传递依赖：`archive 4.8.3`（MIT，本次新增）、`posix 6.5.4`（MIT，本次新增）；`ffi 2.2.0`（BSD-3-Clause，Dart 项目作者）已在既有 lock 中（由 posix 等使用），本次未升级。均为宽松许可，无 GPL/AGPL 新依赖。
+- 许可证原文在 pub 缓存各包的 LICENSE 文件（`image-4.15.1`、`archive-4.8.3`、`posix-6.5.4`、`ffi-2.2.0`）；锁文件 hosted URL 仍为 `https://pub.dev`。`package:image` 只用于解码封面的纯 Dart 图像处理，不解码音频、不访问网络。
+- 本机（2026-12-28）`dart pub get` 成功，`dart analyze` 无 issue；生成物 `app_database.g.dart` 由 `dart run build_runner build --delete-conflicting-outputs --force-jit` 重新生成（`--delete-conflicting-outputs` 在该版本仍只打印已移除 warning，`--force-jit` 生效），未手改。
+
+### 封面缓存 API 与语义
+
+```dart
+const List<int> coverVariantSizes = <int>[128, 256, 512];
+const int coverVariantJpegQuality = 85;
+
+class LibraryStore {
+  String? coverFilePath(LibraryTrack track, {int? size});       // 旧调用 coverFilePath(track) 仍合法
+  String? albumCoverFilePath(AlbumSummary album, {int? size});
+  Future<int> pruneUnreferencedCovers();
+}
+
+class AlbumSummary {
+  // 既有字段不变；新增可选字段，由 listAlbums 填充：
+  final String? coverSha256;
+}
+```
+
+- `pc_core.dart` 新增导出 `src/library/cover_cache.dart`（`coverVariantSizes`、`coverVariantJpegQuality`、`CoverCache`、`StoredCover`）；`LibraryErrorCode` 末尾追加 `invalidRecent`。`AlbumSummary` 的新可选命名参数 `coverSha256` 不改变既有构造调用（不传仍可用）；`listAlbums` 取组内按 `manual_rank ASC, id ASC` 首个非空 `cover_rel_path` 行的 `cover_mime` 与 `cover_sha256`（与既有 cover 选择规则一致）。
+- **原始封面不变**：仍内容寻址为 `<sha256>.<ext>`（`ext` 由 MIME 映射；同字节同 MIME 共享文件），同步写 `.part` 临时文件再 rename，已有目标复用并清理临时文件；并发/已存在目标不视为错误。
+- **分级变体**：原图落盘后，对能由 `package:image` 4.15.1 解码的栅格图，额外生成 `128`、`256`、`512` 三档 `<sha256>_<size>.jpg`（JPEG，quality 85）。每档把最长边缩到不超过档位尺寸并保持宽高比；**不放大**（源图最长边小于档位时仍生成该档文件，但尺寸保持源尺寸）；`copyResize` 应用 EXIF 方向（尺寸 5–8 交换轴），变体是正立方向的 JPEG。变体同样 `.part` → rename 原子写入、已存在目标复用；已有全部三档时不重复解码。
+- **解码/编码失败不阻塞扫描**：损坏、截断、SVG、随机字节、未知/不支持的格式或其他失败都不会抛到扫描流程；原图已在先落盘并照常入库，最多缺少部分/全部变体，扫描 `errors` 不因此增加。变体生成是逐档 best-effort；本包不记录失败原因、不重试、不向调用方报告。
+- **查询回退**：`coverFilePath(track, size)`/`albumCoverFilePath(album, size)` 均为同步纯路径查询：无封面 → `null`；`size == null` → 原图路径；`size` 为 128/256/512 且对应变体文件存在 → 变体路径；否则（未支持的 size、变体未生成、不可解码、旧式非内容寻址封面名）→ 原图路径。`AlbumSummary.coverSha256` 缺失或不合法时，从内容寻址的 `coverRelPath`（`<64位hex>.<ext>`）推导源 SHA；两者都给不出或 `coverRelPath` 为旧式名字时回退原图。查询不访问数据库，只做同步 `existsSync`。
+- **缓存失效与清理**：封面变更或清空重扫后，`tracks` 行更新，`coverFilePath`/`albumCoverFilePath` 立即指向新封面或返回 `null`，旧变体不再被查询到；旧文件保留到显式调用 `pruneUnreferencedCovers()`。该调用经 `_serialized`、只读数据库并返回删除的文件数：保护集合来自**所有 tracks 行（含 `is_missing=1`）**的每个非空 `cover_rel_path` 及其内容寻址源的三档变体名（按小写文件名比较，适配 Windows 大小写不敏感）；保护集合之外的缓存目录顶层普通文件（含遗留 `.part`）逐个 best-effort 删除。因此共享封面只要还被任一其他曲目（包括缺失文件行）引用就保留；最后一个引用切走/清空后才删除。扫描本身不自动清理（既有 S1-01 测试仍验证重扫后旧文件留在缓存目录）。
+- **局限**：只对 package:image 能解码的栅格图生成变体；SVG、未知/损坏内容或未支持的编码没有变体。变体统一为 JPEG（q85），不保留透明度/原始格式元数据（原图始终原样保留）。生成发生在扫描事务内、懒于首次入库该封面时，一次性解码 128/256/512 三档，CPU 成本取决于原图大小且无像素上限/超时保护。缓存目录顶层除受保护文件外的普通文件（包括非本模块放入的文件）都会被 prune 删除；默认单写者，不支持多进程并发 prune/扫描。封面 HTTP 路由、暂存封面 TTL 与 UI 接入不在本包。
+
+### Schema v6 与迁移
+
+- `AppDatabase.schemaVersion = 6`。新表 `recent_plays`：`track_id`（TEXT，PRIMARY KEY，NOT NULL）、`played_at`（TEXT，NOT NULL，UTC ISO-8601 固定宽度文本）；普通 rowid 表，**没有任何外键**到 tracks（参考 `favorite_tracks`），不新增二级索引。新库 `onCreate` 由 `createAll` 建表，初始为空。
+- `onUpgrade` 保留既有 `<2/<3/<4/<5` 步骤并追加 `from < 6` → `_migrateFromV5`（仅 `createTable(recentPlays)`）；v1→v6、v2→v6、v3→v6、v4→v6、v5→v6 全部保留 roots / tracks（含 manual_rank、排序/搜索键、missing 元数据、封面字段）/ scan_runs / library_state / playback_state / playlists / playlist_items / favorite_tracks，且不修改已发布的 v1–v5 DDL/迁移语义。
+- 时间戳统一格式 `yyyy-MM-ddTHH:mm:ss.mmmuuuZ`（UTC，毫秒 3 位 + 微秒 3 位，始终 27 字符）；`played_at` 为 TEXT，`ORDER BY played_at DESC, rowid DESC` 的字典序即时间序。外部直接写库必须使用同格式（否则字典序不等于时间序）；年份超出 0–9999 时宽度会变化，不在正常使用范围。
+
+### 最近播放 Store API
+
+```dart
+Future<void> recordRecentPlay(String trackId, {DateTime? playedAt});
+Future<List<String>> listRecentTrackIds({int limit = 50});
+Future<List<LibraryTrack>> listRecentTracks({int limit = 50});
+Future<void> clearRecentPlays();
+
+enum LibraryErrorCode { ..., invalidFavorite, invalidRecent } // invalidRecent 追加在末尾
+```
+
+- 四个方法全部经 `_serialized` 串行队列；`recordRecentPlay` 整体在一个 `_db.transaction` 内。
+- `recordRecentPlay`：`trackId` 为空（不 trim）→ `LibraryException(code: invalidRecent)`，消息 `Recent play track ID must not be empty.`；`trackId` 在 `tracks` 中无行（包括空白字符串按未知处理）→ `invalidRecent`，消息 `Recent play references an unknown track ID.`；错误消息固定英文、不回显原始 ID/输入/SQLite 文本，写入前失败。`is_missing=1` 的行算已知并可记录。`playedAt` 省略时取 `DateTime.now()`，显式传入的本地/UTC `DateTime` 一律转为 UTC 并按固定宽度格式存储。写入用 `INSERT OR REPLACE`：已有行会更新 `played_at` 并刷新 rowid（同一曲目保持单行）；因此同一时间戳下重复播放也会排到最前。
+- `listRecentTrackIds`：`ORDER BY played_at DESC, rowid DESC`；`limit` 夹到 **1..200**（`<1` → 1、`>200` → 200，默认 50）；返回 `List<String>.unmodifiable` 快照。不 join tracks，缺失文件与库中已无行的失效 ID 都原样返回；空库返回空列表。
+- `listRecentTracks`：`recent_plays INNER JOIN tracks` 按相同顺序取 `LibraryTrack`，`limit` 同样夹到 1..200 且**在跳过无 tracks 行的失效 ID 之后再限制**（失效 ID 不占名额）；`is_missing=1` 的曲目正常返回且 `isMissing == true`；库中无行的 ID 被跳过；返回 `List<LibraryTrack>.unmodifiable` 快照。
+- `clearRecentPlays`：删除全部 `recent_plays` 行，其他表不变；没有行时成功 no-op。
+- 隔离：最近播放写/清只改 `recent_plays`，不改 tracks（含 manual_rank）、scan_runs、library_state.order_revision、playback_state、playlists/playlist_items、favorite_tracks；收藏、歌单、播放状态、手动排序、扫描、缺失标记也不改 `recent_plays`。无收藏/最近跨端同步 API，无 `played_at` 读取 API，行数无上限（只有显式清空）。
+
+### 测试与验证（S2-04）
+
+```powershell
+$env:PUB_CACHE = 'D:/toolchains/cache/pub'   # 可选
+Set-Location services/pc_core
+dart format --output=none --set-exit-if-changed lib test tool
+dart analyze
+dart test -r expanded
+# 只跑 S2-04：
+dart test test/library/cover_variants_test.dart test/library/recent_plays_test.dart test/library/schema_test.dart test/library/migration_test.dart -r expanded
+```
+
+2026-12-28（Windows x64 + Dart 3.14.4 + SQLite 官方 DLL 3.55.0，PUB_CACHE=D:/toolchains/cache/pub）：
+- `dart format --output=none --set-exit-if-changed lib test tool`：0 changed；`dart analyze`：**No issues found!**；`dart test -r expanded`：**224 个测试全部通过**（S0 92 + S1-01 25 + S1-02 36 + S1-03 15 + S1-05 28 + S1-06 13 + S2-04 新增 15）。
+- S2-04 新增/更新测试：`cover_variants_test.dart`（5 项：真实 PNG 的 128/256/512 变体尺寸与落地、原图保留与回退 size、小图不放大、无 `.part` 残留；损坏/截断/SVG 封面保留原图且扫描 errors=0；改封面/清空后新路径生效、旧 4 个文件经 prune 清理且幂等；共享封面与缺失曲目保护、旧共享封面在最后一个引用切换后清理、残留 `.part` 清理、无效/过期缓存不被误删；`albumCoverFilePath` 对 listAlbums 的 AlbumSummary、手建无 sha 的 AlbumSummary、legacy 非内容寻址名、不可解码封面与无封面回退）。
+- `recent_plays_test.dart`（8 项：空库与清空 no-op；空/空白/未知 ID 的 `invalidRecent` 固定消息且不写入、缺失文件行可记录并返回 `isMissing=true`；重复播放更新 `played_at`、同时间戳刷新 rowid 置顶、单曲单行、显式/本地/默认时间格式与默认微秒宽度；`played_at + rowid` 排序、失效 ID 跳过且 limit 在跳过之后、列表不可变；limit 0/负数/1/2/50/1000 夹到 1..200（含 250 条 raw 失效行）；close/reopen 持久化与清空持久化；未 await 的串行读写顺序、错误不阻塞队列；与 tracks/scan_runs/library_state/playback/playlists/favorites/manual order 隔离）。
+- `schema_test.dart` 更新到 v6（6 项）：新增 `recent_plays` 表存在、列 `track_id`/`played_at` 的 PK/NOT NULL、初始为空、无外键、PK 唯一、重复 ID 拒绝、缺时间戳拒绝、任意 ID 可存；`migration_test.dart` 更新既有 v1/v2/v3/v4→v6 断言并新增手造 v5→v6 夹具（6 项）：保留库/排序与缺失元数据/手动顺序与 revision 7/播放状态/歌单/收藏（含失效 ID），新表空，迁移后可立即记录/重放/物化最近播放，旧表 raw 行不变，`user_version=6`。
+- 测试仍只使用临时目录合成字节、假 metadata reader 与 SQLite 官方 DLL；封面测试用 package:image 现场生成的纯色 PNG，不读真实音频/真实封面/用户曲库。`cover_cache_test.dart` 原有 3 项未改，随机不可解码字节仍不产生变体。
+
+### 3000 首性能基线
+
+工具：`tool/performance_3000.dart`（独立命令，不在 `dart test` 中，不会拖慢常规测试；只写系统临时目录并在结束时递归删除）。证据：`docs/evidence/2026-12-28-pc-s2-04-performance.json`。
+
+```powershell
+Set-Location services/pc_core
+dart run tool/performance_3000.dart --output ../../docs/evidence/2026-12-28-pc-s2-04-performance.json
+# 省略 --output 时默认写 ../../docs/evidence/2026-12-28-pc-s2-04-performance.json（相对 cwd）
+```
+
+- **夹具**（真实扫描路径）：3000 个临时小文件（1500 mp3 / 900 flac / 600 wav，合计 95,955 字节，按 `<artist>/album_NNN/<00001..03000> <title>.<ext>` 嵌套；40 位艺人含中文/英文，250 张专辑，标题含中文、拼音排序相关字符、全角字母、数字 `Track 1/10/...` 与 `%`），通过真实 `LibraryStore.addRoot` + `rescanRoot` 扫描；元数据由内存假 `AudioMetadataReader` 按相对路径返回（无 FRB、无音频解码）；**无内嵌封面、无缺失文件**。
+- **机器/环境**（证据 `environment`）：Windows 11 专业版 Build 26300（`osCaption` Microsoft Windows 11 专业版），AMD Ryzen 5 7500F 6-Core Processor，32,407 MB 内存，12 个逻辑处理器；Dart 3.14.4（stable，windows_x64），SQLite 3.55.0；git HEAD `7ec52b4`，包工作区 dirty（本任务未 commit）。生成时间 2026-12-28T02:37:57Z。
+- **方法**：Stopwatch 微秒计时，毫秒四舍五入到 3 位；查询/读取/`listAlbums` 先 1 次预热，再取 7 个样本；`saveManualOrder` 先 1 次未计入预热写再取 5 个样本；首扫与迁移各单次。p50 为下中位数；逐项 14 组排序（7 字段 × 升/降，custom 忽略方向）、9 个搜索词（`queryTracks` title asc + `countTracks`）、5 个 locate 用例（custom asc 的首/中/末/未知 + title asc 中位）均记录样本、p50、min、max、mean。完整样本在证据 JSON。
+
+| 指标 | 采样次数 | p50 (ms) | max (ms) |
+| --- | --- | --- | --- |
+| 首扫 3000 文件（枚举 + 3000 stat + 3000 假读取 + 3000 插入 + 提交） | 1 | — | 1620.606 |
+| 7 种排序 × 升/降 首页（limit 50；每组） | 7 | 0.654–2.143 | 11.190（custom/asc 单次抖动；其余 ≤3.062） |
+| 7 种排序 × 升/降 末页（每组） | 7 | 0.964–1.767 | 12.068（custom/asc 单次抖动；其余 ≤2.200） |
+| 搜索 queryTracks（9 词，title asc，limit 50） | 7/词 | 1.033–2.481 | 4.003 |
+| 搜索 countTracks（9 词） | 7/词 | 0.499–0.662 | 1.004 |
+| locateTrack（5 用例，limit 50） | 7/用例 | 0.174–2.214 | 6.298 |
+| listAlbums（250 专辑/3000 曲目） | 7 | 28.510 | 29.581 |
+| loadManualOrder（3000 行） | 7 | 35.392 | 39.141 |
+| saveManualOrder（3000 行，整表重写 + revision +1） | 5（+1 预热写） | 88.623 | 126.023 |
+| v5→v6 迁移 reopen（open + 首次 getTrack 触发迁移） | 1 | — | 6.445（open 0.463 + 首次查询 5.982） |
+
+- 搜索命中数（`totalMatches`）：夜 1977、love 2017、周杰伦 84、夜曲专辑 1500、第10首 243、全角 ＬＯＶＥ 2017、100% 57、track 1 353、不存在词 0；全角/大小写归一与 LIKE 转义在 3000 规模下仍工作。locate 结果：首页 anchor 0、中位 anchor 24（返回 50 行）、末位 anchor 49、未知 ID 空页但 total=3000、title asc 中位 anchor 24。
+- 手动顺序：初始 revision 0；预热写后 revision 1；5 次实测写后 revision 6，实测返回 revision 与最终 `loadManualOrder().orderRevision` 一致；保存交替使用正序/倒序完整 3000 ID 列表。排序末页游标在计时前通过逐页走完 60 页得到，所有排序 `total=3000`、每页 50 行、末页 `nextCursor=null`。
+- **局限**：合成文件很小、系统临时目录、无封面（不含 package:image 解码/三档生成成本）、无缺失文件、无 FRB、无冷缓存/慢盘/网络盘/SMB、无并发写者；`firstScan` 与迁移为单次、含 OS 文件缓存波动；排序/搜索 p50 基于 7 样本，受 JIT/GC 影响个别 max 抖动大（如 custom/asc）。迁移性能只代表 v5→v6（3000 行）；v1–v5→v6 正确性由小夹具单元测试覆盖，未测 v1→v6 在 3000 行上的回填耗时。不能据此推断真实用户曲库日常性能或作为性能门禁。
+
+### 限制与交接（S2-04）
+
+- **不在本包范围**：`apps/pc` 的收藏/最近页 UI、封面缩略图显示改造、封面 HTTP 路由、封面暂存 TTL、写回后的自动封面失效流程；本轮未改 `apps/pc`、`native/rust_core` 或开发计划文档。`LibraryStore.pruneUnreferencedCovers()` 需要调用方在合适时机（扫描完成/封面维护）显式触发，扫描不会自动调用。
+- **封面**：变体仅在 `CoverCache.store` 写入新原图时生成（含同字节新 MIME 路径的 store 调用）；已有旧原图不会在打开库时补生成变体，需重新扫描/重新入库才会生成。`package:image` 不支持的格式（如 SVG）或无解码能力时静默回退原图；不记录失败日志。变体为 JPEG，透明通道不保留；EXIF 方向由 copyResize 应用，其他 EXIF/ICC 不保留。没有缓存容量上限、LRU、过期策略或多进程锁。`albumCoverFilePath` 依赖 `AlbumSummary.coverSha256` 或内容寻址 `coverRelPath`；旧数据若只有非内容寻址文件名，会回退原图。
+- **最近播放**：只有 PC 本地持久化，没有跨端同步、SSE、上限/分页游标或时间读取 API；`playedAt` 可被调用方任意指定（含未来时间），排序按存储文本；外部 raw SQL 必须使用固定宽度 UTC 格式。`limit` 夹到 1..200，超过 200 的 `listRecent...` 需分批或清空（无 offset/cursor）。失效 ID 只能通过 `clearRecentPlays()` 或直接删除单行清理，当前没有“移除单个最近项”的 API。无 `listRecentTracks` 的 `missing` 过滤选项：默认包含 `is_missing=1` 的行（`isMissing=true`），由 UI 决定显示/禁用。
+- **性能**：见上节局限；证据为单机单次测量，不是跨机 SLA；常规 `dart test` 不覆盖性能断言。
+- 文件清单见本轮变更：`services/pc_core/pubspec.yaml`、`pubspec.lock`、`lib/pc_core.dart`、`lib/src/library/{app_database.dart,app_database.g.dart,cover_cache.dart,errors.dart,library_store.dart,models.dart}`、`test/library/{cover_variants_test.dart,recent_plays_test.dart,schema_test.dart,migration_test.dart}`、`tool/performance_3000.dart`、`README.md`；证据 JSON `docs/evidence/2026-12-28-pc-s2-04-performance.json`。未 commit。
+

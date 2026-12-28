@@ -4265,6 +4265,223 @@ class FavoriteTracksCompanion extends UpdateCompanion<FavoriteTrackRow> {
   }
 }
 
+class $RecentPlaysTable extends RecentPlays
+    with TableInfo<$RecentPlaysTable, RecentPlayRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RecentPlaysTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _trackIdMeta = const VerificationMeta(
+    'trackId',
+  );
+  @override
+  late final GeneratedColumn<String> trackId = GeneratedColumn<String>(
+    'track_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _playedAtMeta = const VerificationMeta(
+    'playedAt',
+  );
+  @override
+  late final GeneratedColumn<String> playedAt = GeneratedColumn<String>(
+    'played_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [trackId, playedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'recent_plays';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RecentPlayRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('track_id')) {
+      context.handle(
+        _trackIdMeta,
+        trackId.isAcceptableOrUnknown(data['track_id']!, _trackIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_trackIdMeta);
+    }
+    if (data.containsKey('played_at')) {
+      context.handle(
+        _playedAtMeta,
+        playedAt.isAcceptableOrUnknown(data['played_at']!, _playedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_playedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {trackId};
+  @override
+  RecentPlayRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RecentPlayRow(
+      trackId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}track_id'],
+      )!,
+      playedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}played_at'],
+      )!,
+    );
+  }
+
+  @override
+  $RecentPlaysTable createAlias(String alias) {
+    return $RecentPlaysTable(attachedDatabase, alias);
+  }
+}
+
+class RecentPlayRow extends DataClass implements Insertable<RecentPlayRow> {
+  final String trackId;
+  final String playedAt;
+  const RecentPlayRow({required this.trackId, required this.playedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['track_id'] = Variable<String>(trackId);
+    map['played_at'] = Variable<String>(playedAt);
+    return map;
+  }
+
+  RecentPlaysCompanion toCompanion(bool nullToAbsent) {
+    return RecentPlaysCompanion(
+      trackId: Value(trackId),
+      playedAt: Value(playedAt),
+    );
+  }
+
+  factory RecentPlayRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RecentPlayRow(
+      trackId: serializer.fromJson<String>(json['trackId']),
+      playedAt: serializer.fromJson<String>(json['playedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'trackId': serializer.toJson<String>(trackId),
+      'playedAt': serializer.toJson<String>(playedAt),
+    };
+  }
+
+  RecentPlayRow copyWith({String? trackId, String? playedAt}) => RecentPlayRow(
+    trackId: trackId ?? this.trackId,
+    playedAt: playedAt ?? this.playedAt,
+  );
+  RecentPlayRow copyWithCompanion(RecentPlaysCompanion data) {
+    return RecentPlayRow(
+      trackId: data.trackId.present ? data.trackId.value : this.trackId,
+      playedAt: data.playedAt.present ? data.playedAt.value : this.playedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecentPlayRow(')
+          ..write('trackId: $trackId, ')
+          ..write('playedAt: $playedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(trackId, playedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RecentPlayRow &&
+          other.trackId == this.trackId &&
+          other.playedAt == this.playedAt);
+}
+
+class RecentPlaysCompanion extends UpdateCompanion<RecentPlayRow> {
+  final Value<String> trackId;
+  final Value<String> playedAt;
+  final Value<int> rowid;
+  const RecentPlaysCompanion({
+    this.trackId = const Value.absent(),
+    this.playedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RecentPlaysCompanion.insert({
+    required String trackId,
+    required String playedAt,
+    this.rowid = const Value.absent(),
+  }) : trackId = Value(trackId),
+       playedAt = Value(playedAt);
+  static Insertable<RecentPlayRow> custom({
+    Expression<String>? trackId,
+    Expression<String>? playedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (trackId != null) 'track_id': trackId,
+      if (playedAt != null) 'played_at': playedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RecentPlaysCompanion copyWith({
+    Value<String>? trackId,
+    Value<String>? playedAt,
+    Value<int>? rowid,
+  }) {
+    return RecentPlaysCompanion(
+      trackId: trackId ?? this.trackId,
+      playedAt: playedAt ?? this.playedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (trackId.present) {
+      map['track_id'] = Variable<String>(trackId.value);
+    }
+    if (playedAt.present) {
+      map['played_at'] = Variable<String>(playedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecentPlaysCompanion(')
+          ..write('trackId: $trackId, ')
+          ..write('playedAt: $playedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -4276,6 +4493,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $PlaylistsTable playlists = $PlaylistsTable(this);
   late final $PlaylistItemsTable playlistItems = $PlaylistItemsTable(this);
   late final $FavoriteTracksTable favoriteTracks = $FavoriteTracksTable(this);
+  late final $RecentPlaysTable recentPlays = $RecentPlaysTable(this);
   late final Index idxTracksManualOrder = Index(
     'idx_tracks_manual_order',
     'CREATE INDEX idx_tracks_manual_order ON tracks (manual_rank, id)',
@@ -4317,6 +4535,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     playlists,
     playlistItems,
     favoriteTracks,
+    recentPlays,
     idxTracksManualOrder,
     idxTracksSortTitle,
     idxTracksSortArtist,
@@ -6473,6 +6692,149 @@ typedef $$FavoriteTracksTableProcessedTableManager =
       FavoriteTrackRow,
       PrefetchHooks Function()
     >;
+typedef $$RecentPlaysTableCreateCompanionBuilder =
+    RecentPlaysCompanion Function({
+      required String trackId,
+      required String playedAt,
+      Value<int> rowid,
+    });
+typedef $$RecentPlaysTableUpdateCompanionBuilder =
+    RecentPlaysCompanion Function({
+      Value<String> trackId,
+      Value<String> playedAt,
+      Value<int> rowid,
+    });
+
+class $$RecentPlaysTableFilterComposer
+    extends Composer<_$AppDatabase, $RecentPlaysTable> {
+  $$RecentPlaysTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get trackId => $composableBuilder(
+    column: $table.trackId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get playedAt => $composableBuilder(
+    column: $table.playedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$RecentPlaysTableOrderingComposer
+    extends Composer<_$AppDatabase, $RecentPlaysTable> {
+  $$RecentPlaysTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get trackId => $composableBuilder(
+    column: $table.trackId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get playedAt => $composableBuilder(
+    column: $table.playedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$RecentPlaysTableAnnotationComposer
+    extends Composer<_$AppDatabase, $RecentPlaysTable> {
+  $$RecentPlaysTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get trackId =>
+      $composableBuilder(column: $table.trackId, builder: (column) => column);
+
+  GeneratedColumn<String> get playedAt =>
+      $composableBuilder(column: $table.playedAt, builder: (column) => column);
+}
+
+class $$RecentPlaysTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $RecentPlaysTable,
+          RecentPlayRow,
+          $$RecentPlaysTableFilterComposer,
+          $$RecentPlaysTableOrderingComposer,
+          $$RecentPlaysTableAnnotationComposer,
+          $$RecentPlaysTableCreateCompanionBuilder,
+          $$RecentPlaysTableUpdateCompanionBuilder,
+          (
+            RecentPlayRow,
+            BaseReferences<_$AppDatabase, $RecentPlaysTable, RecentPlayRow>,
+          ),
+          RecentPlayRow,
+          PrefetchHooks Function()
+        > {
+  $$RecentPlaysTableTableManager(_$AppDatabase db, $RecentPlaysTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RecentPlaysTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RecentPlaysTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RecentPlaysTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> trackId = const Value.absent(),
+                Value<String> playedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RecentPlaysCompanion(
+                trackId: trackId,
+                playedAt: playedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String trackId,
+                required String playedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => RecentPlaysCompanion.insert(
+                trackId: trackId,
+                playedAt: playedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RecentPlaysTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $RecentPlaysTable,
+      RecentPlayRow,
+      $$RecentPlaysTableFilterComposer,
+      $$RecentPlaysTableOrderingComposer,
+      $$RecentPlaysTableAnnotationComposer,
+      $$RecentPlaysTableCreateCompanionBuilder,
+      $$RecentPlaysTableUpdateCompanionBuilder,
+      (
+        RecentPlayRow,
+        BaseReferences<_$AppDatabase, $RecentPlaysTable, RecentPlayRow>,
+      ),
+      RecentPlayRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6493,4 +6855,6 @@ class $AppDatabaseManager {
       $$PlaylistItemsTableTableManager(_db, _db.playlistItems);
   $$FavoriteTracksTableTableManager get favoriteTracks =>
       $$FavoriteTracksTableTableManager(_db, _db.favoriteTracks);
+  $$RecentPlaysTableTableManager get recentPlays =>
+      $$RecentPlaysTableTableManager(_db, _db.recentPlays);
 }

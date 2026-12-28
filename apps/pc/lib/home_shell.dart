@@ -8,6 +8,8 @@ import 'package:path/path.dart' as p;
 import 'package:pc_core/pc_core.dart';
 import 'package:personal_music_pc/all_songs_page.dart';
 import 'package:personal_music_pc/audio_probe_page.dart';
+import 'package:personal_music_pc/collections/favorites_page.dart';
+import 'package:personal_music_pc/collections/recent_page.dart';
 import 'package:personal_music_pc/favorites/favorites_controller.dart';
 import 'package:personal_music_pc/library_home_view.dart';
 import 'package:personal_music_pc/library_prefs.dart';
@@ -22,7 +24,14 @@ import 'package:personal_music_pc/playlists/playlist_detail_page.dart';
 import 'package:personal_music_pc/playlists/playlist_dialogs.dart';
 import 'package:personal_music_pc/settings_page.dart';
 
-enum _HomeView { libraryAlbums, allSongs, playlist, settings }
+enum _HomeView {
+  libraryAlbums,
+  allSongs,
+  recent,
+  favorites,
+  playlist,
+  settings,
+}
 
 enum _SidebarPlaylistAction { edit, delete }
 
@@ -394,6 +403,21 @@ class _HomeShellState extends State<HomeShell> {
     await _playback?.playFromLibrary(track);
   }
 
+  /// Plays one collection (favorites/recent playable rows) as the queue
+  /// context. Tests may keep using the single-track override seam; real
+  /// playback always keeps the collection order in the queue.
+  Future<void> _playCollection(List<String> ids, String startTrackId) async {
+    final override = widget.playTrackOverride;
+    if (override != null) {
+      final store = _store;
+      if (store == null) return;
+      final track = await store.getTrack(startTrackId);
+      if (track != null) await override(track);
+      return;
+    }
+    await _playback?.startQueueFromIds(ids, startTrackId: startTrackId);
+  }
+
   void _showNotice(String message) {
     if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)
@@ -490,6 +514,18 @@ class _HomeShellState extends State<HomeShell> {
             selected: _view == _HomeView.allSongs,
             onTap: () => unawaited(_navigate(_HomeView.allSongs)),
           ),
+          _navItem(
+            key: const Key('nav-recent'),
+            label: '最近播放',
+            selected: _view == _HomeView.recent,
+            onTap: () => unawaited(_navigate(_HomeView.recent)),
+          ),
+          _navItem(
+            key: const Key('nav-favorites'),
+            label: '收藏',
+            selected: _view == _HomeView.favorites,
+            onTap: () => unawaited(_navigate(_HomeView.favorites)),
+          ),
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
             child: Text(
@@ -542,7 +578,7 @@ class _HomeShellState extends State<HomeShell> {
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
             child: Text(
-              'S1-05：歌单（PC7/PC8）',
+              'S2-04：收藏 / 最近播放',
               style: TextStyle(fontSize: 11, color: Color(0xFF71807A)),
             ),
           ),
@@ -587,6 +623,7 @@ class _HomeShellState extends State<HomeShell> {
 
   Widget _buildTabBar() {
     final songs = _view == _HomeView.allSongs;
+    final albums = _view == _HomeView.libraryAlbums;
     return Container(
       alignment: Alignment.centerLeft,
       decoration: const BoxDecoration(
@@ -598,7 +635,7 @@ class _HomeShellState extends State<HomeShell> {
           _topTab(
             key: const Key('tab-albums'),
             label: '专辑',
-            selected: !songs,
+            selected: albums,
             onTap: () => unawaited(_navigate(_HomeView.libraryAlbums)),
           ),
           _topTab(
@@ -625,6 +662,23 @@ class _HomeShellState extends State<HomeShell> {
     }
     if (_view == _HomeView.settings) {
       return SettingsPage(controller: playback);
+    }
+    if (_view == _HomeView.recent) {
+      return RecentPage(
+        store: store,
+        favorites: favorites,
+        recentRevision: playback.recentRevision,
+        onPlayCollection: _playCollection,
+        onOpenAllSongs: () => unawaited(_navigate(_HomeView.allSongs)),
+      );
+    }
+    if (_view == _HomeView.favorites) {
+      return FavoritesPage(
+        store: store,
+        favorites: favorites,
+        onPlayCollection: _playCollection,
+        onOpenAllSongs: () => unawaited(_navigate(_HomeView.allSongs)),
+      );
     }
     if (_view == _HomeView.playlist && _selectedPlaylistId != null) {
       final playlistId = _selectedPlaylistId!;

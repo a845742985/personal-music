@@ -43,12 +43,12 @@ void main() {
     await db.close();
   });
 
-  test('schema version 5 creates all tables, columns, and indices', () async {
+  test('schema version 6 creates all tables, columns, and indices', () async {
     await db.customSelect('SELECT 1').get();
 
-    expect(db.schemaVersion, 5);
+    expect(db.schemaVersion, 6);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.first, 5);
+    expect(version.data.values.first, 6);
 
     final tables = await db
         .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -65,6 +65,7 @@ void main() {
         'playlists',
         'playlist_items',
         'favorite_tracks',
+        'recent_plays',
       ]),
     );
 
@@ -193,6 +194,31 @@ void main() {
         .getSingle();
     expect(emptyFavorites.data['count'], 0);
 
+    // Schema v6: recent plays keyed by an arbitrary track ID, with a required
+    // fixed-width text timestamp and no foreign key to tracks.
+    expect(await _columns(db, 'recent_plays'), <String>{
+      'track_id',
+      'played_at',
+    });
+    final recentColumns = await db
+        .customSelect("PRAGMA table_info('recent_plays')")
+        .get();
+    expect(recentColumns, hasLength(2));
+    final recentTrackIdColumn = recentColumns.singleWhere(
+      (row) => row.data['name'] == 'track_id',
+    );
+    expect(recentTrackIdColumn.data['pk'], 1);
+    expect(recentTrackIdColumn.data['notnull'], 1);
+    final playedAtColumn = recentColumns.singleWhere(
+      (row) => row.data['name'] == 'played_at',
+    );
+    expect(playedAtColumn.data['pk'], 0);
+    expect(playedAtColumn.data['notnull'], 1);
+    final emptyRecent = await db
+        .customSelect('SELECT COUNT(*) AS count FROM recent_plays')
+        .getSingle();
+    expect(emptyRecent.data['count'], 0);
+
     final indices = await db
         .customSelect("SELECT name FROM sqlite_master WHERE type = 'index'")
         .get();
@@ -256,6 +282,8 @@ void main() {
     expect(await _foreignKeys(db, 'library_state'), isEmpty);
     // Favorites are PC-local and deliberately have no foreign key to tracks.
     expect(await _foreignKeys(db, 'favorite_tracks'), isEmpty);
+    // Recent plays follow the same rule so stale IDs stay representable.
+    expect(await _foreignKeys(db, 'recent_plays'), isEmpty);
 
     expect(
       await _uniqueColumnKeys(db, 'tracks'),
@@ -273,6 +301,7 @@ void main() {
       await _uniqueColumnKeys(db, 'favorite_tracks'),
       contains('track_id'),
     );
+    expect(await _uniqueColumnKeys(db, 'recent_plays'), contains('track_id'));
   });
 
   test('foreign keys are enforced by SQLite', () async {
@@ -424,6 +453,62 @@ void main() {
         throwsA(isA<Exception>()),
       );
       final after = await db.select(db.favoriteTracks).get();
+      expect(after.map((row) => row.trackId).toSet(), <String>{
+        'unknown-track',
+        '',
+      });
+    },
+  );
+
+  test(
+    'recent_plays accepts arbitrary IDs, requires timestamps, and is unique',
+    () async {
+      await db.customSelect('SELECT 1').get();
+      const first = '2026-01-01T00:00:00.000000Z';
+      const second = '2026-01-01T00:00:01.000000Z';
+
+      // No foreign key to tracks: unknown, missing, and deleted track IDs can
+      // all be stored and removed only explicitly.
+      await db
+          .into(db.recentPlays)
+          .insert(
+            const RecentPlayRow(trackId: 'unknown-track', playedAt: first),
+          );
+      await db
+          .into(db.recentPlays)
+          .insert(const RecentPlayRow(trackId: '', playedAt: first));
+      final rows = await db
+          .customSelect('SELECT track_id FROM recent_plays ORDER BY rowid ASC')
+          .get();
+      expect(rows.map((row) => row.data['track_id']).toList(), <String>[
+        'unknown-track',
+        '',
+      ]);
+
+      // The primary key is track_id: a duplicate is rejected even when the
+      // timestamp differs.
+      await expectLater(
+        db
+            .into(db.recentPlays)
+            .insert(
+              const RecentPlayRow(trackId: 'unknown-track', playedAt: second),
+            ),
+        throwsA(isA<Exception>()),
+      );
+      // played_at and track_id are NOT NULL.
+      await expectLater(
+        db.customStatement(
+          "INSERT INTO recent_plays (track_id) VALUES ('no-timestamp')",
+        ),
+        throwsA(isA<Exception>()),
+      );
+      await expectLater(
+        db.customStatement(
+          "INSERT INTO recent_plays (played_at) VALUES ('$second')",
+        ),
+        throwsA(isA<Exception>()),
+      );
+      final after = await db.select(db.recentPlays).get();
       expect(after.map((row) => row.trackId).toSet(), <String>{
         'unknown-track',
         '',

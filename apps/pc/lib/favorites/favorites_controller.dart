@@ -37,6 +37,11 @@ class FavoritesController extends ChangeNotifier {
   bool get loadFailed => _loadFailed;
   bool isFavorite(String trackId) => _ids.contains(trackId);
 
+  /// Snapshot of the current favorite IDs, including optimistic toggles that
+  /// have not been written yet. Used by the favorites page to resolve tracks
+  /// favorited from other surfaces (for example the PlayerBar heart).
+  Set<String> get favoriteIds => Set<String>.unmodifiable(_ids);
+
   /// Loads the persisted favorites once. Failure is kept as state (empty set)
   /// rather than mirroring a fake success; toggles still attempt real writes.
   Future<void> load() async {

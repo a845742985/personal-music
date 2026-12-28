@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
 import 'package:pc_core/pc_core.dart';
+import 'package:personal_music_pc/covers/cover_variants.dart';
 
 String _dateTimeText(DateTime? value) {
   if (value == null) return '尚未扫描';
@@ -198,9 +198,12 @@ class _LibraryHomeViewState extends State<LibraryHomeView> {
   }
 
   Widget _albumCover(AlbumSummary album, double size) {
-    final rel = album.coverRelPath;
-    if (rel != null) {
-      final file = File(p.join(widget.store.coverCacheDir, rel));
+    final coverPath = widget.store.albumCoverFilePath(
+      album,
+      size: coverVariantSizeFor(size),
+    );
+    if (coverPath != null) {
+      final file = File(coverPath);
       if (file.existsSync()) {
         return ClipRRect(
           borderRadius: BorderRadius.circular(6),

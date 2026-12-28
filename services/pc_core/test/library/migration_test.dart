@@ -411,6 +411,35 @@ Future<_MigrationContext> _buildV4Database() async {
   return ctx;
 }
 
+/// Adds the v5 favorite table and non-default favorite rows on top of the v4
+/// fixture, producing a database last opened by schema version 5.
+Future<_MigrationContext> _buildV5Database() async {
+  final ctx = await _buildV4Database();
+  final db = sqlite3.open(ctx.databasePath);
+  try {
+    db.execute('PRAGMA foreign_keys = ON');
+    db.execute('''
+      CREATE TABLE favorite_tracks (
+        track_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (track_id)
+      )
+    ''');
+    db.execute(
+      'INSERT INTO favorite_tracks (track_id, created_at) VALUES (?, ?)',
+      <Object?>[_trackAId, '2026-01-01T00:00:00.000Z'],
+    );
+    db.execute(
+      'INSERT INTO favorite_tracks (track_id, created_at) VALUES (?, ?)',
+      <Object?>['unknown-track-id', '2026-01-01T00:00:01.000Z'],
+    );
+    db.execute('PRAGMA user_version = 5');
+  } finally {
+    db.dispose();
+  }
+  return ctx;
+}
+
 List<Map<String, Object?>> _rawRows(String databasePath, String sql) {
   final db = sqlite3.open(databasePath);
   try {
@@ -464,7 +493,7 @@ Map<String, Object?> _trackFields(LibraryTrack track) {
 void main() {
   configureSqliteForTests();
 
-  test('a hand-built v1 database migrates through v2, v3, and v4 to v5 '
+  test('a hand-built v1 database migrates through v2, v3, v4, and v5 to v6 '
       'preserving fields', () async {
     final ctx = await _buildV1Database();
     final store = await LibraryStore.open(
@@ -496,15 +525,32 @@ void main() {
     expect(playback.playMode, 'sequential');
     expect(playback.volume, 1.0);
 
-    // The v4 playlist tables and v5 favorites table exist and start empty.
+    // The v4 playlist, v5 favorites, and v6 recent-play tables exist.
     expect(await store.listPlaylists(), isEmpty);
     expect(await store.getPlaylist('missing-playlist-id'), isNull);
     expect(await store.listFavoriteTrackIds(), isEmpty);
+    expect(await store.listRecentTrackIds(), isEmpty);
     // A migrated missing track row still exists and can be favorited.
     await store.setTrackFavorite(trackId: _trackAId, favorite: true);
     expect(await store.listFavoriteTrackIds(), <String>[_trackAId]);
     await store.setTrackFavorite(trackId: _trackAId, favorite: false);
     expect(await store.listFavoriteTrackIds(), isEmpty);
+    // Recent plays work on the migrated schema, including for the missing row,
+    // and do not alter favorites or manual order.
+    await store.recordRecentPlay(_trackBId, playedAt: DateTime.utc(2026, 3, 1));
+    await store.recordRecentPlay(
+      _trackAId,
+      playedAt: DateTime.utc(2026, 3, 1, 0, 0, 1),
+    );
+    expect(await store.listRecentTrackIds(), <String>[_trackAId, _trackBId]);
+    expect(
+      await store.listRecentTracks().then(
+        (tracks) => tracks.map((track) => track.id).toList(),
+      ),
+      <String>[_trackAId, _trackBId],
+    );
+    expect((await store.listRecentTracks()).first.isMissing, isTrue);
+    expect((await store.loadManualOrder()).orderRevision, 0);
 
     final trackA = manual.tracks[0];
     expect(_trackFields(trackA), <String, Object?>{
@@ -672,7 +718,7 @@ void main() {
   });
 
   test(
-    'migrated schema is v5 and new scans append without bumping revision',
+    'migrated schema is v6 and new scans append without bumping revision',
     () async {
       final ctx = await _buildV1Database();
       final store = await LibraryStore.open(
@@ -711,6 +757,25 @@ void main() {
       await store.setTrackFavorite(trackId: _trackAId, favorite: true);
       expect(await store.listFavoriteTrackIds(), <String>[added.id, _trackAId]);
       expect((await store.loadManualOrder()).orderRevision, 0);
+      // Recent plays work on the migrated schema; the missing migrated row is
+      // accepted and materializes with isMissing = true.
+      await store.recordRecentPlay(
+        added.id,
+        playedAt: DateTime.utc(2026, 3, 1),
+      );
+      await store.recordRecentPlay(
+        _trackAId,
+        playedAt: DateTime.utc(2026, 3, 1, 0, 0, 1),
+      );
+      expect(await store.listRecentTrackIds(), <String>[_trackAId, added.id]);
+      expect(
+        await store.listRecentTracks().then(
+          (tracks) => tracks.map((track) => track.id).toList(),
+        ),
+        <String>[_trackAId, added.id],
+      );
+      expect((await store.listRecentTracks()).first.isMissing, isTrue);
+      expect((await store.loadManualOrder()).orderRevision, 0);
       expect(after.tracks.take(3).map((track) => track.id), <String>[
         _trackAId,
         _trackZId,
@@ -738,7 +803,7 @@ void main() {
 
       final raw = sqlite3.open(ctx.databasePath);
       try {
-        expect(raw.select('PRAGMA user_version').single['user_version'], 5);
+        expect(raw.select('PRAGMA user_version').single['user_version'], 6);
         final columns = raw
             .select("PRAGMA table_info('tracks')")
             .map((row) => row['name']! as String)
@@ -765,6 +830,7 @@ void main() {
             'playlists',
             'playlist_items',
             'favorite_tracks',
+            'recent_plays',
           ]),
         );
         final playlistFks = raw.select(
@@ -806,6 +872,22 @@ void main() {
           expect(createdAt.endsWith('Z'), isTrue);
           expect(DateTime.parse(createdAt).isUtc, isTrue);
         }
+        final recentColumns = raw
+            .select("PRAGMA table_info('recent_plays')")
+            .map((row) => row['name']! as String)
+            .toSet();
+        expect(recentColumns, <String>{'track_id', 'played_at'});
+        expect(raw.select("PRAGMA foreign_key_list('recent_plays')"), isEmpty);
+        final recentRows = raw.select(
+          'SELECT track_id, played_at FROM recent_plays '
+          'ORDER BY played_at DESC, rowid DESC',
+        );
+        expect(recentRows.map((row) => row['track_id']).toList(), <String>[
+          _trackAId,
+          added.id,
+        ]);
+        expect(recentRows.first['played_at'], '2026-03-01T00:00:01.000000Z');
+        expect(recentRows.last['played_at'], '2026-03-01T00:00:00.000000Z');
         final state = raw.select(
           'SELECT id, order_revision FROM library_state',
         );
@@ -878,7 +960,7 @@ void main() {
     },
   );
 
-  test('a hand-built v2 database migrates to v5 preserving library data and '
+  test('a hand-built v2 database migrates to v6 preserving library data and '
       'seeding default playback state', () async {
     final ctx = await _buildV2Database();
     final libraryRootsBefore = _rawRows(
@@ -958,10 +1040,26 @@ void main() {
     expect(saved.playMode, 'shuffle');
     expect(saved.volume, 0.25);
 
-    // The v5 favorite table starts empty, and favoriting writes only itself
-    // without touching playback, library rows, scan history, or manual order.
+    // The v5 favorite and v6 recent-play tables start empty, and their writes
+    // touch only themselves, not playback, library rows, scan history, or
+    // manual order.
     expect(await store.listFavoriteTrackIds(), isEmpty);
+    expect(await store.listRecentTrackIds(), isEmpty);
     await store.setTrackFavorite(trackId: _trackBId, favorite: true);
+    expect(await store.listFavoriteTrackIds(), <String>[_trackBId]);
+    await store.recordRecentPlay(_trackBId, playedAt: DateTime.utc(2026, 3, 2));
+    await store.recordRecentPlay(
+      _trackAId,
+      playedAt: DateTime.utc(2026, 3, 2, 0, 0, 1),
+    );
+    expect(await store.listRecentTrackIds(), <String>[_trackAId, _trackBId]);
+    expect(
+      await store.listRecentTracks().then(
+        (tracks) => tracks.map((track) => track.id).toList(),
+      ),
+      <String>[_trackAId, _trackBId],
+    );
+    expect((await store.listRecentTracks()).first.isMissing, isTrue);
     expect(await store.listFavoriteTrackIds(), <String>[_trackBId]);
     expect(await store.loadPlaybackState(), saved);
     expect((await store.loadManualOrder()).orderRevision, 7);
@@ -971,7 +1069,7 @@ void main() {
 
     final raw = sqlite3.open(ctx.databasePath);
     try {
-      expect(raw.select('PRAGMA user_version').single['user_version'], 5);
+      expect(raw.select('PRAGMA user_version').single['user_version'], 6);
       final columns = raw
           .select("PRAGMA table_info('playback_state')")
           .map((row) => row['name']! as String)
@@ -1007,7 +1105,12 @@ void main() {
           .toSet();
       expect(
         tables,
-        containsAll(<String>['playlists', 'playlist_items', 'favorite_tracks']),
+        containsAll(<String>[
+          'playlists',
+          'playlist_items',
+          'favorite_tracks',
+          'recent_plays',
+        ]),
       );
       expect(
         raw.select('SELECT COUNT(*) AS count FROM playlists').single['count'],
@@ -1026,6 +1129,22 @@ void main() {
       expect(favoriteRows.single['track_id'], _trackBId);
       expect(favoriteRows.single['created_at'], isA<String>());
       expect(raw.select("PRAGMA foreign_key_list('favorite_tracks')"), isEmpty);
+      final recentColumns = raw
+          .select("PRAGMA table_info('recent_plays')")
+          .map((row) => row['name']! as String)
+          .toSet();
+      expect(recentColumns, <String>{'track_id', 'played_at'});
+      expect(raw.select("PRAGMA foreign_key_list('recent_plays')"), isEmpty);
+      final recentRows = raw.select(
+        'SELECT track_id, played_at FROM recent_plays '
+        'ORDER BY played_at DESC, rowid DESC',
+      );
+      expect(recentRows.map((row) => row['track_id']).toList(), <String>[
+        _trackAId,
+        _trackBId,
+      ]);
+      expect(recentRows.first['played_at'], '2026-03-02T00:00:01.000000Z');
+      expect(recentRows.last['played_at'], '2026-03-02T00:00:00.000000Z');
       final indexes = raw
           .select("SELECT name FROM sqlite_master WHERE type = 'index'")
           .map((row) => row['name']! as String)
@@ -1065,7 +1184,7 @@ void main() {
   });
 
   test(
-    'a hand-built v3 database migrates to v5 preserving library data, manual '
+    'a hand-built v3 database migrates to v6 preserving library data, manual '
     'order, and playback state',
     () async {
       final ctx = await _buildV3Database();
@@ -1099,10 +1218,11 @@ void main() {
         if (!closed) await store.close();
       });
 
-      // The new playlist and favorite tables start empty.
+      // The new playlist, favorite, and recent-play tables start empty.
       expect(await store.listPlaylists(), isEmpty);
       expect(await store.getPlaylist('missing-playlist-id'), isNull);
       expect(await store.listFavoriteTrackIds(), isEmpty);
+      expect(await store.listRecentTrackIds(), isEmpty);
 
       // Saved playback state survives the upgrade.
       final playback = await store.loadPlaybackState();
@@ -1184,12 +1304,38 @@ void main() {
       expect(await store.loadPlaybackState(), playback);
       expect((await store.loadManualOrder()).orderRevision, 7);
 
+      // Recent plays on the migrated schema accept missing rows, order by
+      // played_at descending, and leave playlists/favorites/playback untouched.
+      await store.recordRecentPlay(
+        _trackAId,
+        playedAt: DateTime.utc(2026, 3, 3),
+      );
+      await store.recordRecentPlay(
+        _trackZId,
+        playedAt: DateTime.utc(2026, 3, 4),
+      );
+      expect(await store.listRecentTrackIds(), <String>[_trackZId, _trackAId]);
+      expect(
+        await store.listRecentTracks().then(
+          (tracks) => tracks.map((track) => track.id).toList(),
+        ),
+        <String>[_trackZId, _trackAId],
+      );
+      expect((await store.listRecentTracks()).last.isMissing, isTrue);
+      expect(await store.getPlaylist(created.playlist.id), added);
+      expect(await store.listFavoriteTrackIds(), <String>[
+        _trackAId,
+        _trackBId,
+      ]);
+      expect(await store.loadPlaybackState(), playback);
+      expect((await store.loadManualOrder()).orderRevision, 7);
+
       await store.close();
       closed = true;
 
       final raw = sqlite3.open(ctx.databasePath);
       try {
-        expect(raw.select('PRAGMA user_version').single['user_version'], 5);
+        expect(raw.select('PRAGMA user_version').single['user_version'], 6);
         final playlistColumns = raw
             .select("PRAGMA table_info('playlists')")
             .map((row) => row['name']! as String)
@@ -1282,6 +1428,22 @@ void main() {
             isTrue,
           );
         }
+        final recentColumns = raw
+            .select("PRAGMA table_info('recent_plays')")
+            .map((row) => row['name']! as String)
+            .toSet();
+        expect(recentColumns, <String>{'track_id', 'played_at'});
+        expect(raw.select("PRAGMA foreign_key_list('recent_plays')"), isEmpty);
+        final recentRows = raw.select(
+          'SELECT track_id, played_at FROM recent_plays '
+          'ORDER BY played_at DESC, rowid DESC',
+        );
+        expect(recentRows.map((row) => row['track_id']).toList(), <String>[
+          _trackZId,
+          _trackAId,
+        ]);
+        expect(recentRows.first['played_at'], '2026-03-04T00:00:00.000000Z');
+        expect(recentRows.last['played_at'], '2026-03-03T00:00:00.000000Z');
       } finally {
         raw.dispose();
       }
@@ -1309,8 +1471,8 @@ void main() {
     },
   );
 
-  test('a hand-built v4 database migrates to v5 preserving library data and '
-      'playlists while adding an empty favorite table', () async {
+  test('a hand-built v4 database migrates to v6 preserving library data and '
+      'playlists while adding empty favorite and recent tables', () async {
     final ctx = await _buildV4Database();
     final rootsBefore = _rawRows(
       ctx.databasePath,
@@ -1350,8 +1512,10 @@ void main() {
       if (!closed) await store.close();
     });
 
-    // The new v5 table starts empty; nothing from the v4 tables is lost.
+    // The new v5 favorite and v6 recent tables start empty; nothing from the
+    // v4 tables is lost.
     expect(await store.listFavoriteTrackIds(), isEmpty);
+    expect(await store.listRecentTrackIds(), isEmpty);
     final playback = await store.loadPlaybackState();
     expect(playback.queueTrackIds, <String>[
       _trackBId,
@@ -1422,6 +1586,17 @@ void main() {
       ),
     );
     expect(await store.listFavoriteTrackIds(), <String>[_trackAId, _trackBId]);
+    await store.recordRecentPlay(_trackAId, playedAt: DateTime.utc(2026, 3, 5));
+    await store.recordRecentPlay(_trackBId, playedAt: DateTime.utc(2026, 3, 6));
+    expect(await store.listRecentTrackIds(), <String>[_trackBId, _trackAId]);
+    expect(
+      await store.listRecentTracks().then(
+        (tracks) => tracks.map((track) => track.id).toList(),
+      ),
+      <String>[_trackBId, _trackAId],
+    );
+    expect((await store.listRecentTracks()).last.isMissing, isTrue);
+    expect(await store.listFavoriteTrackIds(), <String>[_trackAId, _trackBId]);
     expect(await store.getPlaylist('playlist-a'), detail);
     expect(await store.loadPlaybackState(), playback);
     expect((await store.loadManualOrder()).orderRevision, 7);
@@ -1460,7 +1635,7 @@ void main() {
 
     final raw = sqlite3.open(ctx.databasePath);
     try {
-      expect(raw.select('PRAGMA user_version').single['user_version'], 5);
+      expect(raw.select('PRAGMA user_version').single['user_version'], 6);
       final favoriteColumns = raw
           .select("PRAGMA table_info('favorite_tracks')")
           .map((row) => row['name']! as String)
@@ -1477,6 +1652,22 @@ void main() {
       for (final favorite in favoriteRows) {
         expect(DateTime.parse(favorite['created_at']! as String).isUtc, isTrue);
       }
+      final recentColumns = raw
+          .select("PRAGMA table_info('recent_plays')")
+          .map((row) => row['name']! as String)
+          .toSet();
+      expect(recentColumns, <String>{'track_id', 'played_at'});
+      expect(raw.select("PRAGMA foreign_key_list('recent_plays')"), isEmpty);
+      final recentRows = raw.select(
+        'SELECT track_id, played_at FROM recent_plays '
+        'ORDER BY played_at DESC, rowid DESC',
+      );
+      expect(recentRows.map((row) => row['track_id']).toList(), <String>[
+        _trackBId,
+        _trackAId,
+      ]);
+      expect(recentRows.first['played_at'], '2026-03-06T00:00:00.000000Z');
+      expect(recentRows.last['played_at'], '2026-03-05T00:00:00.000000Z');
       // The migrated v4 tables kept their schema and constraints.
       expect(raw.select("PRAGMA foreign_key_list('playlists')"), isEmpty);
       final itemFks = raw.select("PRAGMA foreign_key_list('playlist_items')");
@@ -1539,6 +1730,205 @@ void main() {
       <Map<String, Object?>>[
         playlistsBefore.singleWhere((row) => row['id'] == 'playlist-b'),
       ],
+    );
+  });
+
+  test('a hand-built v5 database migrates to v6 preserving library, playlists, '
+      'and favorites while adding an empty recent table', () async {
+    final ctx = await _buildV5Database();
+    final rootsBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM library_roots ORDER BY id',
+    );
+    final tracksBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM tracks ORDER BY id',
+    );
+    final scanRunsBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM scan_runs ORDER BY id',
+    );
+    final libraryStateBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM library_state ORDER BY id',
+    );
+    final playbackBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM playback_state ORDER BY id',
+    );
+    final playlistsBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM playlists ORDER BY id',
+    );
+    final playlistItemsBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM playlist_items ORDER BY playlist_id, position',
+    );
+    final favoritesBefore = _rawRows(
+      ctx.databasePath,
+      'SELECT * FROM favorite_tracks ORDER BY rowid',
+    );
+
+    final store = await LibraryStore.open(
+      databasePath: ctx.databasePath,
+      coverCacheDir: ctx.coverDir.path,
+    );
+    var closed = false;
+    addTearDown(() async {
+      if (!closed) await store.close();
+    });
+
+    // The v6 table starts empty; every v5 table is preserved.
+    expect(await store.listRecentTrackIds(), isEmpty);
+    expect(await store.listRecentTracks(), isEmpty);
+    expect(await store.listFavoriteTrackIds(), <String>[
+      _trackAId,
+      'unknown-track-id',
+    ]);
+    final playback = await store.loadPlaybackState();
+    expect(playback.queueTrackIds, <String>[
+      _trackBId,
+      'unknown-track-id',
+      _trackBId,
+    ]);
+    expect(playback.currentIndex, 2);
+    expect(playback.positionMs, 42000);
+    expect(playback.playMode, 'shuffle');
+    expect(playback.volume, 0.25);
+    final manual = await store.loadManualOrder();
+    expect(manual.orderRevision, 7);
+    expect(manual.tracks.map((track) => track.id), <String>[
+      _trackZId,
+      _trackAId,
+      _trackBId,
+    ]);
+    expect(manual.tracks[1].isMissing, isTrue);
+    expect(manual.tracks[1].title, '曲 2');
+    final playlists = await store.listPlaylists();
+    expect(playlists.map((playlist) => playlist.id), <String>[
+      'playlist-a',
+      'playlist-b',
+    ]);
+    final detail = (await store.getPlaylist('playlist-a'))!;
+    expect(detail.items.map((item) => item.trackId), <String>[
+      _trackAId,
+      _trackBId,
+      'unknown-track-id',
+    ]);
+    expect(detail.items[0].track?.isMissing, isTrue);
+    expect(detail.items[2].track, isNull);
+
+    // Recent plays work immediately: existing and missing rows are accepted
+    // and materialized, and a replay moves the row back to the top.
+    await store.recordRecentPlay(_trackAId, playedAt: DateTime.utc(2026, 3, 7));
+    await store.recordRecentPlay(_trackBId, playedAt: DateTime.utc(2026, 3, 8));
+    expect(await store.listRecentTrackIds(), <String>[_trackBId, _trackAId]);
+    expect(
+      await store.listRecentTracks().then(
+        (tracks) => tracks.map((track) => track.id).toList(),
+      ),
+      <String>[_trackBId, _trackAId],
+    );
+    expect((await store.listRecentTracks()).last.isMissing, isTrue);
+    await store.recordRecentPlay(_trackAId, playedAt: DateTime.utc(2026, 3, 9));
+    expect(await store.listRecentTrackIds(), <String>[_trackAId, _trackBId]);
+    expect((await store.listRecentTracks()).first.isMissing, isTrue);
+
+    // Recent writes touched no pre-existing row.
+    expect(await store.listFavoriteTrackIds(), <String>[
+      _trackAId,
+      'unknown-track-id',
+    ]);
+    expect(await store.listPlaylists(), playlists);
+    expect(await store.getPlaylist('playlist-a'), detail);
+    expect(await store.loadPlaybackState(), playback);
+    expect((await store.loadManualOrder()).orderRevision, 7);
+    for (final entry in <String, List<Map<String, Object?>>>{
+      'library_roots ORDER BY id': rootsBefore,
+      'tracks ORDER BY id': tracksBefore,
+      'scan_runs ORDER BY id': scanRunsBefore,
+      'library_state ORDER BY id': libraryStateBefore,
+      'playback_state ORDER BY id': playbackBefore,
+      'playlists ORDER BY id': playlistsBefore,
+      'playlist_items ORDER BY playlist_id, position': playlistItemsBefore,
+      'favorite_tracks ORDER BY rowid': favoritesBefore,
+    }.entries) {
+      expect(
+        _rawRows(ctx.databasePath, 'SELECT * FROM ${entry.key}'),
+        entry.value,
+        reason: entry.key,
+      );
+    }
+
+    await store.close();
+    closed = true;
+
+    final raw = sqlite3.open(ctx.databasePath);
+    try {
+      expect(raw.select('PRAGMA user_version').single['user_version'], 6);
+      final tables = raw
+          .select("SELECT name FROM sqlite_master WHERE type = 'table'")
+          .map((row) => row['name']! as String)
+          .toSet();
+      expect(
+        tables,
+        containsAll(<String>[
+          'library_roots',
+          'tracks',
+          'scan_runs',
+          'library_state',
+          'playback_state',
+          'playlists',
+          'playlist_items',
+          'favorite_tracks',
+          'recent_plays',
+        ]),
+      );
+      final recentColumns = raw
+          .select("PRAGMA table_info('recent_plays')")
+          .map((row) => row['name']! as String)
+          .toSet();
+      expect(recentColumns, <String>{'track_id', 'played_at'});
+      expect(raw.select("PRAGMA foreign_key_list('recent_plays')"), isEmpty);
+      final recentRows = raw.select(
+        'SELECT track_id, played_at FROM recent_plays '
+        'ORDER BY played_at DESC, rowid DESC',
+      );
+      expect(recentRows.map((row) => row['track_id']).toList(), <String>[
+        _trackAId,
+        _trackBId,
+      ]);
+      expect(recentRows.first['played_at'], '2026-03-09T00:00:00.000000Z');
+      expect(recentRows.last['played_at'], '2026-03-08T00:00:00.000000Z');
+      // The v5 favorite rows kept their exact stored values.
+      final favoriteRows = raw.select(
+        'SELECT track_id, created_at FROM favorite_tracks ORDER BY rowid',
+      );
+      expect(favoriteRows.map((row) => row['track_id']).toList(), <String>[
+        _trackAId,
+        'unknown-track-id',
+      ]);
+      expect(favoriteRows.first['created_at'], '2026-01-01T00:00:00.000Z');
+    } finally {
+      raw.dispose();
+    }
+    expect(
+      _rawRows(
+        ctx.databasePath,
+        'SELECT * FROM favorite_tracks ORDER BY rowid',
+      ),
+      favoritesBefore,
+    );
+    expect(
+      _rawRows(ctx.databasePath, 'SELECT * FROM playlists ORDER BY id'),
+      playlistsBefore,
+    );
+    expect(
+      _rawRows(
+        ctx.databasePath,
+        'SELECT * FROM playlist_items ORDER BY playlist_id, position',
+      ),
+      playlistItemsBefore,
     );
   });
 }

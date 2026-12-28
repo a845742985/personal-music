@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:pc_core/pc_core.dart';
 import 'package:pm_domain/pm_domain.dart';
+import 'package:personal_music_pc/covers/cover_variants.dart';
 import 'package:personal_music_pc/playback/playback_controller.dart';
 
 const Color _accent = Color(0xFF2F6B5F);
@@ -402,7 +403,10 @@ class PlaybackArtwork extends StatelessWidget {
     Widget child = placeholder();
     final current = track;
     if (current != null) {
-      final path = store.coverFilePath(current);
+      final path = store.coverFilePath(
+        current,
+        size: coverVariantSizeFor(size),
+      );
       if (path != null) {
         child = Image.file(
           File(path),

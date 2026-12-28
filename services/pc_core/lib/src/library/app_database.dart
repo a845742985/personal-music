@@ -230,10 +230,29 @@ class FavoriteTracks extends Table {
   Set<Column<Object>> get primaryKey => <Column<Object>>{trackId};
 }
 
+/// PC-local recently played tracks, newest first by `played_at` with rowid
+/// as the tie-break. There is deliberately no foreign key to `tracks`: stale
+/// IDs stay representable and can be cleaned with an explicit clear, while
+/// [LibraryStore.listRecentTracks] joins `tracks` for materialized rows.
+/// `played_at` is a fixed-width UTC ISO-8601 text timestamp
+/// (`yyyy-MM-ddTHH:mm:ss.mmmuuuZ`) so lexical order equals time order.
+@DataClassName('RecentPlayRow')
+class RecentPlays extends Table {
+  @override
+  String get tableName => 'recent_plays';
+
+  TextColumn get trackId => text().named('track_id')();
+  TextColumn get playedAt => text().named('played_at')();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{trackId};
+}
+
 /// Drift database for the PC library. Schema version 3 adds the singleton
 /// playback-state row; version 2 added manual order, stored sort/search keys,
 /// and the singleton order-revision row; version 4 adds playlists and
-/// playlist members; version 5 adds PC-local favorite tracks.
+/// playlist members; version 5 adds PC-local favorite tracks; version 6 adds
+/// recent plays.
 @DriftDatabase(
   tables: [
     LibraryRoots,
@@ -244,13 +263,14 @@ class FavoriteTracks extends Table {
     Playlists,
     PlaylistItems,
     FavoriteTracks,
+    RecentPlays,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -271,6 +291,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 5) {
         await _migrateFromV4(m);
+      }
+      if (from < 6) {
+        await _migrateFromV5(m);
       }
     },
     beforeOpen: (details) async {
@@ -314,6 +337,13 @@ class AppDatabase extends _$AppDatabase {
   /// Existing library, order, playback, and playlist rows are untouched.
   Future<void> _migrateFromV4(Migrator m) async {
     await m.createTable(favoriteTracks);
+  }
+
+  /// Upgrades a v5 database to v6 by adding the empty recent-plays table.
+  /// Existing library, order, playback, playlist, and favorite rows are
+  /// untouched.
+  Future<void> _migrateFromV5(Migrator m) async {
+    await m.createTable(recentPlays);
   }
 
   /// Upgrades a v1 database in place without dropping rows, roots, scan runs,

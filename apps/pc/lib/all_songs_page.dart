@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:pc_core/pc_core.dart';
+import 'package:personal_music_pc/covers/cover_variants.dart';
 import 'package:personal_music_pc/favorites/favorites_controller.dart';
 import 'package:personal_music_pc/favorites/track_favorite_button.dart';
 import 'package:personal_music_pc/library_prefs.dart';
@@ -843,7 +844,10 @@ class _AllSongsPageState extends State<AllSongsPage> {
   }
 
   Widget _cover(LibraryTrack track, double size) {
-    final path = widget.store.coverFilePath(track);
+    final path = widget.store.coverFilePath(
+      track,
+      size: coverVariantSizeFor(size),
+    );
     if (path != null) {
       final file = File(path);
       if (file.existsSync()) {

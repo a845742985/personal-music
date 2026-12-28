@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:pc_core/pc_core.dart';
+import 'package:personal_music_pc/covers/cover_variants.dart';
 import 'package:personal_music_pc/audio_probe_page.dart';
 import 'package:personal_music_pc/pc_metadata_reader.dart';
 
@@ -180,7 +181,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Widget _trackLeading(LibraryStore store, LibraryTrack track) {
-    final coverPath = store.coverFilePath(track);
+    final coverPath = store.coverFilePath(track, size: coverVariantSizeFor(44));
     if (coverPath != null) {
       final file = File(coverPath);
       if (file.existsSync()) {

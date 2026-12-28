@@ -120,6 +120,8 @@ const List<int> _durations = <int>[4000, 3000, 5000, 2500, 3500, 4500];
 Future<S103Library> createS103Library({
   int count = 6,
   bool persistent = false,
+  Map<int, Uint8List> covers = const <int, Uint8List>{},
+  Map<int, String> coverMimes = const <int, String>{},
 }) async {
   final base = Directory(
     p.join(Directory.current.path, 'build', 'pm-test-tmp'),
@@ -151,6 +153,8 @@ Future<S103Library> createS103Library({
       sampleRate: 48000,
       channels: 1,
       bitDepth: 16,
+      coverBytes: covers[i],
+      coverMime: covers.containsKey(i) ? (coverMimes[i] ?? 'image/png') : null,
     );
   }
   Future<AudioMetadata> reader(

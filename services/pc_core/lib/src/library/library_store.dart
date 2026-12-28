@@ -78,10 +78,91 @@ class LibraryStore {
   String get coverCacheDir => _coverCache.directoryPath;
 
   /// Absolute path of the cached cover for [track], or null when it has none.
-  String? coverFilePath(LibraryTrack track) {
-    final relativePath = track.coverRelPath;
+  ///
+  /// With [size] null the original content-addressed cover is returned. With
+  /// [size] 128, 256, or 512 the derived JPEG variant is returned when it
+  /// exists on disk; otherwise (unsupported size, undecodable cover, or a
+  /// variant that has not been generated) the original path is returned.
+  String? coverFilePath(LibraryTrack track, {int? size}) =>
+      _coverPathFor(track.coverRelPath, track.coverSha256, size);
+
+  /// Absolute path of the cached cover for [album], or null when it has none.
+  ///
+  /// Mirrors [coverFilePath]: null [size] returns the original cover; 128, 256,
+  /// or 512 returns the derived JPEG variant when present, otherwise the
+  /// original. The source digest comes from [AlbumSummary.coverSha256] when
+  /// present or is derived from a content-addressed `<sha256>.<ext>`
+  /// [AlbumSummary.coverRelPath]; legacy non-content-addressed names fall back
+  /// to the original.
+  String? albumCoverFilePath(AlbumSummary album, {int? size}) =>
+      _coverPathFor(album.coverRelPath, album.coverSha256, size);
+
+  String? _coverPathFor(String? relativePath, String? coverSha256, int? size) {
     if (relativePath == null) return null;
-    return _coverCache.pathFor(relativePath);
+    final originalPath = _coverCache.pathFor(relativePath);
+    if (size == null) return originalPath;
+    final variantRelativePath = CoverCache.variantRelativePathForCover(
+      relativePath,
+      coverSha256,
+      size,
+    );
+    if (variantRelativePath == null) return originalPath;
+    final variantPath = _coverCache.pathFor(variantRelativePath);
+    return File(variantPath).existsSync() ? variantPath : originalPath;
+  }
+
+  /// Deletes cache files that are no longer referenced by any track row and
+  /// returns the number of files deleted.
+  ///
+  /// The protected set is built from every current `tracks` row (including
+  /// rows marked missing): each non-empty `cover_rel_path` plus, for
+  /// content-addressed covers, all of its 128/256/512 variants. Therefore a
+  /// shared cover stays intact while any other track still references it.
+  /// Every other top-level regular file in the cover cache directory,
+  /// including stale `.part` temporary files, is removed best-effort. The
+  /// call shares the serial queue with scans and writes and never modifies
+  /// the database.
+  Future<int> pruneUnreferencedCovers() {
+    return _serialized(() async {
+      final rows = await _db
+          .customSelect(
+            'SELECT cover_rel_path, cover_sha256 FROM tracks '
+            'WHERE cover_rel_path IS NOT NULL',
+          )
+          .get();
+      final protectedNames = <String>{};
+      for (final row in rows) {
+        final relativePath = row.data['cover_rel_path'] as String?;
+        if (relativePath == null || relativePath.isEmpty) continue;
+        protectedNames.add(p.posix.basename(relativePath).toLowerCase());
+        final sha = CoverCache.sourceSha256(
+          row.data['cover_sha256'] as String?,
+          relativePath,
+        );
+        if (sha == null) continue;
+        for (final size in coverVariantSizes) {
+          protectedNames.add(
+            CoverCache.variantRelativePath(sha, size).toLowerCase(),
+          );
+        }
+      }
+
+      var deleted = 0;
+      await for (final entity in Directory(
+        coverCacheDir,
+      ).list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = p.basename(entity.path).toLowerCase();
+        if (protectedNames.contains(name)) continue;
+        try {
+          await entity.delete();
+          deleted++;
+        } on FileSystemException {
+          // Best-effort: another process may hold or already have removed it.
+        }
+      }
+      return deleted;
+    });
   }
 
   /// Waits for queued mutations and closes the database. Do not use the store
@@ -331,8 +412,9 @@ class LibraryStore {
   Future<List<AlbumSummary>> listAlbums() async {
     final rows = await _db
         .customSelect(
-          'SELECT album, album_artist, cover_rel_path, cover_mime, year, '
-          'manual_rank, id FROM tracks ORDER BY manual_rank ASC, id ASC',
+          'SELECT album, album_artist, cover_rel_path, cover_mime, '
+          'cover_sha256, year, manual_rank, id FROM tracks '
+          'ORDER BY manual_rank ASC, id ASC',
         )
         .get();
     final groups = <(String?, String?), _AlbumAccumulator>{};
@@ -357,6 +439,7 @@ class LibraryStore {
       group.add(
         coverRelPath: data['cover_rel_path'] as String?,
         coverMime: data['cover_mime'] as String?,
+        coverSha256: data['cover_sha256'] as String?,
         year: data['year'] as int?,
       );
     }
@@ -865,6 +948,98 @@ class LibraryStore {
         _db.playlistItems,
       )..where((t) => t.trackId.equals(trackId))).get();
       return <String>{for (final row in rows) row.playlistId};
+    });
+  }
+
+  /// Records a play of [trackId] at [playedAt] (defaults to the current UTC
+  /// time) and moves it to the top of the recent list.
+  ///
+  /// An empty [trackId] or one that has no row in `tracks` throws
+  /// [LibraryException] with [LibraryErrorCode.invalidRecent] and writes
+  /// nothing. Rows marked missing count as existing. Replaying an existing ID
+  /// updates `played_at` and refreshes its rowid inside one write transaction,
+  /// so it sorts before older rows even when timestamps tie. The stored
+  /// timestamp is a fixed-width UTC ISO-8601 text value
+  /// (`yyyy-MM-ddTHH:mm:ss.mmmuuuZ`). No other table is modified.
+  Future<void> recordRecentPlay(String trackId, {DateTime? playedAt}) {
+    return _serialized(() {
+      return _db.transaction(() async {
+        if (trackId.isEmpty) {
+          throw const LibraryException(
+            'Recent play track ID must not be empty.',
+            code: LibraryErrorCode.invalidRecent,
+          );
+        }
+        final track = await (_db.select(
+          _db.tracks,
+        )..where((t) => t.id.equals(trackId))).getSingleOrNull();
+        if (track == null) {
+          throw const LibraryException(
+            'Recent play references an unknown track ID.',
+            code: LibraryErrorCode.invalidRecent,
+          );
+        }
+        final timestamp = _formatRecentTimestamp(playedAt ?? DateTime.now());
+        // INSERT OR REPLACE keeps one row per track while refreshing rowid,
+        // which is the documented tie-breaker for equal played_at values.
+        await _db.customStatement(
+          'INSERT OR REPLACE INTO recent_plays (track_id, played_at) '
+          'VALUES (?, ?)',
+          <Object?>[trackId, timestamp],
+        );
+      });
+    });
+  }
+
+  /// Lists recent track IDs, newest first, ordered by `played_at DESC` then
+  /// SQLite rowid descending.
+  ///
+  /// [limit] is clamped to 1..200 (the same range as query pages). The result
+  /// is unmodifiable and includes IDs whose track row or file is no longer
+  /// present (rows have no foreign key to `tracks`). The read shares the
+  /// serial queue and never modifies data.
+  Future<List<String>> listRecentTrackIds({int limit = 50}) {
+    return _serialized(() async {
+      final rows = await _db
+          .customSelect(
+            'SELECT track_id FROM recent_plays '
+            'ORDER BY played_at DESC, rowid DESC LIMIT ?',
+            variables: <Variable<Object>>[Variable.withInt(_clampLimit(limit))],
+          )
+          .get();
+      return List<String>.unmodifiable(
+        rows.map((row) => row.data['track_id']! as String),
+      );
+    });
+  }
+
+  /// Lists recently played tracks that still have a row in `tracks`, newest
+  /// first, with the same ordering and limit rules as [listRecentTrackIds].
+  ///
+  /// Rows marked missing are returned (with `isMissing = true`); IDs with no
+  /// `tracks` row are skipped. [limit] applies after those IDs are skipped,
+  /// so stale rows never reduce the number of returned tracks. The result is
+  /// unmodifiable and the read never modifies data.
+  Future<List<LibraryTrack>> listRecentTracks({int limit = 50}) {
+    return _serialized(() async {
+      final rows = await _db
+          .customSelect(
+            'SELECT t.* FROM recent_plays AS r '
+            'INNER JOIN tracks AS t ON t.id = r.track_id '
+            'ORDER BY r.played_at DESC, r.rowid DESC LIMIT ?',
+            variables: <Variable<Object>>[Variable.withInt(_clampLimit(limit))],
+          )
+          .get();
+      return List<LibraryTrack>.unmodifiable(
+        rows.map((row) => _mapTrack(_mapRawTrackRow(row))),
+      );
+    });
+  }
+
+  /// Deletes every recent-play row without touching any other table.
+  Future<void> clearRecentPlays() {
+    return _serialized(() async {
+      await _db.delete(_db.recentPlays).go();
     });
   }
 
@@ -2043,6 +2218,18 @@ class LibraryStore {
     );
   }
 
+  /// Formats a fixed-width UTC timestamp so lexical order equals time order.
+  static String _formatRecentTimestamp(DateTime value) {
+    final utc = value.toUtc();
+    String two(int part) => part.toString().padLeft(2, '0');
+    final fraction = (utc.millisecond * 1000 + utc.microsecond)
+        .toString()
+        .padLeft(6, '0');
+    return '${utc.year.toString().padLeft(4, '0')}-${two(utc.month)}-'
+        '${two(utc.day)}T${two(utc.hour)}:${two(utc.minute)}:'
+        '${two(utc.second)}.${fraction}Z';
+  }
+
   static bool _samePath(String a, String b) => _pathKey(a) == _pathKey(b);
 
   static bool _isNested(String parent, String candidate) {
@@ -2185,16 +2372,19 @@ class _AlbumAccumulator {
   int? year;
   String? coverRelPath;
   String? coverMime;
+  String? coverSha256;
 
   void add({
     required String? coverRelPath,
     required String? coverMime,
+    required String? coverSha256,
     required int? year,
   }) {
     trackCount++;
     if (this.coverRelPath == null && coverRelPath != null) {
       this.coverRelPath = coverRelPath;
       this.coverMime = coverMime;
+      this.coverSha256 = coverSha256;
     }
     if (this.year == null && year != null) {
       this.year = year;
@@ -2208,6 +2398,7 @@ class _AlbumAccumulator {
       trackCount: trackCount,
       coverRelPath: coverRelPath,
       coverMime: coverMime,
+      coverSha256: coverSha256,
       year: year,
     );
   }

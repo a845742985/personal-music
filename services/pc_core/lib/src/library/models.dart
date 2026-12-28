@@ -226,6 +226,7 @@ class AlbumSummary {
     required this.trackCount,
     this.coverRelPath,
     this.coverMime,
+    this.coverSha256,
     this.year,
   });
 
@@ -234,6 +235,12 @@ class AlbumSummary {
   final int trackCount;
   final String? coverRelPath;
   final String? coverMime;
+
+  /// SHA-256 of the original cover bytes, when known. Populated by
+  /// [LibraryStore.listAlbums] from the selected cover row; optional for
+  /// callers that construct summaries by hand (the variant lookup can also
+  /// derive the digest from a content-addressed [coverRelPath]).
+  final String? coverSha256;
   final int? year;
 }
 

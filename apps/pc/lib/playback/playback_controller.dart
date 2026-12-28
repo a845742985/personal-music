@@ -52,6 +52,11 @@ class PlaybackController extends ChangeNotifier {
   final ValueNotifier<PcCurrentTrack?> currentInfo =
       ValueNotifier<PcCurrentTrack?>(null);
 
+  /// Incremented after a genuinely new play session has been recorded in the
+  /// store's recent-play history. Pages listen to this to refresh only after
+  /// the write landed; resuming a paused session never bumps it.
+  final ValueNotifier<int> recentRevision = ValueNotifier<int>(0);
+
   late QueueStateMachine _queue;
   Map<String, LibraryTrack> _tracksById = <String, LibraryTrack>{};
   Future<void> _opChain = Future<void>.value();
@@ -196,6 +201,21 @@ class PlaybackController extends ChangeNotifier {
 
   void _notify() {
     if (!_disposed) notifyListeners();
+  }
+
+  /// Recent-play recording is best-effort: it never blocks, fails, or rolls
+  /// back the playback state. Only successful `backend.play` branches call it.
+  void _recordRecentPlay(String trackId) {
+    unawaited(() async {
+      try {
+        await store.recordRecentPlay(trackId);
+        if (_disposed) return;
+        recentRevision.value = recentRevision.value + 1;
+      } catch (_) {
+        // History is not playback: swallow store failures and keep the
+        // current session/queue exactly as they are.
+      }
+    }());
   }
 
   void _refreshCurrentInfo() {
@@ -622,6 +642,9 @@ class PlaybackController extends ChangeNotifier {
     _outputError = null;
     _refreshCurrentInfo();
     _notify();
+    // A new engine session actually started (backend.play succeeded). Resume
+    // of an existing paused session returned above and is not a new play.
+    _recordRecentPlay(track.id);
     await _persist();
     return true;
   }
@@ -1695,6 +1718,7 @@ class PlaybackController extends ChangeNotifier {
       }
     }
     currentInfo.dispose();
+    recentRevision.dispose();
     super.dispose();
   }
 }
