@@ -1,0 +1,11 @@
+# --- Release compliance artifacts: keep byte-stable across checkouts ---
+# A5 per-component license texts are verbatim copies from dependency caches;
+# some upstream files legitimately contain CRLF. Never apply EOL conversion.
+docs/release/license-texts/** -text
+
+# Generated release documents are written as LF by the generator; enforce LF
+# on Windows/autocrlf checkouts too (hashes are recorded in docs/evidence).
+docs/release/sbom.cdx.json text eol=lf
+docs/release/THIRD_PARTY_NOTICES.md text eol=lf
+docs/release/legal/*.md text eol=lf
+apps/pc/assets/legal/*.md text eol=lf

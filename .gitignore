@@ -2,6 +2,10 @@
 .dart_tool/
 build/
 target/
+# A5 license-texts may contain upstream paths named build/ (e.g. drift's
+# extension/devtools/build/assets/NOTICES). Keep the whole bundle tracked.
+!docs/release/license-texts/
+!docs/release/license-texts/**
 .gradle/
 .idea/
 *.iml
