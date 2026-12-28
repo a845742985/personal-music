@@ -51,7 +51,7 @@
 - release 依赖图默认调用本机工具（需要 `flutter` 在 `apps/pc` 可运行 `pub deps --json`，`cargo` 可运行 `metadata --format-version 1 --offline --locked --filter-platform x86_64-pc-windows-msvc --manifest-path apps/pc/rust/Cargo.toml`）。工具可从 `--flutter-exe`/`--cargo-exe` 指定；生成器会校验图根、每个可达包的版本/来源与锁文件一致。**工具缺失/图与锁文件不一致/JSON 非法时明确报错退出 1，绝不静默退回全量 lockfile 口径。**
 - 离线/固定图复现：`--dart-deps-json <flutter pub deps --json 输出>` 与 `--cargo-metadata-json <cargo metadata --format-version 1 --offline --locked --filter-platform x86_64-pc-windows-msvc --manifest-path apps/pc/rust/Cargo.toml 输出>`；两者可同时或单独提供，仍会与现有锁文件校验。预生成图只读 JSON，不写回锁文件。
 - 其他 release 参数：`--pub-cache`、`--cargo-registry`、`--flutter-root`、`--ffmpeg-compliance-dir`、`--ffmpeg-metadata`、`--no-ffmpeg-exec`、`--cargo-manifest`（审计替代根，默认不使用）、`--timestamp`。
-- 全量审计口径（**非发布口径**，含 dev/test/build 与全部 workspace 锁文件独占依赖）：
+- 全量审计口径（**非发布口径**，含 dev/test/build 与全部 workspace 锁文件独占依赖）；`plugins/android_media/pubspec.lock` 虽源自插件模板但已刻意入库，保证干净检出下自动发现 8 个 Dart 锁文件、full 审计（326+FFmpeg=327）可复现；若修改该插件依赖，请同步提交锁文件并重跑 full/发布核对：
 
 ```powershell
 & <python> scripts/generate-release-compliance.py --scope full --out-dir docs/release-full-audit --strict
