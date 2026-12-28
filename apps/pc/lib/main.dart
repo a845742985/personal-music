@@ -9,6 +9,7 @@ import 'package:personal_music_pc/playback/output_device.dart';
 import 'package:personal_music_pc/src/rust/frb_generated.dart';
 import 'package:personal_music_pc/update/file_update_prefs_store.dart';
 import 'package:personal_music_pc/update/http_update_transport.dart';
+import 'package:personal_music_pc/upload/upload_platform_frb.dart';
 import 'package:pm_update/pm_update.dart';
 
 Future<void> main() async {
@@ -70,6 +71,7 @@ class _PersonalMusicPcAppState extends State<PersonalMusicPcApp> {
       home: HomeShell(
         outputMonitor: const FrbOutputMonitor(),
         updateController: widget.updateController,
+        uploadPlatform: const FrbUploadPlatform(),
       ),
     );
   }

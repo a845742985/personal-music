@@ -28,6 +28,8 @@ import 'package:personal_music_pc/playlists/playlist_detail_page.dart';
 import 'package:personal_music_pc/playlists/playlist_dialogs.dart';
 import 'package:personal_music_pc/settings_page.dart';
 import 'package:personal_music_pc/update/external_opener.dart';
+import 'package:personal_music_pc/upload/upload_recovery_controller.dart';
+import 'package:personal_music_pc/upload/upload_ui_helpers.dart';
 
 enum _HomeView {
   libraryAlbums,
@@ -63,6 +65,14 @@ class HomeShell extends StatefulWidget {
     this.appInfo = AppInfo.current,
     this.openExternalUrl,
     this.updateClock,
+    this.uploadPlatform,
+    this.uploadService,
+    this.uploadWriteProbe,
+    this.pickUploadDirectory,
+    this.openUploadFolder,
+    this.uploadFolderExists,
+    this.rescanUploadRoot,
+    this.uploadClock,
   });
 
   /// Test seams; production uses LOCALAPPDATA/PM_PC_DATA_DIR and FRB.
@@ -92,6 +102,31 @@ class HomeShell extends StatefulWidget {
   /// Injectable clock shared with the About card's manual cooldown display.
   final UpdateClock? updateClock;
 
+  /// Optional upload platform (production: main passes
+  /// `const FrbUploadPlatform()`). When set, HomeShell creates exactly one
+  /// UploadService per opened store and runs startup recovery after the store
+  /// is open; null plus no [uploadService] keeps upload UI disabled.
+  final UploadPlatform? uploadPlatform;
+
+  /// Optional pre-built upload service (tests/other callers own it). HomeShell
+  /// still runs startup recovery for it and never creates a second instance.
+  final UploadService? uploadService;
+
+  /// Optional write probe for validation/save (tests); null uses the default.
+  final UploadWriteProbe? uploadWriteProbe;
+
+  /// Injectable upload directory picker/opener/existence check for tests.
+  final UploadDirectoryPicker? pickUploadDirectory;
+  final UploadFolderOpener? openUploadFolder;
+  final UploadFolderExists? uploadFolderExists;
+
+  /// Injectable rescan for a newly created upload root (tests); production
+  /// rescans with the shared metadata reader and refreshes the shell.
+  final UploadRootRescanner? rescanUploadRoot;
+
+  /// Clock injected into UploadService and the upload task list (tests).
+  final DateTime Function()? uploadClock;
+
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
@@ -109,6 +144,8 @@ class _HomeShellState extends State<HomeShell> {
   Future<bool> Function()? _leaveGuard;
   PlaybackController? _playback;
   FavoritesController? _favorites;
+  UploadService? _uploadService;
+  UploadRecoveryController? _uploadRecovery;
   bool _queueOpen = false;
   List<PlaylistSummary> _playlists = const <PlaylistSummary>[];
   String? _selectedPlaylistId;
@@ -142,6 +179,8 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     widget.updateController?.removeListener(_onUpdateChanged);
+    _uploadRecovery?.dispose();
+    _uploadRecovery = null;
     _favorites?.dispose();
     _playback?.dispose();
     super.dispose();
@@ -158,11 +197,13 @@ class _HomeShellState extends State<HomeShell> {
         _openError = null;
       });
     }
+    UploadRecoveryController? pendingRecovery;
     try {
       String? base;
       if (widget.storeFactory == null || widget.prefsStore == null) {
         base = _dataBaseDirectory();
       }
+      final uploadPlatform = widget.uploadPlatform;
       final LibraryStore store;
       if (widget.storeFactory != null) {
         store = await widget.storeFactory!();
@@ -174,7 +215,30 @@ class _HomeShellState extends State<HomeShell> {
         store = await LibraryStore.open(
           databasePath: p.join(dir.path, 'library.sqlite'),
           coverCacheDir: covers.path,
+          uploadPlatform: uploadPlatform,
+          uploadWriteProbe: widget.uploadWriteProbe,
         );
+      }
+      // Upload service + startup recovery: created once per opened store,
+      // after LibraryStore.open and before the settings page can list tasks.
+      // Recovery runs in the background; failures are surfaced (and retryable)
+      // in the settings 媒体库 section and never block playback/library UI.
+      final uploadService =
+          widget.uploadService ??
+          (uploadPlatform == null
+              ? null
+              : UploadService(
+                  store: store,
+                  platform: uploadPlatform,
+                  metadataReader: _reader,
+                  writeProbe: widget.uploadWriteProbe,
+                  clock: widget.uploadClock,
+                ));
+      if (uploadService != null) {
+        pendingRecovery = UploadRecoveryController(
+          run: uploadService.recoverAndCleanup,
+        );
+        unawaited(pendingRecovery.start());
       }
       final prefs =
           widget.prefsStore ??
@@ -210,17 +274,23 @@ class _HomeShellState extends State<HomeShell> {
       final favorites = FavoritesController.fromStore(store);
       await favorites.load();
       if (!mounted) {
+        pendingRecovery?.dispose();
+        pendingRecovery = null;
         favorites.dispose();
         controller.dispose();
         return;
       }
       final previous = _playback;
       final previousFavorites = _favorites;
+      final previousUploadRecovery = _uploadRecovery;
+      final uploadRecovery = pendingRecovery;
       setState(() {
         _store = store;
         _prefs = prefs;
         _playback = controller;
         _favorites = favorites;
+        _uploadService = uploadService;
+        _uploadRecovery = uploadRecovery;
         _queueOpen = false;
         _rootsById = rootsById;
         _trackCount = count;
@@ -228,15 +298,39 @@ class _HomeShellState extends State<HomeShell> {
         _opening = false;
         _openError = null;
       });
+      pendingRecovery = null;
       previous?.dispose();
       previousFavorites?.dispose();
+      previousUploadRecovery?.dispose();
+      if (uploadRecovery != null) {
+        final recovery = uploadRecovery;
+        unawaited(
+          recovery.settled.then((_) {
+            if (!mounted || !identical(_uploadRecovery, recovery)) return;
+            if (recovery.succeeded) unawaited(_onLibraryChanged());
+          }),
+        );
+      }
     } catch (error) {
+      pendingRecovery?.dispose();
       if (!mounted) return;
       setState(() {
         _opening = false;
         _openError = '打开曲库失败：${_errorMessage(error)}';
       });
     }
+  }
+
+  /// Rescans a newly created upload root with the shared metadata reader and
+  /// refreshes the shell (roots/track count/playback library view).
+  Future<ScanSummary> _rescanUploadRoot(String rootId) async {
+    final store = _store;
+    if (store == null) {
+      throw StateError('曲库尚未就绪');
+    }
+    final summary = await store.rescanRoot(rootId, _reader);
+    if (mounted) await _onLibraryChanged();
+    return summary;
   }
 
   Future<void> _onLibraryChanged() async {
@@ -806,6 +900,17 @@ class _HomeShellState extends State<HomeShell> {
         onAboutRevealed: () {
           _scrollToAbout = false;
         },
+        store: store,
+        uploadPlatform: widget.uploadPlatform,
+        uploadService: _uploadService,
+        uploadRecovery: _uploadRecovery,
+        uploadWriteProbe: widget.uploadWriteProbe,
+        pickUploadDirectory: widget.pickUploadDirectory,
+        openUploadFolder: widget.openUploadFolder,
+        uploadFolderExists: widget.uploadFolderExists,
+        rescanUploadRoot: widget.rescanUploadRoot ?? _rescanUploadRoot,
+        uploadClock: widget.uploadClock,
+        onLibraryChanged: () => unawaited(_onLibraryChanged()),
       );
     }
     if (_view == _HomeView.recent) {

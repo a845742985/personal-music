@@ -3,6 +3,7 @@ import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
+import 'package:pc_core/pc_core.dart';
 import 'package:pm_domain/pm_domain.dart';
 import 'package:pm_update/pm_update.dart';
 import 'package:personal_music_pc/about/about_section.dart';
@@ -10,6 +11,9 @@ import 'package:personal_music_pc/app_info.dart';
 import 'package:personal_music_pc/playback/output_device.dart';
 import 'package:personal_music_pc/playback/playback_controller.dart';
 import 'package:personal_music_pc/update/external_opener.dart';
+import 'package:personal_music_pc/upload/upload_recovery_controller.dart';
+import 'package:personal_music_pc/upload/upload_settings_section.dart';
+import 'package:personal_music_pc/upload/upload_ui_helpers.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
@@ -21,6 +25,17 @@ class SettingsPage extends StatefulWidget {
     this.clock,
     this.scrollToAbout = false,
     this.onAboutRevealed,
+    this.store,
+    this.uploadPlatform,
+    this.uploadService,
+    this.uploadRecovery,
+    this.uploadWriteProbe,
+    this.pickUploadDirectory,
+    this.openUploadFolder,
+    this.uploadFolderExists,
+    this.rescanUploadRoot,
+    this.uploadClock,
+    this.onLibraryChanged,
   });
 
   final PlaybackController controller;
@@ -46,6 +61,37 @@ class SettingsPage extends StatefulWidget {
   /// Called once the About group scroll has been requested; the shell uses it
   /// to clear its one-shot flag.
   final VoidCallback? onAboutRevealed;
+
+  /// Library store backing the 媒体库 (upload directory/tasks) section. Null
+  /// (standalone SettingsPage tests) hides that section entirely.
+  final LibraryStore? store;
+
+  /// Upload platform for directory resolution/validation/saving.
+  final UploadPlatform? uploadPlatform;
+
+  /// Upload service for task list actions; owned by the caller.
+  final UploadService? uploadService;
+
+  /// Shell-owned startup recovery state (visible error + retry).
+  final UploadRecoveryController? uploadRecovery;
+
+  /// Optional write probe override (tests); null uses the store/default probe.
+  final UploadWriteProbe? uploadWriteProbe;
+
+  /// Injectable directory picker/opener/existence check for the 媒体库 card.
+  final UploadDirectoryPicker? pickUploadDirectory;
+  final UploadFolderOpener? openUploadFolder;
+  final UploadFolderExists? uploadFolderExists;
+
+  /// Background rescan for a newly created upload root.
+  final UploadRootRescanner? rescanUploadRoot;
+
+  /// Clock for the upload task list's refresh time (tests).
+  final DateTime Function()? uploadClock;
+
+  /// Notifies the shell that the library may have changed (new upload root
+  /// rescanned, upload task re-ingested or recovered).
+  final VoidCallback? onLibraryChanged;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -149,6 +195,22 @@ class _SettingsPageState extends State<SettingsPage> {
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 16),
+              if (widget.store != null) ...<Widget>[
+                UploadSettingsSection(
+                  store: widget.store!,
+                  platform: widget.uploadPlatform,
+                  uploadService: widget.uploadService,
+                  uploadRecovery: widget.uploadRecovery,
+                  uploadWriteProbe: widget.uploadWriteProbe,
+                  pickDirectory: widget.pickUploadDirectory,
+                  openFolder: widget.openUploadFolder,
+                  folderExists: widget.uploadFolderExists,
+                  rescanRoot: widget.rescanUploadRoot,
+                  clock: widget.uploadClock,
+                  onLibraryChanged: widget.onLibraryChanged,
+                ),
+                const SizedBox(height: 24),
+              ],
               Text('播放与音效', style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 10),
               Container(

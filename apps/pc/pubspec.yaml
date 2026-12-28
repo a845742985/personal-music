@@ -24,6 +24,8 @@ dependencies:
   sqlite3_flutter_libs: 0.5.42
 
 dev_dependencies:
+  # Test-only: SHA-256 of synthetic upload fixtures for real UploadService tests.
+  crypto: ^3.0.6
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0

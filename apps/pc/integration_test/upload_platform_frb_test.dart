@@ -74,87 +74,100 @@ void main() {
     print('FRB_TEST_DRIVES=D:$d E:$e');
   });
 
-  testWidgets('FRB probeDirectory: fixed/canonical/free space and error mapping', (
-    WidgetTester tester,
-  ) async {
-    const UploadPlatform platform = FrbUploadPlatform();
-    final base = await _createTempDir('pm9-frb-probe-');
-    addTearDown(() async {
-      if (base.existsSync()) await base.delete(recursive: true);
-    });
-    // ignore: avoid_print
-    print('FRB_TEST_TMP_ROOT=${p.rootPrefix(base.path)}');
-    final dir = Directory(p.join(base.path, '音乐 library'));
-    await dir.create(recursive: true);
+  testWidgets(
+    'FRB probeDirectory: fixed/canonical/free space and error mapping',
+    (WidgetTester tester) async {
+      const UploadPlatform platform = FrbUploadPlatform();
+      final base = await _createTempDir('pm9-frb-probe-');
+      addTearDown(() async {
+        if (base.existsSync()) await base.delete(recursive: true);
+      });
+      // ignore: avoid_print
+      print('FRB_TEST_TMP_ROOT=${p.rootPrefix(base.path)}');
+      final dir = Directory(p.join(base.path, '音乐 library'));
+      await dir.create(recursive: true);
 
-    final probe = await platform.probeDirectory(dir.path);
-    final canonical = probe.canonicalPath;
-    expect(p.isAbsolute(canonical), isTrue);
-    expect(canonical.startsWith(r'\\?\'), isFalse);
-    // The canonical path must resolve to the same directory; on a real fixed
-    // drive it is also the same text (a subst/mapped path resolves to its
-    // target volume path instead).
-    expect(
-      await platform.fileIdentity(canonical),
-      await platform.fileIdentity(dir.path),
-    );
-    if (p.rootPrefix(dir.path).toLowerCase() == r'd:\') {
-      expect(canonical.toLowerCase(), dir.path.toLowerCase());
-    }
-    expect(probe.driveKind, UploadDriveKind.fixed);
-    expect(probe.freeBytes, greaterThan(0));
-    expect(probe.isReparsePoint, isFalse);
+      final probe = await platform.probeDirectory(dir.path);
+      final canonical = probe.canonicalPath;
+      expect(p.isAbsolute(canonical), isTrue);
+      expect(canonical.startsWith(r'\\?\'), isFalse);
+      // The canonical path must resolve to the same directory; on a real fixed
+      // drive it is also the same text (a subst/mapped path resolves to its
+      // target volume path instead).
+      expect(
+        await platform.fileIdentity(canonical),
+        await platform.fileIdentity(dir.path),
+      );
+      if (p.rootPrefix(dir.path).toLowerCase() == r'd:\') {
+        expect(canonical.toLowerCase(), dir.path.toLowerCase());
+      }
+      expect(probe.driveKind, UploadDriveKind.fixed);
+      expect(probe.freeBytes, greaterThan(0));
+      expect(probe.isReparsePoint, isFalse);
 
-    // freeBytes works for an existing directory and for a not-yet-created
-    // descendant (the adapter walks up to the nearest existing ancestor).
-    expect(await platform.freeBytes(dir.path), greaterThan(0));
-    expect(
-      await platform.freeBytes(p.join(dir.path, 'not-created', 'deeper')),
-      greaterThan(0),
-    );
+      // freeBytes works for an existing directory and for a not-yet-created
+      // descendant (the adapter walks up to the nearest existing ancestor).
+      expect(await platform.freeBytes(dir.path), greaterThan(0));
+      expect(
+        await platform.freeBytes(p.join(dir.path, 'not-created', 'deeper')),
+        greaterThan(0),
+      );
 
-    // Missing path -> notFound with a raw Win32 code and no path in the
-    // message.
-    final missing = p.join(dir.path, 'does-not-exist');
-    await expectLater(
-      platform.probeDirectory(missing),
-      throwsA(
-        isA<UploadPlatformException>()
-            .having((e) => e.error, 'error', UploadPlatformError.notFound)
-            .having((e) => e.osErrorCode, 'osErrorCode', anyOf(2, 3))
-            .having((e) => e.message ?? '', 'message', isNot(contains(base.path)))
-            .having(
-              (e) => e.message ?? '',
-              'message',
-              isNot(contains(dir.path)),
-            ),
-      ),
-    );
+      // Missing path -> notFound with a raw Win32 code and no path in the
+      // message.
+      final missing = p.join(dir.path, 'does-not-exist');
+      await expectLater(
+        platform.probeDirectory(missing),
+        throwsA(
+          isA<UploadPlatformException>()
+              .having((e) => e.error, 'error', UploadPlatformError.notFound)
+              .having((e) => e.osErrorCode, 'osErrorCode', anyOf(2, 3))
+              .having(
+                (e) => e.message ?? '',
+                'message',
+                isNot(contains(base.path)),
+              )
+              .having(
+                (e) => e.message ?? '',
+                'message',
+                isNot(contains(dir.path)),
+              ),
+        ),
+      );
 
-    // Existing regular file -> notDirectory (Win32 267).
-    final file = File(p.join(base.path, 'note.txt'))
-      ..writeAsStringSync('not a directory');
-    await expectLater(
-      platform.probeDirectory(file.path),
-      throwsA(
-        isA<UploadPlatformException>()
-            .having((e) => e.error, 'error', UploadPlatformError.notDirectory)
-            .having((e) => e.osErrorCode, 'osErrorCode', 267)
-            .having((e) => e.message ?? '', 'message', isNot(contains(base.path))),
-      ),
-    );
+      // Existing regular file -> notDirectory (Win32 267).
+      final file = File(p.join(base.path, 'note.txt'))
+        ..writeAsStringSync('not a directory');
+      await expectLater(
+        platform.probeDirectory(file.path),
+        throwsA(
+          isA<UploadPlatformException>()
+              .having((e) => e.error, 'error', UploadPlatformError.notDirectory)
+              .having((e) => e.osErrorCode, 'osErrorCode', 267)
+              .having(
+                (e) => e.message ?? '',
+                'message',
+                isNot(contains(base.path)),
+              ),
+        ),
+      );
 
-    // Interior NUL is rejected in Rust -> invalidPath (no OS call).
-    await expectLater(
-      platform.probeDirectory('${dir.path}\u0000bad'),
-      throwsA(
-        isA<UploadPlatformException>()
-            .having((e) => e.error, 'error', UploadPlatformError.invalidPath)
-            .having((e) => e.osErrorCode, 'osErrorCode', isNull)
-            .having((e) => e.message ?? '', 'message', isNot(contains(dir.path))),
-      ),
-    );
-  });
+      // Interior NUL is rejected in Rust -> invalidPath (no OS call).
+      await expectLater(
+        platform.probeDirectory('${dir.path}\u0000bad'),
+        throwsA(
+          isA<UploadPlatformException>()
+              .having((e) => e.error, 'error', UploadPlatformError.invalidPath)
+              .having((e) => e.osErrorCode, 'osErrorCode', isNull)
+              .having(
+                (e) => e.message ?? '',
+                'message',
+                isNot(contains(dir.path)),
+              ),
+        ),
+      );
+    },
+  );
 
   testWidgets('FRB fileIdentity + sha256File over real temporary files', (
     WidgetTester tester,
@@ -206,126 +219,138 @@ void main() {
         isA<UploadPlatformException>()
             .having((e) => e.error, 'error', UploadPlatformError.notFound)
             .having((e) => e.osErrorCode, 'osErrorCode', anyOf(2, 3))
-            .having((e) => e.message ?? '', 'message', isNot(contains(base.path))),
+            .having(
+              (e) => e.message ?? '',
+              'message',
+              isNot(contains(base.path)),
+            ),
       ),
     );
   });
 
-  testWidgets('FRB moveNoReplace: move, existing target, failed, cross volume', (
-    WidgetTester tester,
-  ) async {
-    const UploadPlatform platform = FrbUploadPlatform();
-    final base = await _createTempDir('pm9-frb-move-');
-    addTearDown(() async {
-      if (base.existsSync()) await base.delete(recursive: true);
-    });
+  testWidgets(
+    'FRB moveNoReplace: move, existing target, failed, cross volume',
+    (WidgetTester tester) async {
+      const UploadPlatform platform = FrbUploadPlatform();
+      final base = await _createTempDir('pm9-frb-move-');
+      addTearDown(() async {
+        if (base.existsSync()) await base.delete(recursive: true);
+      });
 
-    final src = File(p.join(base.path, 'source.txt'))
-      ..writeAsStringSync('payload');
-    final beforeId = await platform.fileIdentity(src.path);
-    expect(beforeId, isNotNull);
-    final dstPath = p.join(base.path, 'moved.txt');
-    final moved = await platform.moveNoReplace(src.path, dstPath);
-    expect(moved.status, MoveNoReplaceStatus.moved);
-    expect(moved.succeeded, isTrue);
-    expect(moved.osErrorCode, isNull);
-    expect(src.existsSync(), isFalse);
-    expect(File(dstPath).readAsStringSync(), 'payload');
-    // Rename preserves the 128-bit identity.
-    expect(await platform.fileIdentity(dstPath), beforeId);
+      final src = File(p.join(base.path, 'source.txt'))
+        ..writeAsStringSync('payload');
+      final beforeId = await platform.fileIdentity(src.path);
+      expect(beforeId, isNotNull);
+      final dstPath = p.join(base.path, 'moved.txt');
+      final moved = await platform.moveNoReplace(src.path, dstPath);
+      expect(moved.status, MoveNoReplaceStatus.moved);
+      expect(moved.succeeded, isTrue);
+      expect(moved.osErrorCode, isNull);
+      expect(src.existsSync(), isFalse);
+      expect(File(dstPath).readAsStringSync(), 'payload');
+      // Rename preserves the 128-bit identity.
+      expect(await platform.fileIdentity(dstPath), beforeId);
 
-    // Existing destination: alreadyExists, source still there, target intact.
-    final incoming = File(p.join(base.path, 'incoming.txt'))
-      ..writeAsStringSync('source');
-    final keep = File(p.join(base.path, 'keep.txt'))
-      ..writeAsStringSync('destination');
-    final conflict = await platform.moveNoReplace(incoming.path, keep.path);
-    expect(conflict.status, MoveNoReplaceStatus.alreadyExists);
-    expect(conflict.osErrorCode, isNull);
-    expect(incoming.existsSync(), isTrue);
-    expect(incoming.readAsStringSync(), 'source');
-    expect(keep.readAsStringSync(), 'destination');
+      // Existing destination: alreadyExists, source still there, target intact.
+      final incoming = File(p.join(base.path, 'incoming.txt'))
+        ..writeAsStringSync('source');
+      final keep = File(p.join(base.path, 'keep.txt'))
+        ..writeAsStringSync('destination');
+      final conflict = await platform.moveNoReplace(incoming.path, keep.path);
+      expect(conflict.status, MoveNoReplaceStatus.alreadyExists);
+      expect(conflict.osErrorCode, isNull);
+      expect(incoming.existsSync(), isTrue);
+      expect(incoming.readAsStringSync(), 'source');
+      expect(keep.readAsStringSync(), 'destination');
 
-    // Missing source is a Failed outcome with the Win32 code, not a throw.
-    final ghost = p.join(base.path, 'ghost.txt');
-    final failed = await platform.moveNoReplace(
-      p.join(base.path, 'no-such-source.txt'),
-      ghost,
-    );
-    expect(failed.status, MoveNoReplaceStatus.failed);
-    expect(failed.osErrorCode, anyOf(2, 3));
-    expect(File(ghost).existsSync(), isFalse);
+      // Missing source is a Failed outcome with the Win32 code, not a throw.
+      final ghost = p.join(base.path, 'ghost.txt');
+      final failed = await platform.moveNoReplace(
+        p.join(base.path, 'no-such-source.txt'),
+        ghost,
+      );
+      expect(failed.status, MoveNoReplaceStatus.failed);
+      expect(failed.osErrorCode, anyOf(2, 3));
+      expect(File(ghost).existsSync(), isFalse);
 
-    // Rejected input (NUL) throws invalidPath before any Win32 rename.
-    await expectLater(
-      platform.moveNoReplace('${incoming.path}\u0000x', p.join(base.path, 'x.txt')),
-      throwsA(
-        isA<UploadPlatformException>().having(
-          (e) => e.error,
-          'error',
-          UploadPlatformError.invalidPath,
+      // Rejected input (NUL) throws invalidPath before any Win32 rename.
+      await expectLater(
+        platform.moveNoReplace(
+          '${incoming.path}\u0000x',
+          p.join(base.path, 'x.txt'),
         ),
-      ),
-    );
+        throwsA(
+          isA<UploadPlatformException>().having(
+            (e) => e.error,
+            'error',
+            UploadPlatformError.invalidPath,
+          ),
+        ),
+      );
 
-    // D: -> E: is a real cross-volume rename when the test app can create
-    // files on both volumes. A sandboxed app (low integrity / workspace-only
-    // write access) cannot; print an explicit not_executed line with the OS
-    // error instead of passing silently.
-    Directory? dTemp;
-    Directory? eTemp;
-    final blocked = <String>[];
-    for (final base in <String>[
-      r'D:\toolchains\cache\pm9-frb-test-tmp',
-      r'D:\pc9-frb-test-tmp',
-    ]) {
+      // D: -> E: is a real cross-volume rename when the test app can create
+      // files on both volumes. A sandboxed app (low integrity / workspace-only
+      // write access) cannot; print an explicit not_executed line with the OS
+      // error instead of passing silently.
+      Directory? dTemp;
+      Directory? eTemp;
+      final blocked = <String>[];
+      for (final base in <String>[
+        r'D:\toolchains\cache\pm9-frb-test-tmp',
+        r'D:\pc9-frb-test-tmp',
+      ]) {
+        try {
+          final dir = Directory(base);
+          if (!dir.existsSync()) await dir.create(recursive: true);
+          dTemp = await dir.createTemp('pm9-frb-cross-src-');
+          break;
+        } on FileSystemException catch (error) {
+          blocked.add('$base (os error ${error.osError?.errorCode ?? '?'})');
+        }
+      }
       try {
-        final dir = Directory(base);
+        final dir = Directory(r'E:\pc9-frb-test-tmp');
         if (!dir.existsSync()) await dir.create(recursive: true);
-        dTemp = await dir.createTemp('pm9-frb-cross-src-');
-        break;
+        eTemp = await dir.createTemp('pm9-frb-cross-dst-');
       } on FileSystemException catch (error) {
-        blocked.add('$base (os error ${error.osError?.errorCode ?? '?'})');
+        blocked.add(
+          'E:\\pc9-frb-test-tmp (os error ${error.osError?.errorCode ?? '?'})',
+        );
       }
-    }
-    try {
-      final dir = Directory(r'E:\pc9-frb-test-tmp');
-      if (!dir.existsSync()) await dir.create(recursive: true);
-      eTemp = await dir.createTemp('pm9-frb-cross-dst-');
-    } on FileSystemException catch (error) {
-      blocked.add('E:\\pc9-frb-test-tmp (os error ${error.osError?.errorCode ?? '?'})');
-    }
-    if (dTemp == null || eTemp == null) {
-      // ignore: avoid_print
-      print('FRB_CROSS_VOLUME=not_executed (unwritable: ${blocked.join('; ')})');
-      if (dTemp != null && dTemp.existsSync()) {
-        await dTemp.delete(recursive: true);
+      if (dTemp == null || eTemp == null) {
+        // ignore: avoid_print
+        print(
+          'FRB_CROSS_VOLUME=not_executed (unwritable: ${blocked.join('; ')})',
+        );
+        if (dTemp != null && dTemp.existsSync()) {
+          await dTemp.delete(recursive: true);
+        }
+        if (eTemp != null && eTemp.existsSync()) {
+          await eTemp.delete(recursive: true);
+        }
+        return;
       }
-      if (eTemp != null && eTemp.existsSync()) {
-        await eTemp.delete(recursive: true);
+      try {
+        final crossSrc = File(p.join(dTemp.path, 'cross.txt'))
+          ..writeAsStringSync('cross-volume');
+        final crossDst = p.join(eTemp.path, 'cross.txt');
+        final cross = await platform.moveNoReplace(crossSrc.path, crossDst);
+        expect(cross.status, MoveNoReplaceStatus.crossVolume);
+        expect(cross.osErrorCode, isNull);
+        expect(crossSrc.existsSync(), isTrue);
+        expect(File(crossDst).existsSync(), isFalse);
+        // ignore: avoid_print
+        print('FRB_CROSS_VOLUME=executed D:->E: status=${cross.status.name}');
+      } finally {
+        if (dTemp.existsSync()) {
+          await dTemp.delete(recursive: true);
+        }
+        if (eTemp.existsSync()) {
+          await eTemp.delete(recursive: true);
+        }
       }
-      return;
-    }
-    try {
-      final crossSrc = File(p.join(dTemp.path, 'cross.txt'))
-        ..writeAsStringSync('cross-volume');
-      final crossDst = p.join(eTemp.path, 'cross.txt');
-      final cross = await platform.moveNoReplace(crossSrc.path, crossDst);
-      expect(cross.status, MoveNoReplaceStatus.crossVolume);
-      expect(cross.osErrorCode, isNull);
-      expect(crossSrc.existsSync(), isTrue);
-      expect(File(crossDst).existsSync(), isFalse);
-      // ignore: avoid_print
-      print('FRB_CROSS_VOLUME=executed D:->E: status=${cross.status.name}');
-    } finally {
-      if (dTemp.existsSync()) {
-        await dTemp.delete(recursive: true);
-      }
-      if (eTemp.existsSync()) {
-        await eTemp.delete(recursive: true);
-      }
-    }
-  });
+    },
+  );
 
   testWidgets('FRB write-back primitives: replaceFileWithBackup and rollback', (
     WidgetTester tester,
@@ -378,100 +403,108 @@ void main() {
     expect(replacement2.existsSync(), isTrue);
   });
 
-  testWidgets('FRB inspectUpload: five fixtures accepted, mismatch/garbage/.ogg rejected', (
-    WidgetTester tester,
-  ) async {
-    const UploadPlatform platform = FrbUploadPlatform();
-    final base = await _createTempDir('pm9-frb-upload-');
-    addTearDown(() async {
-      if (base.existsSync()) await base.delete(recursive: true);
-    });
-    final root = _findRepoRoot();
-    final fixtures = Directory(p.join(root.path, 'fixtures', 'audio'));
+  testWidgets(
+    'FRB inspectUpload: five fixtures accepted, mismatch/garbage/.ogg rejected',
+    (WidgetTester tester) async {
+      const UploadPlatform platform = FrbUploadPlatform();
+      final base = await _createTempDir('pm9-frb-upload-');
+      addTearDown(() async {
+        if (base.existsSync()) await base.delete(recursive: true);
+      });
+      final root = _findRepoRoot();
+      final fixtures = Directory(p.join(root.path, 'fixtures', 'audio'));
 
-    const supported = <(String, String)>[
-      ('tone_44100_stereo.mp3', 'mp3'),
-      ('tone_44100_stereo.flac', 'flac'),
-      ('tone_44100_stereo.wav', 'wav'),
-      ('tone_44100_stereo.ape', 'ape'),
-      ('tone_48000_stereo.opus', 'opus'),
-    ];
-    for (final (fixtureName, expectedFormat) in supported) {
-      final copy = await File(p.join(fixtures.path, fixtureName)).copy(
-        p.join(base.path, fixtureName),
+      const supported = <(String, String)>[
+        ('tone_44100_stereo.mp3', 'mp3'),
+        ('tone_44100_stereo.flac', 'flac'),
+        ('tone_44100_stereo.wav', 'wav'),
+        ('tone_44100_stereo.ape', 'ape'),
+        ('tone_48000_stereo.opus', 'opus'),
+      ];
+      for (final (fixtureName, expectedFormat) in supported) {
+        final copy = await File(p.join(fixtures.path, fixtureName))
+            .copy(p.join(base.path, fixtureName));
+        final inspection = await platform.inspectUpload(copy.path);
+        expect(inspection.detectedFormat, expectedFormat, reason: fixtureName);
+        expect(inspection.extensionMatches, isTrue, reason: fixtureName);
+        expect(inspection.playable, isTrue, reason: fixtureName);
+        expect(inspection.tagsReadable, isTrue, reason: fixtureName);
+        expect(inspection.accepted, isTrue, reason: fixtureName);
+        final raw = await frb_upload.inspectUpload(path: copy.path);
+        expect(raw.error, isNull, reason: fixtureName);
+        expect(raw.inspection!.reason, isNull, reason: fixtureName);
+      }
+
+      // Valid FLAC bytes behind a .mp3 extension: extension mismatch.
+      final mismatch = await File(
+        p.join(fixtures.path, 'tone_44100_stereo.flac'),
+      ).copy(p.join(base.path, 'flac-as-mp3.mp3'));
+      final mismatchInspection = await platform.inspectUpload(mismatch.path);
+      expect(mismatchInspection.detectedFormat, 'flac');
+      expect(mismatchInspection.extensionMatches, isFalse);
+      expect(mismatchInspection.playable, isFalse);
+      expect(mismatchInspection.tagsReadable, isFalse);
+      expect(mismatchInspection.accepted, isFalse);
+      final mismatchRaw = await frb_upload.inspectUpload(path: mismatch.path);
+      expect(mismatchRaw.error, isNull);
+      expect(mismatchRaw.inspection!.reason, 'EXTENSION_MISMATCH');
+
+      // Garbage bytes with an allowed extension.
+      final garbage = File(
+        p.join(base.path, 'garbage.mp3'),
+      )..writeAsStringSync('this is plain text, not an audio container at all');
+      final garbageInspection = await platform.inspectUpload(garbage.path);
+      expect(garbageInspection.detectedFormat, isNull);
+      expect(garbageInspection.extensionMatches, isFalse);
+      expect(garbageInspection.playable, isFalse);
+      expect(garbageInspection.tagsReadable, isFalse);
+      expect(garbageInspection.accepted, isFalse);
+      final garbageRaw = await frb_upload.inspectUpload(path: garbage.path);
+      expect(garbageRaw.error, isNull);
+      expect(garbageRaw.inspection!.reason, 'UNRECOGNIZED_CONTENT');
+
+      // Generic .ogg is rejected even with valid Ogg Opus bytes.
+      final ogg = await File(p.join(fixtures.path, 'tone_48000_stereo.opus'))
+          .copy(p.join(base.path, 'track.ogg'));
+      final oggInspection = await platform.inspectUpload(ogg.path);
+      expect(oggInspection.detectedFormat, isNull);
+      expect(oggInspection.extensionMatches, isFalse);
+      expect(oggInspection.playable, isFalse);
+      expect(oggInspection.tagsReadable, isFalse);
+      expect(oggInspection.accepted, isFalse);
+      final oggRaw = await frb_upload.inspectUpload(path: ogg.path);
+      expect(oggRaw.error, isNull);
+      expect(oggRaw.inspection!.reason, 'UNSUPPORTED_EXTENSION');
+
+      // Missing path -> notFound; directory -> ioError; no full path leaks.
+      final missing = p.join(base.path, 'missing.mp3');
+      await expectLater(
+        platform.inspectUpload(missing),
+        throwsA(
+          isA<UploadPlatformException>()
+              .having((e) => e.error, 'error', UploadPlatformError.notFound)
+              .having((e) => e.osErrorCode, 'osErrorCode', anyOf(2, 3))
+              .having(
+                (e) => e.message ?? '',
+                'message',
+                isNot(contains(base.path)),
+              ),
+        ),
       );
-      final inspection = await platform.inspectUpload(copy.path);
-      expect(inspection.detectedFormat, expectedFormat, reason: fixtureName);
-      expect(inspection.extensionMatches, isTrue, reason: fixtureName);
-      expect(inspection.playable, isTrue, reason: fixtureName);
-      expect(inspection.tagsReadable, isTrue, reason: fixtureName);
-      expect(inspection.accepted, isTrue, reason: fixtureName);
-      final raw = await frb_upload.inspectUpload(path: copy.path);
-      expect(raw.error, isNull, reason: fixtureName);
-      expect(raw.inspection!.reason, isNull, reason: fixtureName);
-    }
-
-    // Valid FLAC bytes behind a .mp3 extension: extension mismatch.
-    final mismatch = await File(
-      p.join(fixtures.path, 'tone_44100_stereo.flac'),
-    ).copy(p.join(base.path, 'flac-as-mp3.mp3'));
-    final mismatchInspection = await platform.inspectUpload(mismatch.path);
-    expect(mismatchInspection.detectedFormat, 'flac');
-    expect(mismatchInspection.extensionMatches, isFalse);
-    expect(mismatchInspection.playable, isFalse);
-    expect(mismatchInspection.tagsReadable, isFalse);
-    expect(mismatchInspection.accepted, isFalse);
-    final mismatchRaw = await frb_upload.inspectUpload(path: mismatch.path);
-    expect(mismatchRaw.error, isNull);
-    expect(mismatchRaw.inspection!.reason, 'EXTENSION_MISMATCH');
-
-    // Garbage bytes with an allowed extension.
-    final garbage = File(p.join(base.path, 'garbage.mp3'))
-      ..writeAsStringSync('this is plain text, not an audio container at all');
-    final garbageInspection = await platform.inspectUpload(garbage.path);
-    expect(garbageInspection.detectedFormat, isNull);
-    expect(garbageInspection.extensionMatches, isFalse);
-    expect(garbageInspection.playable, isFalse);
-    expect(garbageInspection.tagsReadable, isFalse);
-    expect(garbageInspection.accepted, isFalse);
-    final garbageRaw = await frb_upload.inspectUpload(path: garbage.path);
-    expect(garbageRaw.error, isNull);
-    expect(garbageRaw.inspection!.reason, 'UNRECOGNIZED_CONTENT');
-
-    // Generic .ogg is rejected even with valid Ogg Opus bytes.
-    final ogg = await File(
-      p.join(fixtures.path, 'tone_48000_stereo.opus'),
-    ).copy(p.join(base.path, 'track.ogg'));
-    final oggInspection = await platform.inspectUpload(ogg.path);
-    expect(oggInspection.detectedFormat, isNull);
-    expect(oggInspection.extensionMatches, isFalse);
-    expect(oggInspection.playable, isFalse);
-    expect(oggInspection.tagsReadable, isFalse);
-    expect(oggInspection.accepted, isFalse);
-    final oggRaw = await frb_upload.inspectUpload(path: ogg.path);
-    expect(oggRaw.error, isNull);
-    expect(oggRaw.inspection!.reason, 'UNSUPPORTED_EXTENSION');
-
-    // Missing path -> notFound; directory -> ioError; no full path leaks.
-    final missing = p.join(base.path, 'missing.mp3');
-    await expectLater(
-      platform.inspectUpload(missing),
-      throwsA(
-        isA<UploadPlatformException>()
-            .having((e) => e.error, 'error', UploadPlatformError.notFound)
-            .having((e) => e.osErrorCode, 'osErrorCode', anyOf(2, 3))
-            .having((e) => e.message ?? '', 'message', isNot(contains(base.path))),
-      ),
-    );
-    await expectLater(
-      platform.inspectUpload(base.path),
-      throwsA(
-        isA<UploadPlatformException>()
-            .having((e) => e.error, 'error', UploadPlatformError.ioError)
-            .having((e) => e.message ?? '', 'message', isNot(contains(base.path))),
-      ),
-    );
-  });
+      await expectLater(
+        platform.inspectUpload(base.path),
+        throwsA(
+          isA<UploadPlatformException>()
+              .having((e) => e.error, 'error', UploadPlatformError.ioError)
+              .having(
+                (e) => e.message ?? '',
+                'message',
+                isNot(contains(base.path)),
+              ),
+        ),
+      );
+    },
+  );
 
   testWidgets('FRB knownMusicDirectory returns a safe absolute path or null', (
     WidgetTester tester,

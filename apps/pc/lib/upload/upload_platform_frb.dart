@@ -167,8 +167,8 @@ class FrbUploadPlatform implements UploadPlatform {
     final mapped = switch (error.kind) {
       'notFound' => UploadPlatformError.notFound,
       'notDirectory' => UploadPlatformError.notDirectory,
-      'permissionDenied' || 'sharingViolation' =>
-        UploadPlatformError.noPermission,
+      'permissionDenied' ||
+      'sharingViolation' => UploadPlatformError.noPermission,
       'invalidInput' => UploadPlatformError.invalidPath,
       'unsupportedPlatform' => UploadPlatformError.unsupported,
       _ => UploadPlatformError.ioError,
