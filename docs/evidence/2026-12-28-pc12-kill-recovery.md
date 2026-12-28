@@ -60,7 +60,7 @@
   - `tracks`：`metadata_version=1`、`title='wb_mp3'`、`content_sha256=NULL`、`cover_sha256=NULL`、`file_size` 仍为原始 37660。
   - `tag_write_jobs`：`state='replacing'`、`base_version=1`、`target_version=2`、`written_sha256='1b1897c728a85add0c5bd47e4d31198b42d26fc01ac7e9246cf81901d3459d3d'`、`cover_sha256='c189e3ad77b4cb6f049a7ede24633967399ff98aa3c3ee9a370ddc7f2af1027f'`、`original_sha256='c362978e788e9bd621115a2e20d1807d41309c13adba12008a0e160e18cca2ab'`、`error_code=NULL`、`recovered=0`、`terminal_at=NULL`。
   - 磁盘：目标 `library/wb_mp3.mp3` 的 SHA-256 = `1b1897…9d3d`（= 写入内容）；备份 `.pm-writeback-7bb04c01-434a-4ae0-b946-67171fdae801.bak` 存在，SHA-256 = `c36297…a2ab`（= 原 MP3 夹具）；临时 `.tmp` 已被替换移走；cover stage 文件 `e77baa45-…jpg` 仍在；cover 缓存原图/128/256/512 存在。
-  - 无 `done.json`/`still-alive.json`/child `result.json`；处理该次强杀的 `flutter test` 进程退出码 79。
+  - 强杀后（recover 之前）child 的 `done.json`／`still-alive.json`／`result.json` 均不存在（recover 进程完成后才会写 recover 自己的 `done.json`，见 §5）；处理该次强杀的 `flutter test` 进程退出码 79。
 - **WB-B**（job `4b0bddab-1b2a-431b-9e88-475f9eb6a1b2`，track `069eae06-543d-425f-8a14-187d5e37c858`）
   - `tracks`：`metadata_version=2`、`title='killdrill wb-b v2 标题'`、`content_sha256='3a8af7cbd8f89058e08550af0ccce7a48caf6573765cc3aa9e6988b36a59e69c'`、`cover_sha256='c189e3…027f'`、`cover_mime='image/jpeg'`（已提交）。
   - `tag_write_jobs`：`state='finalizing'`、`base_version=1`、`target_version=2`、`written_sha256='3a8af7…9e69c'`、`cover_sha256='c189e3…027f'`、`error_code=NULL`、`recovered=0`、`terminal_at=NULL`。
@@ -117,7 +117,7 @@
 
 - 主日志：`D:\toolchains\cache\logs\pc12-kill-20261228-202017.log`（4615 B，SHA-256 `d7651f6db2feb227c006429b1b1e221a64cf05ef4f88d1bc9ce2319d7b2b169d`）。
 - 汇总 JSON：`D:\toolchains\cache\logs\pc12-kill-20261228-202017-summary.json`（1,241,735 B，SHA-256 `5ed72bfa6ff21dc4b4f6826a24fc1c4d4168211bb31d7928577de3772406d0e5`），含每场景 `ok`、全部断言（543 条，逐条 actual/expected）、`proof.preRecovery`/`firstRecovery`/`secondRecover`/`replay`/`v3Apply`/`resumeCompletion`。
-- 同前缀分场景文件（共 34 个）：`pc12-kill-20261228-202017-<scenario>-child.log`、`-recover.log`、`-kill-ready.json`、`-kill-seed.json`、`-kill-result.json`、`-kill-done.json`（仅非空阶段复制；`done.json` 只出现在非强杀场景），以及 `baseline-run.*`、`lock-run.*`。
+- 同前缀分场景文件（共 34 个）：`pc12-kill-20261228-202017-<scenario>-child.log`、`-recover.log`、`-kill-ready.json`、`-kill-seed.json`、`-kill-result.json`、`-kill-done.json`（来自 recover 阶段完成后写入的 `state/done.json`，内容 `phase=recover, ok=true`；**child 阶段的 done.json 在强杀场景中确实不存在**），以及 `baseline-run.*`、`lock-run.*`。
 - 工作根：`P:\apps\pc\build\pm-test-tmp\kill-drill-20261228-202017`（脚本成功校验后已删除；`summary.cleanup.removed=true`）。开发期临时工作根/探测脚本（`kill-drill-dev`、`_kill_probe_test.dart`、`_empty_probe_test.dart`、各 run-*.ps1 等）均已删除，`P:\apps\pc\build\pm-test-tmp` 无残留 kill/drill 目录。
 - 静态/回归检查日志：`D:\toolchains\cache\logs\pc12-check-20261228-final-*.log`（pc-core、analyze、unit、skip-kill-drill、upload-platform-frb、tag-write-platform-frb、wb-c-crosslayer、wb-c-fault-recovery）。
 

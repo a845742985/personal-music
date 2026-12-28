@@ -47,9 +47,9 @@
   scripts/generate-release-compliance.py --scope release --strict
 ```
 
-- 默认参数等价于 `--scope release --cargo-manifest apps/pc/rust/Cargo.toml --out-dir docs/release`；输出为 `THIRD_PARTY_NOTICES.md`、`sbom.cdx.json`、`license-texts/`（整目录原子替换）。版本/时间戳不写入（除非显式 `--timestamp` 写 SBOM `metadata.timestamp`）；`serialNumber` 由规范化内容派生。
-- release 依赖图默认调用本机工具（需要 `flutter` 在 `apps/pc` 可运行 `pub deps --json`，`cargo` 可运行 `metadata --format-version 1 --offline --locked --filter-platform x86_64-pc-windows-msvc --manifest-path apps/pc/rust/Cargo.toml`）。工具可从 `--flutter-exe`/`--cargo-exe` 指定；生成器会校验图根、每个可达包的版本/来源与锁文件一致。**工具缺失/图与锁文件不一致/JSON 非法时明确报错退出 1，绝不静默退回全量 lockfile 口径。**
-- 离线/固定图复现：`--dart-deps-json <flutter pub deps --json 输出>` 与 `--cargo-metadata-json <cargo metadata --format-version 1 --offline --locked --filter-platform x86_64-pc-windows-msvc --manifest-path apps/pc/rust/Cargo.toml 输出>`；两者可同时或单独提供，仍会与现有锁文件校验。预生成图只读 JSON，不写回锁文件。
+- 默认参数等价于 `--scope release --cargo-manifest apps/pc/rust/Cargo.toml --out-dir docs/release`；输出为 `THIRD_PARTY_NOTICES.md`、`sbom.cdx.json`、`license-texts/`（整目录原子替换）。生成器不写入当前运行时间戳；SBOM 的 FFmpeg 组件属性 `pm:ffmpeg-build-utc` 与通知中的构建时间来自 FFmpeg 输入元数据（合规证据），仅在显式传入 `--timestamp` 时再写 SBOM `metadata.timestamp`；`serialNumber` 由规范化内容派生。
+- release 依赖图默认调用本机工具（需要 `flutter` 在 `apps/pc` 可运行 `pub deps --json`，`cargo` 可运行 `metadata --format-version 1 --offline --locked --filter-platform x86_64-pc-windows-msvc --manifest-path apps/pc/rust/Cargo.toml`）。工具可从 `--flutter-exe`/`--cargo-exe` 指定；生成器会校验图根、每个可达包的版本/来源与锁文件一致，并做依赖图完整性校验：Dart 的 `apps/pc/pubspec.yaml` 运行期 `dependencies` 必须全部出现在 root `directDependencies` 且可达（缺失或多余均报错），`pubspec.lock` 中 `dependency: direct main` 的包必须可达；Cargo 根包的非可选、非目标过滤 normal 依赖必须出现在 `resolve.nodes[root].deps` 且可达，并与 `Cargo.lock` 的根依赖声明交叉校验。工具图与预生成图均执行上述校验。**工具缺失/图与锁文件不一致/图完整性校验失败/JSON 非法时在生成前明确报错退出 1（不写输出、不回退），绝不静默退回全量 lockfile 口径。**
+- 离线/固定图复现：`--dart-deps-json <flutter pub deps --json 输出>` 与 `--cargo-metadata-json <cargo metadata --format-version 1 --offline --locked --filter-platform x86_64-pc-windows-msvc --manifest-path apps/pc/rust/Cargo.toml 输出>`；两者可同时或单独提供，仍会与 `pubspec.yaml` 的运行期直接依赖、根包 normal 依赖及锁文件做上述完整性校验。预生成图只读 JSON，不写回锁文件。
 - 其他 release 参数：`--pub-cache`、`--cargo-registry`、`--flutter-root`、`--ffmpeg-compliance-dir`、`--ffmpeg-metadata`、`--no-ffmpeg-exec`、`--cargo-manifest`（审计替代根，默认不使用）、`--timestamp`。
 - 全量审计口径（**非发布口径**，含 dev/test/build 与全部 workspace 锁文件独占依赖）；`plugins/android_media/pubspec.lock` 虽源自插件模板但已刻意入库，保证干净检出下自动发现 8 个 Dart 锁文件、full 审计（326+FFmpeg=327）可复现；若修改该插件依赖，请同步提交锁文件并重跑 full/发布核对：
 
@@ -57,9 +57,9 @@
 & <python> scripts/generate-release-compliance.py --scope full --out-dir docs/release-full-audit --strict
 ```
 
-  `--scope full` 必须输出到 `docs/release` 之外的目录（拒绝写入默认发布目录）；不生成/不校验 `license-texts`；可与 release 产物并存。旧参数 `--include-build-tools`、`--extra-dart-lockfile`、`--extra-cargo-lockfile` 仅 full 可用。
-- `--strict` 门禁（失败退出 2，文件仍写出供审阅）：LICENSE 校验失败；UNRESOLVED > 0；GPL 类表达式或原始文本白名单外命中；FFmpeg 状态非 `ok`；依赖图/锁文件不一致或图不可得；**release 的 license-texts 存在缺失组件、缺失许可证原文、空文件/空包、失败的回退**。README 检查仅告警。
-- `--out-dir` 不是默认目录时，通知内的相对链接会被替换为代码形式的路径；SBOM/清单内容不依赖输出目录。生成器不写入本机绝对路径；依赖图/清单的 sourceRef 使用缓存/仓库相对路径。
+  `--scope full` 必须输出到 `docs/release` 之外的目录（按解析后的路径拒绝 `docs/release` 及其任何子目录）；不生成/不校验 `license-texts`；可与 release 产物并存。旧参数 `--include-build-tools`、`--extra-dart-lockfile`、`--extra-cargo-lockfile` 仅 full 可用。
+- `--strict` 门禁（失败退出 2，文件仍写出供审阅）：LICENSE 校验失败；UNRESOLVED > 0；GPL 类表达式或原始文本白名单外命中；FFmpeg 状态非 `ok`；依赖图/锁文件不一致或图不可得；**release 的 license-texts 存在缺失组件、缺失许可证原文、空文件/空包、失败的回退**。README 检查仅告警。依赖图完整性校验（pubspec/根依赖/直接依赖交叉核对）属于生成前校验，失败退出 1 且不写出文件。
+- `--out-dir` 不是默认目录时，通知内的相对链接会被替换为代码形式的路径；SBOM/清单内容不依赖输出目录。A5 `manifest.json` 与依赖图/清单的 `sourceRef` 使用缓存/仓库相对路径，不含本机绝对路径；生成器不写入当前运行时间戳。**SBOM/通知的 FFmpeg 合规元数据是上游输入证据**：`pm:ffmpeg-configure` 保留构建前缀（如 `/d/toolchains/ffmpeg-sidecar/build/install`），FFmpeg 组件属性 `pm:ffmpeg-build-utc` 与通知中的构建时间保留 `2026-12-28T02:53:59Z`；这些是 FFmpeg 合规材料的一部分，不是生成器运行时间或生成器写入的本机路径，生成时不做脱敏。
 - 重新生成后必须执行：
   1. `python docs/release/tools/validate_license_texts.py --sbom docs/release/sbom.cdx.json --license-texts docs/release/license-texts`（应看到 `validation_errors=0`、`missing_components=0`）。
   2. 固定 schema 校验（§5）。

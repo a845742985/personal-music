@@ -43,7 +43,7 @@
   - `license-texts: components=146; files=266; bytes=4051177; nestedFiles=11; nestedComponents=10; fallbackComponents=7; missingComponents=0`
   - `wrote docs/release/license-texts/manifest.json (184841 bytes, sha256 67d491ab145cb9c03021aca01d2e1a2947a16c774ea3055117cb4d26ef343a82)`
   - `SBOM: CycloneDX 1.5, components=146 (release=145, ffmpeg=1), serialNumber=urn:uuid:c6e80faa-a980-52fc-a8ad-4995c1f54fda`
-- **确定性**：同一代码/输入再运行一次，上述三个产物哈希逐字节相同（`17fa919e…508a` / `dcc88e44…c2c1` / `67d491ab…3a82`，v2.1.0 嵌套扩充后再验证）；校验前后 SBOM 哈希不变。`sbom.cdx.json` 无运行时间戳（未传 `--timestamp`）。生成物内未出现本机绝对路径（D:/P:/E: 检查为无；图与许可证 sourceRef 使用缓存/仓库相对路径）。
+- **确定性**：同一代码/输入再运行一次，上述三个产物哈希逐字节相同（`17fa919e…508a` / `dcc88e44…c2c1` / `67d491ab…3a82`，v2.1.0 嵌套扩充后再验证）；校验前后 SBOM 哈希不变。`sbom.cdx.json` 不写入生成时当前运行时间戳（未传 `--timestamp`），但保留 FFmpeg compliance 输入中的 `pm:ffmpeg-build-utc=2026-12-28T02:53:59Z`（FFmpeg 组件属性）与 configure 构建前缀 `/d/toolchains/ffmpeg-sidecar/build/install`；它们属于 FFmpeg 合规证据，不是生成器运行时间或本机工作路径。A5 `manifest.json`、license-texts 与依赖图/清单 sourceRef 不含本机绝对路径（先前“生成物内未出现本机绝对路径”的笼统表述已按 QA P3-2 修正）。
 - git 工作区锁文件未被工具修改（`apps/pc/pubspec.lock`、`apps/pc/rust/Cargo.lock` 无 diff）；`cargo metadata` 使用 `--offline --locked`。
 
 ### 2.2 依赖图命令（生成器内部实际执行；等价手工复核）
@@ -112,10 +112,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File P:\scripts\package-windo
 
 1. **Rust 发布根**：采用 `apps/pc/rust/Cargo.toml`（pm_bridge）为默认 `--cargo-manifest`；理由与实测见 §1。`native/rust_core` 单根仅能作为审计参数（114 组件），不得作为发布 SBOM。SBOM metadata 写入 `pm:release-rust-root-note`，通知 §1.1 也说明。
 2. **共享依赖的 dev 标记不是排除依据**：`crypto`/`sqlite3` 既在 root dev 列表、又被运行期依赖可达；按 `directDependencies` 起点闭包保留。生成器会在通知列出“lockfile 标 dev 但按图保留”的包。
-3. **锁定版本核对**：图里的每个可达包必须与对应锁文件的 name/version/source 匹配；Cargo 用 `--locked --offline` 防写锁文件；Dart 不改 lockfile。工具/图不可用时错误退出 1，不静默退回 full。
+3. **锁定版本与依赖图完整性核对**：图里的每个可达包必须与对应锁文件的 name/version/source 匹配；Cargo 用 `--locked --offline` 防写锁文件；Dart 不改 lockfile。QA P2-1 起，Dart 另与 `pubspec.yaml` 运行期 `dependencies` 对齐（缺失/多余均拒绝）并校验 `pubspec.lock` direct main 可达；Cargo 另校验根包非可选、非 target 过滤 normal 依赖在 `resolve.nodes[root].deps` 与可达集合中，且 `Cargo.lock` 根依赖声明不超出 metadata 根包 dependencies；工具图与预生成图共用。完整性失败在生成前退出 1、不写输出；其他工具/图不可用错误也退出 1，不静默退回 full。
 4. **A5 来源回退**：对发布包无 LICENSE 但 Cargo 已声明 MIT / MIT OR Apache-2.0 的 7 个 crate，从发布组件缓存中找“文本经识别恰好为单一目标许可证”的文件复制（按 crate 名/文件名确定性取第一个；MIT 与 Apache-2.0 分开），明确 `origin=canonical-license-fallback` + `fallbackSource`，并在组件 notes、通知 §8、SBOM `pm:license-text-fallback=true` 中披露。未用项目 MIT LICENSE 或 AUTHORS 冒充第三方许可证。
 5. **A5 目录与清单**：`<ecosystem>/<name>@<version>/`；SDK 保留包内相对路径（如 `packages/flutter/LICENSE`、`bin/cache/pkg/sky_engine/license`）以保留原文件名；FFmpeg 使用 `ffmpeg/ffmpeg@9.1/` 下 5 个许可证原文件（不把 source/relink 放入 A5 目录，安装包另在 `licenses\ffmpeg\` 携带完整合规材料）。清单 `sort_keys` 输出，不含时间戳/绝对路径；与 SBOM serialNumber 绑定；嵌套文件在 `files[]` 中带 `nested=true`，`totals` 含 `nestedFiles/nestedComponents`。
-6. **full 口径保护**：`--scope full` 拒绝写入默认 `docs/release`，不生成/校验 license-texts；发布目录始终由 release 口径生成。
+6. **full 口径保护**：`--scope full` 按 `resolve()` 后的 `is_relative_to` 拒绝写入默认 `docs/release` 及其任何子目录（含 `..`/大小写变体；QA P3-1 修复），不生成/校验 license-texts；发布目录始终由 release 口径生成。
 7. **打包说明**：`license-texts` 缺失或与 SBOM 不一致在 preflight 直接失败；沿用既有参数接口与 ASCII-only/PS 5.1；不修改 `personal-music.iss`（staging 目录被其递归引用，已有逻辑覆盖 `licenses\third-party-texts\`）。PC12 追加后，`Assert-LicenseTextsBundle` 还校验 `totals.nestedFiles/nestedComponents` 与 staging 文件数。
 8. **嵌套合法声明收集（2026-12-28 追加）**：`populate_bundle_files` 对 Dart hosted 与 Rust registry 组件根递归扫描，候选为 basename 以 LICENSE/COPYING/UNLICENSE/NOTICE/AUTHORS/PATENTS/COPYRIGHT 开头或含 `licen[sc]e` 的文本文件；边界为组件根内（`resolve()` 后必须仍在根下）、不跟符号链接、深度≤16、每组件≤64 候选、单文件≤8 MiB；空文件、超限文件、含 NUL/控制字节的二进制、UTF-16 解码失败者跳过并记录警告（空文件先行跳过；UTF-16 BOM 可解码时接受；非 UTF-8 旧编码在控制字节比例低时按原始字节接受，因为只复制字节、不解码入库）；保留相对路径并标记 `nested=true`，不参与许可证识别。回退选择仍只在顶层组件文件上进行且先于嵌套扫描。Flutter SDK 包保留专用 LICENSE/AUTHORS 布局，不做递归（避免源码 `licenses.dart`/`licenses_test.dart` 被 basename 规则误命中）；FFmpeg 仅收 `compliance/licenses` 顶层。本次 11 个候选全部为 UTF-8 文本（最大 `drift` NOTICES 1,498,914 B），0 跳过、0 警告。
 
@@ -161,3 +161,19 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File P:\scripts\package-windo
 
 - 2026-12-28 在 PC release 口径下完成 C2 发布依赖拆分（Dart 58 + Rust 87 + FFmpeg 1 = 146 SBOM 组件；排除 Dart 20、Rust 图内 4、Cargo.lock 平台外 80）、A5 许可证原文包（146 组件/266 文件/4,051,177 B，其中 11 个嵌套合法声明文件/10 个组件；manifest 184,841 B sha256 `67d491ab…3a82`）与打包强制校验；生成器升为 v2.1.0；生成器 `--strict`、A5 校验、固定 CycloneDX 1.5 schema（release 146 组件与 full 327 组件）、legal 资源同步与 staging 干跑均通过。
 - 仍**不可声明** S5 发布门禁通过、法务/人工复核完成、Android 合规完成、正式发布/带 tag/真实新安装器/双端 SHA256SUMS 完成。旧 326/327 计数与候选安装器结果仅作为旧 full 口径/历史候选保留。
+
+## 7. QA P2-1 / P3-1 / P3-2 修复复验（2026-12-28 追加）
+
+- **修改文件**：本任务仅修改 `scripts/generate-release-compliance.py`（仅生成前校验与 CLI help；不改输出内容/不改 `GENERATOR_VERSION=2.1.0`）、`docs/release/README.md`、`docs/evidence/2026-12-28-pc12-compliance.md`。未改 SBOM/通知/license-texts/打包脚本/QA 报告/`.gitattributes`/`.gitignore`/构建产物；工作区另有其他任务/agent 的未提交改动，不属本任务；未提交。
+- **P2-1 Dart 完整性校验**：`load_dart_release_graph` 现在要求 `apps/pc/pubspec.yaml` 存在、name/version 非空且与图 root 及顶层 root 一致；解析 `dependencies` 键集合，与 root `directDependencies` 双向核对（缺任一运行期直接依赖或出现未声明条目即失败）；遍历后要求运行期 `dependencies` 与 `pubspec.lock` 中 `dependency: direct main` 的包都在可达集合。`--dart-deps-json` 与工具图共用该路径。
+- **P2-1 Rust 完整性校验**：`load_cargo_release_graph` 从 `resolve.root` 的根 package `dependencies` 提取 `kind=null` 且非 optional、非 target 过滤的 normal 依赖，要求出现在 `resolve.nodes[root].deps` 与 root 可达集合；解析 `Cargo.lock` 根包（无 source 的本地 name/version 条目）的 dependencies，要求锁内根依赖都在 metadata 根包 dependencies 中声明。`--cargo-metadata-json` 与工具图共用。
+- **失败语义**：上述完整性失败抛出 `ComplianceError`，在写任何输出前退出 1，不回退 full、不创建输出目录。
+- **P2-1 正/负向实测**（真实图与篡改图均位于 `D:\toolchains\cache\pm-qa-p2p3-test\`，验证后清理）：
+  - 正向：真实 dart/cargo 预生成图 + `--scope release --strict` exit 0（146 组件/266 文件）；真实工具模式 `--scope release --strict` 两次均 exit 0，哈希与 §2.1 完全一致。
+  - Dart 负向：仅从 root.directDependencies 删除 `pm_update`，预生成图与 fake-flutter 工具图测试均 exit 1、out-dir 未创建；报错 `Dart 发布依赖图完整性校验失败：apps/pc/pubspec.yaml 的运行期 dependencies 未出现在 root.directDependencies：pm_update…`。
+  - Rust 负向：从 `resolve.nodes[root].deps` 删除 `anyhow`（预生成图与 fake-cargo 工具图）、仅从 `packages[root].dependencies` 删除 `anyhow`、两处同时删除，均 exit 1 且 out-dir 未创建；分别报 `…非可选普通 normal 依赖未出现在 resolve.nodes[root].deps：anyhow…`、`Cargo.lock 中根包依赖未出现在 metadata packages[root].dependencies：anyhow…`。
+  - 回归：`--scope full --strict` 仍 exit 0、327 组件，SBOM `5cae36c4…f926` / 通知 `6866f304…74ff` 不变；`--cargo-manifest native/rust_core/Cargo.toml` 审计仍 exit 0、114 组件/208 文件/3,744,891 B、manifest `e5dbca3e…7995` 不变（其根含 target 过滤 normal 依赖，验证不误报）。
+- **P3-1 full 输出保护**：`out_dir` 与默认发布目录均 `resolve()` 后用 `is_relative_to` 判定；拒绝 `docs/release` 及其任何子目录（含 `..`、大小写变体）。假项目实测 exact/sub/`sub\..\sub2`/`Docs\Release\Sub` 均 exit 1、报 `不得写入 docs/release 或其任何子目录`，未创建 `docs/release`。真实 full 审计输出到 `D:\toolchains\cache\pm-compliance-full` 仍 exit 0。
+- **P3-2 绝对路径/时间戳口径**：`docs/release/README.md` §3 与证据改为：A5 `manifest.json`、license-texts 文件与依赖图/清单 `sourceRef` 不含本机绝对路径；SBOM/通知保留的 FFmpeg compliance 证据包含 configure 前缀 `/d/toolchains/ffmpeg-sidecar/build/install` 与 `pm:ffmpeg-build-utc=2026-12-28T02:53:59Z`（以及通知中的对应展示），它们是上游 FFmpeg 元数据，不是生成器运行时间/生成器本机工作路径，未删改。生成器 manifest note 与 `docs/release/tools/validate_license_texts.py` 的说明仅针对 manifest，经核对仍准确（validator 未改）；`GENERATOR_VERSION` 未变，SBOM/通知正文未改。
+- **输出不变**：release 两次运行后 `sbom.cdx.json`（360,599 B / `17fa919e…508a`）、`THIRD_PARTY_NOTICES.md`（149,647 B / `dcc88e44…c2c1`）、`manifest.json`（184,841 B / `67d491ab…3a82`）均未变；`git diff` 不含上述产物。
+- **未做/边界**：可选 P3-6 加固未实施（避免引入当前产物失败风险）；QA 报告 P2-2/F9 等勾选口径不在本轮范围。临时测试目录 `D:\toolchains\cache\pm-qa-p2p3-test` 及日志已清理。

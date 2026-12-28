@@ -69,9 +69,12 @@ function Write-MainLog {
 
 function Assert-UnderDir {
     param([string]$Path, [string]$Parent)
-    $full = [IO.Path]::GetFullPath($Path)
-    $parentFull = [IO.Path]::GetFullPath($Parent)
-    if (-not $full.StartsWith($parentFull, [StringComparison]::OrdinalIgnoreCase)) {
+    $full = [IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
+    $parentFull = [IO.Path]::GetFullPath($Parent).TrimEnd('\', '/')
+    # Require a directory-separator boundary so 'C:\work2' is not treated as
+    # being under 'C:\work'. The path may equal the parent itself.
+    $prefix = $parentFull + [IO.Path]::DirectorySeparatorChar
+    if ($full -ne $parentFull -and -not $full.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
         throw "Refusing to touch path outside ${parentFull}: $full"
     }
 }

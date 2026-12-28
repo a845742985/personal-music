@@ -633,10 +633,10 @@ def parse_pubspec_lock(path: Path) -> list[dict[str, str]]:
     return entries
 
 
-def parse_cargo_lock(path: Path) -> list[dict[str, Optional[str]]]:
+def parse_cargo_lock(path: Path) -> list[dict[str, Any]]:
     text = read_text(path)
     blocks = re.findall(r'(?ms)^\[\[package\]\]\n(.*?)(?=^\[\[package\]\]|\Z)', text)
-    entries: list[dict[str, Optional[str]]] = []
+    entries: list[dict[str, Any]] = []
     for block in blocks:
         name = re.search(r'(?m)^name\s*=\s*"([^"]+)"', block)
         version = re.search(r'(?m)^version\s*=\s*"([^"]+)"', block)
@@ -644,11 +644,18 @@ def parse_cargo_lock(path: Path) -> list[dict[str, Optional[str]]]:
             continue
         source = re.search(r'(?m)^source\s*=\s*"([^"]+)"', block)
         checksum = re.search(r'(?m)^checksum\s*=\s*"([^"]+)"', block)
+        dependencies_match = re.search(r'(?ms)^dependencies\s*=\s*\[(.*?)\]', block)
+        dependencies = sorted({
+            item.split()[0]
+            for item in (re.findall(r'"([^"]+)"', dependencies_match.group(1)) if dependencies_match else [])
+            if item.strip()
+        })
         entries.append({
             'name': name.group(1),
             'version': version.group(1),
             'source': source.group(1) if source else None,
             'checksum': checksum.group(1) if checksum else None,
+            'dependencies': dependencies,
         })
     if not entries:
         raise ValueError('Cargo.lock 未解析出任何 [[package]] 条目: ' + str(path))
@@ -1245,6 +1252,37 @@ def read_pubspec_field(path: Path, field: str) -> str:
     return match.group(1).strip().strip('"').strip("'") if match else ''
 
 
+def read_pubspec_dependencies(path: Path) -> list[str]:
+    """Return top-level dependency package names declared in a pubspec.yaml."""
+    if not path.is_file():
+        raise ComplianceError('Dart pubspec.yaml 不存在：' + str(path))
+    names: list[str] = []
+    in_dependencies = False
+    key_indent: Optional[int] = None
+    for raw in read_text(path).splitlines():
+        line = raw.rstrip()
+        stripped = line.strip()
+        if not stripped or stripped.startswith('#'):
+            continue
+        indent = len(line) - len(line.lstrip(' '))
+        if not in_dependencies:
+            if indent == 0 and re.match(r'^dependencies\s*:\s*(?:#.*)?$', stripped):
+                in_dependencies = True
+            continue
+        if indent == 0:
+            break
+        if key_indent is None:
+            key_indent = indent
+        if indent != key_indent:
+            continue
+        match = re.match(r'^([A-Za-z0-9_-]+)\s*:', stripped)
+        if match:
+            names.append(match.group(1))
+    if not in_dependencies:
+        raise ComplianceError('pubspec.yaml 缺少 dependencies 段：' + str(path))
+    return sorted(set(names))
+
+
 def load_dart_release_graph(
     args: argparse.Namespace,
     project_root: Path,
@@ -1289,16 +1327,43 @@ def load_dart_release_graph(
     root = roots[0]
     root_name = str(root['name'])
     root_version = str(root['version'])
+    graph_top_root = data.get('root')
+    if isinstance(graph_top_root, str) and graph_top_root and graph_top_root != root_name:
+        raise ComplianceError(
+            'Dart 依赖图顶层 root ' + graph_top_root + ' 与 kind=root 包名 ' + root_name + ' 不一致；依赖图可能被篡改'
+        )
     direct = root.get('directDependencies')
     if not isinstance(direct, list):
         raise ComplianceError('Dart 依赖图 root 缺少 directDependencies（需要包含运行期直接依赖的 pub deps --json 输出）；已拒绝退回全量口径')
     direct_names = sorted({str(name) for name in direct})
-    graph_pubspec_name = read_pubspec_field(app_dir / 'pubspec.yaml', 'name')
-    graph_pubspec_version = read_pubspec_field(app_dir / 'pubspec.yaml', 'version')
-    if graph_pubspec_name and root_name != graph_pubspec_name:
-        raise ComplianceError('Dart 依赖图 root 名称 ' + root_name + ' 与 ' + rel_posix(app_dir / 'pubspec.yaml', project_root) + ' 的 name ' + graph_pubspec_name + ' 不一致')
-    if graph_pubspec_version and root_version != graph_pubspec_version:
-        raise ComplianceError('Dart 依赖图 root 版本 ' + root_version + ' 与 ' + rel_posix(app_dir / 'pubspec.yaml', project_root) + ' 的 version ' + graph_pubspec_version + ' 不一致；请先更新依赖图或重新解析')
+    pubspec_path = app_dir / 'pubspec.yaml'
+    if not pubspec_path.is_file():
+        raise ComplianceError('Dart 发布口径缺少 pubspec.yaml：' + rel_posix(pubspec_path, project_root))
+    pubspec_rel = rel_posix(pubspec_path, project_root)
+    pubspec_name = read_pubspec_field(pubspec_path, 'name')
+    pubspec_version = read_pubspec_field(pubspec_path, 'version')
+    if not pubspec_name:
+        raise ComplianceError(pubspec_rel + ' 缺少 name，无法校验依赖图 root')
+    if not pubspec_version:
+        raise ComplianceError(pubspec_rel + ' 缺少 version，无法校验依赖图 root')
+    if root_name != pubspec_name:
+        raise ComplianceError('Dart 依赖图 root 名称 ' + root_name + ' 与 ' + pubspec_rel + ' 的 name ' + pubspec_name + ' 不一致')
+    if root_version != pubspec_version:
+        raise ComplianceError('Dart 依赖图 root 版本 ' + root_version + ' 与 ' + pubspec_rel + ' 的 version ' + pubspec_version + ' 不一致；请先更新依赖图或重新解析')
+    runtime_dep_set = set(read_pubspec_dependencies(pubspec_path))
+    direct_dep_set = set(direct_names)
+    missing_direct = sorted(runtime_dep_set - direct_dep_set)
+    if missing_direct:
+        raise ComplianceError(
+            'Dart 发布依赖图完整性校验失败：' + pubspec_rel + ' 的运行期 dependencies 未出现在 root.directDependencies：' +
+            ', '.join(missing_direct) + '（依赖图可能被截断）'
+        )
+    extra_direct = sorted(direct_dep_set - runtime_dep_set)
+    if extra_direct:
+        raise ComplianceError(
+            'Dart 发布依赖图完整性校验失败：root.directDependencies 含未在 ' + pubspec_rel + ' dependencies 中声明的条目：' +
+            ', '.join(extra_direct) + '（依赖图可能被篡改）'
+        )
     reachable: dict[str, str] = {}
     stack = list(direct_names)
     while stack:
@@ -1336,6 +1401,20 @@ def load_dart_release_graph(
         graph_source = str(packages[name].get('source') or '')
         if graph_source != entry['source'] or graph_source not in ('hosted', 'sdk', 'path'):
             raise ComplianceError('发布依赖图来源与锁文件不一致或不受支持：' + name + '（图 source=' + graph_source + '，锁 source=' + entry['source'] + '）')
+    runtime_not_reachable = sorted(runtime_dep_set - set(reachable))
+    if runtime_not_reachable:
+        raise ComplianceError(
+            'Dart 发布依赖图完整性校验失败：' + pubspec_rel + ' 的运行期 dependencies 未出现在发布图可达集合中：' +
+            ', '.join(runtime_not_reachable) + '（依赖图可能被截断）'
+        )
+    lock_direct_main = sorted({entry['name'] for entry in lock_entries if entry['dependency'] == 'direct main'})
+    direct_main_not_reachable = sorted(set(lock_direct_main) - set(reachable))
+    if direct_main_not_reachable:
+        raise ComplianceError(
+            'Dart 发布依赖图完整性校验失败：' + rel_posix(lockfile, project_root) +
+            ' 中 dependency=direct main 的包未出现在发布图可达集合中：' +
+            ', '.join(direct_main_not_reachable) + '（依赖图可能被截断）'
+        )
     edges: list[str] = []
     for name in direct_names:
         if name in reachable:
@@ -1449,6 +1528,20 @@ def load_cargo_release_graph(
     root_manifest = Path(str(root_package.get('manifest_path') or ''))
     if not root_manifest.name or not same_file_path(root_manifest, manifest):
         raise ComplianceError('Cargo 依赖图根包 manifest_path 与 --cargo-manifest 不一致：图中 ' + str(root_manifest) + '，参数 ' + str(manifest))
+    required_root_normal_deps: list[str] = []
+    for dependency in root_package.get('dependencies') or []:
+        if not isinstance(dependency, dict):
+            raise ComplianceError('Cargo 根包 dependencies 条目格式异常：' + root_id)
+        if dependency.get('kind') is not None:
+            continue
+        # Optional and target-specific normal dependencies may legitimately be
+        # absent from resolve.nodes[root].deps for the filtered platform.
+        if dependency.get('optional') is True or dependency.get('target'):
+            continue
+        dependency_name = str(dependency.get('name') or '')
+        if dependency_name:
+            required_root_normal_deps.append(dependency_name)
+    required_root_normal_deps = sorted(set(required_root_normal_deps))
     reachable_ids: set[str] = {root_id}
     stack = [root_id]
     while stack:
@@ -1478,6 +1571,31 @@ def load_cargo_release_graph(
         str(packages[item]['name']) + '@' + str(packages[item]['version'])
         for item in packages if item not in reachable_ids
     )
+    root_normal_resolved_targets: set[str] = set()
+    for dependency in nodes[root_id].get('deps') or []:
+        if not isinstance(dependency, dict):
+            raise ComplianceError('Cargo 节点依赖格式异常：' + root_id)
+        kinds = dependency.get('dep_kinds') or []
+        if any(isinstance(kind_info, dict) and kind_info.get('kind') is None for kind_info in kinds):
+            root_normal_resolved_targets.add(str(dependency.get('pkg') or ''))
+    resolved_root_normal_names = {
+        str(packages[target_id]['name']) for target_id in root_normal_resolved_targets if target_id in packages
+    }
+    required_root_normal_set = set(required_root_normal_deps)
+    missing_resolved_root_normal = sorted(required_root_normal_set - resolved_root_normal_names)
+    if missing_resolved_root_normal:
+        raise ComplianceError(
+            'Cargo 发布依赖图完整性校验失败：root ' + str(root_package['name']) + '@' + str(root_package['version']) +
+            ' 的非可选普通 normal 依赖未出现在 resolve.nodes[root].deps：' +
+            ', '.join(missing_resolved_root_normal) + '（依赖图可能被截断）'
+        )
+    reachable_names = {str(name) for name, _version, _source in reachable}
+    missing_reachable_root_normal = sorted(required_root_normal_set - reachable_names)
+    if missing_reachable_root_normal:
+        raise ComplianceError(
+            'Cargo 发布依赖图完整性校验失败：root 的非可选普通 normal 依赖未出现在发布图可达集合中：' +
+            ', '.join(missing_reachable_root_normal) + '（依赖图可能被截断）'
+        )
     lock_entries = parse_cargo_lock(lockfile)
     for name, version, source in reachable:
         matches = [entry for entry in lock_entries if entry['name'] == name and entry['version'] == version]
@@ -1486,6 +1604,31 @@ def load_cargo_release_graph(
             raise ComplianceError(
                 '发布依赖图与 Cargo.lock 不一致：' + name + '@' + version + '（图 source=' + (source or 'local') + '，锁文件匹配 ' + str(len(matches)) + ' 条）'
             )
+    metadata_root_dep_names = {
+        str(dependency.get('name'))
+        for dependency in (root_package.get('dependencies') or [])
+        if isinstance(dependency, dict) and dependency.get('name')
+    }
+    root_lock_entries = [
+        entry for entry in lock_entries
+        if entry['name'] == str(root_package['name']) and entry['version'] == str(root_package['version']) and not entry.get('source')
+    ]
+    if not root_lock_entries:
+        raise ComplianceError(
+            'Cargo.lock 中未找到本地根包条目（name=' + str(root_package['name']) + ', version=' + str(root_package['version']) +
+            '）；无法校验根依赖完整性'
+        )
+    lock_root_dep_names = sorted({
+        dependency_name
+        for entry in root_lock_entries
+        for dependency_name in (entry.get('dependencies') or [])
+    })
+    undeclared_lock_root_deps = sorted(set(lock_root_dep_names) - metadata_root_dep_names)
+    if undeclared_lock_root_deps:
+        raise ComplianceError(
+            'Cargo 发布依赖图完整性校验失败：Cargo.lock 中根包依赖未出现在 metadata packages[root].dependencies：' +
+            ', '.join(undeclared_lock_root_deps) + '（元数据/依赖图可能被截断）'
+        )
     metadata_name_versions = {(str(item['name']), str(item['version'])) for item in packages.values()}
     lock_not_in_graph = sum(1 for entry in lock_entries if (str(entry['name']), str(entry['version'])) not in metadata_name_versions)
     edges: list[str] = []
@@ -4081,10 +4224,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
         description='Generate deterministic THIRD_PARTY_NOTICES.md, CycloneDX 1.5 SBOM and (release scope) per-component license-text bundle. Default scope is the PC release dependency graph; --scope full reproduces the lockfile-wide audit scope.',
     )
     parser.add_argument('--project-root', type=Path, default=default_project_root, help='仓库根目录（默认：脚本所在 scripts/ 的上一级）')
-    parser.add_argument('--scope', choices=['release', 'full'], default='release', help='release（默认）：PC 发布依赖图（apps/pc Dart 运行期闭包 + apps/pc/rust Rust normal 闭包 + FFmpeg），生成 license-texts；full：原全量 lockfile 审计口径（含 dev/test/build，非发布口径，必须输出到 docs/release 之外的目录）')
+    parser.add_argument('--scope', choices=['release', 'full'], default='release', help='release（默认）：PC 发布依赖图（apps/pc Dart 运行期闭包 + apps/pc/rust Rust normal 闭包 + FFmpeg），生成 license-texts；full：原全量 lockfile 审计口径（含 dev/test/build，非发布口径，必须输出到 docs/release 及其子目录之外的目录）')
     parser.add_argument('--cargo-manifest', type=Path, default=None, help='release scope 的 Rust 依赖图根 Cargo.toml（默认：<project-root>/apps/pc/rust/Cargo.toml，即 cargokit 实际构建的 pm_bridge；也可用 native/rust_core/Cargo.toml 做审计，但不得冒充发布口径）')
-    parser.add_argument('--dart-deps-json', type=Path, default=None, help='release scope：预生成 flutter pub deps --json 输出（不调用 flutter；须与 apps/pc 当前 pubspec.lock 一致）')
-    parser.add_argument('--cargo-metadata-json', type=Path, default=None, help='release scope：预生成 cargo metadata --format-version 1 --offline --locked --filter-platform x86_64-pc-windows-msvc 输出（不调用 cargo；须与 --cargo-manifest 指向的 Cargo.lock 一致）')
+    parser.add_argument('--dart-deps-json', type=Path, default=None, help='release scope：预生成 flutter pub deps --json 输出（不调用 flutter；须与 apps/pc 当前 pubspec.yaml 运行期 dependencies、direct main 及 pubspec.lock 做完整性校验）')
+    parser.add_argument('--cargo-metadata-json', type=Path, default=None, help='release scope：预生成 cargo metadata --format-version 1 --offline --locked --filter-platform x86_64-pc-windows-msvc 输出（不调用 cargo；须与 --cargo-manifest 指向的 Cargo.lock 及根 normal 依赖交叉校验）')
     parser.add_argument('--flutter-exe', type=Path, default=None, help='release scope 调用 flutter 的可执行文件（默认从 Flutter SDK/PATH 推导；失败时报错而非回退全量口径）')
     parser.add_argument('--cargo-exe', type=Path, default=None, help='release scope 调用 cargo 的可执行文件（默认从 CARGO_HOME/PATH 推导）')
     parser.add_argument('--pub-cache', type=Path, default=None, help='pub hosted 缓存目录（默认：D:/toolchains/cache/pub/hosted/pub.dev，其次 PUB_CACHE / 常见本地缓存）')
@@ -4092,7 +4235,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument('--flutter-root', type=Path, default=None, help='Flutter SDK 根目录（默认：D:/toolchains/flutter/flutter，其次 FLUTTER_ROOT）')
     parser.add_argument('--ffmpeg-compliance-dir', type=Path, default=None, help='FFmpeg 合规材料目录（默认：D:/toolchains/ffmpeg-sidecar/compliance）')
     parser.add_argument('--ffmpeg-metadata', type=Path, default=None, help='显式指定 FFmpeg 元数据 JSON（默认自动发现 manifest.json / ffmpeg-compliance.json）')
-    parser.add_argument('--out-dir', type=Path, default=None, help='输出目录（release 默认：<project-root>/docs/release；full 必须显式指定 docs/release 之外的不同目录）')
+    parser.add_argument('--out-dir', type=Path, default=None, help='输出目录（release 默认：<project-root>/docs/release；full 必须显式指定 docs/release 及其子目录之外的不同目录）')
     parser.add_argument('--include-build-tools', action='store_true', help='仅 full：纳入 cargokit 随源码 vendored 的构建工具 pubspec.lock（默认排除）')
     parser.add_argument('--extra-dart-lockfile', action='append', default=[], type=Path, metavar='PATH', help='仅 full：额外纳入的 pubspec.lock（可重复；相对路径相对当前工作目录）')
     parser.add_argument('--extra-cargo-lockfile', action='append', default=[], type=Path, metavar='PATH', help='仅 full：额外纳入的 Cargo.lock（可重复；相对路径相对当前工作目录）')
@@ -4235,8 +4378,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         if args.cargo_manifest is not None or args.dart_deps_json is not None or args.cargo_metadata_json is not None or args.flutter_exe is not None or args.cargo_exe is not None:
             print('[ERROR] --cargo-manifest/--dart-deps-json/--cargo-metadata-json/--flutter-exe/--cargo-exe 仅用于 --scope release。', file=sys.stderr)
             return 1
-        if out_dir == default_out_dir:
-            print('[ERROR] --scope full 是全量 lockfile 审计口径（含 dev/test/build 依赖，非发布口径），不得写入 docs/release 覆盖发布产物；请显式指定 --out-dir <独立目录>（例如 docs/release-full-audit）。', file=sys.stderr)
+        if out_dir.is_relative_to(default_out_dir):
+            print('[ERROR] --scope full 是全量 lockfile 审计口径（含 dev/test/build 依赖，非发布口径），不得写入 docs/release 或其任何子目录（解析后的输出路径：' + str(out_dir) + '）；请显式指定 --out-dir <独立目录>（例如 docs/release-full-audit）。', file=sys.stderr)
             return 1
     else:
         if args.extra_dart_lockfile or args.extra_cargo_lockfile or args.include_build_tools:
