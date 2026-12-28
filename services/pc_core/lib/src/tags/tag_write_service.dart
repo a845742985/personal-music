@@ -34,16 +34,19 @@ class TagWriteService {
     required String coverStageDir,
     DateTime Function()? clock,
     String Function()? jobIdGenerator,
+    TagWriteServiceHooks? hooks,
   }) : _store = store,
        _platform = platform,
        _clock = clock ?? DateTime.now,
        _newJobId = jobIdGenerator ?? generateUuidV4,
+       _hooks = hooks ?? const TagWriteServiceHooks(),
        coverStageDir = _normalizeCoverStageDir(coverStageDir);
 
   final LibraryStore _store;
   final TagWritePlatform _platform;
   final DateTime Function() _clock;
   final String Function() _newJobId;
+  final TagWriteServiceHooks _hooks;
 
   /// Absolute directory holding staged cover JPEG files (UUIDv4.jpg).
   final String coverStageDir;
@@ -805,6 +808,7 @@ class TagWriteService {
         paths,
         capabilities: capabilities,
         markRecovered: false,
+        emitHooks: true,
       );
     }
     if (_matchesOriginal(targetAfter, replacingJob)) {
@@ -1046,6 +1050,7 @@ class TagWriteService {
     _ResolvedPaths paths, {
     TagCapabilities? capabilities,
     required bool markRecovered,
+    bool emitHooks = false,
   }) async {
     final shape = _parseJobShape(job);
     if (shape == null) {
@@ -1210,6 +1215,26 @@ class TagWriteService {
     }
     final finalIdentity = targetState.identity;
     final fileMtimeNs = targetStat.modified.microsecondsSinceEpoch * 1000;
+    if (emitHooks) {
+      final beforeCommit = _hooks.beforeCommit;
+      if (beforeCommit != null) {
+        await beforeCommit(
+          TagWriteHookContext(
+            checkpoint: TagWriteCheckpoints.beforeCommit,
+            jobId: job.id,
+            trackId: track.id,
+            requestId: job.requestId,
+            targetPath: paths.targetPath,
+            tempPath: paths.tempPath,
+            backupPath: paths.backupPath,
+            baseVersion: job.baseVersion,
+            targetVersion: job.targetVersion,
+            writtenSha256: writtenSha,
+            jobState: job.state,
+          ),
+        );
+      }
+    }
     final bool committed;
     try {
       committed = await tx.commitFinalizing(
@@ -1270,6 +1295,26 @@ class TagWriteService {
         TagWriteErrorCodes.dbError,
         'journal row disappeared after commit',
       );
+    }
+    if (emitHooks) {
+      final afterCommit = _hooks.afterCommit;
+      if (afterCommit != null) {
+        await afterCommit(
+          TagWriteHookContext(
+            checkpoint: TagWriteCheckpoints.afterCommit,
+            jobId: committedJob.id,
+            trackId: committedJob.trackId,
+            requestId: committedJob.requestId,
+            targetPath: paths.targetPath,
+            tempPath: paths.tempPath,
+            backupPath: paths.backupPath,
+            baseVersion: committedJob.baseVersion,
+            targetVersion: committedJob.targetVersion,
+            writtenSha256: writtenSha,
+            jobState: committedJob.state,
+          ),
+        );
+      }
     }
     return _cleanupAfterCommit(
       tx,

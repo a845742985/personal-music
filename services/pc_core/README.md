@@ -1517,3 +1517,9 @@ D:\toolchains\dart-sdk\dart-sdk\bin\dart.exe test -r compact
 - **歌单幂等缓存只按服务实例**：同一 `PcCoreServer` 对象 stop/start 不重置内存缓存（store 仍保留数据）；换新服务实例即清空。
 - **生产 stream 无 If-None-Match/If-Range**：设计只要求强 ETag/Range/HEAD；ETag 由实际文件 mtime+size 生成，文件在 stat 与读取之间变化时可能返回不匹配的长度（与既有探针同样的竞态窗口）。
 - **cover `ETag` 的 `coverSha256` 来自 DB**：若历史/手工行含非法 sha 字符串，仍会拼进 ETag（store 正常扫描只写 64 位小写 hex）；不提供跨变体 ETag 复用保证（原图与 128/256/512 各不同）。
+
+## PC12：TagWriteService 测试钩子（2026-12-28）
+
+- `TagWriteServiceHooks`（`tag_write_models.dart`）仅用于故障注入/真实强杀 drill：`beforeCommit` 在目标文件经哈希确认等于写入内容之后、`commitFinalizing` 事务之前（DB 仍是旧版本、job=`replacing`、备份仍在）；`afterCommit` 在提交成功（track 版本 +1、job=`finalizing`）之后、`_cleanupAfterCommit` 之前。回调异步 await；`TagWriteHookContext` 带 `checkpoint/jobId/trackId/requestId/targetPath/tempPath/backupPath/baseVersion/targetVersion/writtenSha256/jobState`。
+- 只在 fresh `apply` 路径触发（`_forwardRollLocked(emitHooks: true)`）；`recover()`、未完成 job 收敛与 completed 重放都不触发，恢复进程不会误入检查点。生产不传 `hooks` 时行为不变（默认空实例）；hook 运行时持有 store 单写队列，回调内不得调用 store/service（会死锁），只做文件/输出等副作用。
+- 单测 `test/tags/tag_write_hooks_test.dart`（2 项：检查点顺序与上下文、SQLite 原始值（A 版本 1/job replacing，B 版本 2/job finalizing、备份仍在）；`recover()` 与 completed 重放不触发、后续新 apply 触发一次）。真实进程强杀 drill 见 [PC12 证据](../../docs/evidence/2026-12-28-pc12-kill-recovery.md)。

@@ -579,6 +579,7 @@ class TagWriteTestEnv {
     DateTime? now,
     String Function()? jobIdGenerator,
     bool inMemory = true,
+    TagWriteServiceHooks? hooks,
   }) async {
     final fixture = await createLibraryFixture(inMemory: inMemory);
     await fixture.writeAudio(relativePath, length: fileLength, seed: fileSeed);
@@ -621,6 +622,7 @@ class TagWriteTestEnv {
       coverStageDir: stageDir.path,
       clock: () => clock.now,
       jobIdGenerator: jobIdGenerator,
+      hooks: hooks,
     );
     final targetFile = File(fixture.absolutePath(relativePath));
     if (meta.coverBytes != null) {

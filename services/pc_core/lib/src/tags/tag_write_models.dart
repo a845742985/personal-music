@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -258,6 +259,74 @@ class TagWriteResult {
 
   /// True when the request matched an already completed job (no new version).
   final bool replayed;
+}
+
+/// Checkpoint names passed to [TagWriteHookContext.checkpoint].
+abstract final class TagWriteCheckpoints {
+  /// The final target file was verified to hold the written content (the
+  /// replacement succeeded); the SQLite track row still has the old version
+  /// and the journal is `replacing`.
+  static const String beforeCommit = 'beforeCommit';
+
+  /// The SQLite transaction that advanced the track version and moved the
+  /// journal to `finalizing` has committed; backup/stage cleanup and marking
+  /// the journal `completed` have not run yet.
+  static const String afterCommit = 'afterCommit';
+}
+
+/// State visible at a [TagWriteServiceHooks] checkpoint.
+class TagWriteHookContext {
+  const TagWriteHookContext({
+    required this.checkpoint,
+    required this.jobId,
+    required this.trackId,
+    required this.requestId,
+    required this.targetPath,
+    required this.tempPath,
+    required this.backupPath,
+    required this.baseVersion,
+    required this.targetVersion,
+    required this.writtenSha256,
+    required this.jobState,
+  });
+
+  /// [TagWriteCheckpoints.beforeCommit] or [TagWriteCheckpoints.afterCommit].
+  final String checkpoint;
+  final String jobId;
+  final String trackId;
+  final String requestId;
+  final String targetPath;
+  final String tempPath;
+  final String backupPath;
+  final int baseVersion;
+  final int targetVersion;
+  final String writtenSha256;
+
+  /// Journal state in SQLite at this checkpoint: `replacing` before the DB
+  /// commit, `finalizing` after it.
+  final String jobState;
+}
+
+/// Test-only hooks around the two write-back durability checkpoints. Production
+/// callers leave both callbacks unset, which keeps behavior identical.
+///
+/// Hooks are awaited only on the fresh apply path, after the store's single-
+/// writer queue is held. They must not call back into [TagWriteService] or
+/// [LibraryStore] (that would deadlock); file/stdout side effects only. A
+/// successful apply records finalizing before `afterCommit`; recovering an
+/// interrupted job (`recover()`, or convergence triggered by a later request)
+/// never invokes either hook, so a recovery process that passes hooks cannot
+/// re-enter a checkpoint accidentally.
+class TagWriteServiceHooks {
+  const TagWriteServiceHooks({this.beforeCommit, this.afterCommit});
+
+  /// Checkpoint A: target verified as written, before the SQLite commit that
+  /// advances `tracks.metadata_version` and moves the journal to `finalizing`.
+  final FutureOr<void> Function(TagWriteHookContext context)? beforeCommit;
+
+  /// Checkpoint B: SQLite commit finished (track version advanced, journal
+  /// `finalizing`), before backup/temp/stage cleanup and `completed`.
+  final FutureOr<void> Function(TagWriteHookContext context)? afterCommit;
 }
 
 /// Request for a transactional tag/cover write.

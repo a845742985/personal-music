@@ -154,6 +154,12 @@ flutter test integration_test\playback_soak_test.dart -d windows --no-pub
 # 真实 Windows 默认输出切换（默认跳过；会短暂修改系统默认并在 finally/外层命令恢复）：
 $env:PM_OUTPUT_REAL_DEFAULT_SWITCH='1'
 flutter test integration_test\output_real_default_switch_test.dart -d windows --no-pub
+
+# PC12 真实进程强杀恢复 drill（默认跳过；PM_KILL_DRILL=1 只由编排脚本逐进程设置），场景 wb-a/wb-b/upload-final/upload-chunk/baseline/lock；
+# 子进程在检查点自毁（TerminateProcess）→ 新进程 recover 并校验 DB 原值/结果/幂等/重放；日志与 summary.json 写到 D:\toolchains\cache\logs\pc12-kill-*：
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\pc-kill-recovery-drill.ps1
+# 未设置 PM_KILL_DRILL 时直接运行只验证门控：唯一用例 skipped，不执行任何写盘（全量 integration_test 因此多 1 个 skipped，passed 不变）：
+flutter test integration_test\kill_recovery_drill_test.dart -d windows --no-pub
 ```
 
 - 集成测试使用的环境变量：`PM_PC_DATA_DIR`（`library_default_store_test`）、`PM_BIG_LIBRARY_ROOT`（`library_big_scan_test`、`all_songs_big_library_test`）、`PM_OUTPUT_REAL_DEFAULT_SWITCH=1`（仅 `output_real_default_switch_test`，默认跳过）、`PM_FFMPEG_SIDECAR`（`ape_opus_playback_test` 必需；`scripts\env.ps1` 默认设为 `D:\toolchains\ffmpeg-sidecar\bin`，需验证 skip 时先 `Remove-Item Env:PM_FFMPEG_SIDECAR`；真正未设置时显式 skip 并打印原因，不计为通过）；本机：`P:\apps\pc\build\pm-test-tmp\default-ui`、`P:\apps\pc\build\pm-big-library`（120 文件派生库复制件）。
@@ -263,6 +269,8 @@ flutter test integration_test\output_real_default_switch_test.dart -d windows --
 - 侧栏现有“音乐库/所有歌曲/最近播放/收藏/歌单/设置/音频探针”；最近播放/收藏页 S2-04 已实现（限制见 S2-04 条）；歌单已实现且可从 NowPlaying ＋号新建，无侧栏新建入口。S1-06 播放页已升级为沉浸版（心形/添加到歌单/一次性入场动画；无歌词/在线匹配），S1-03 基础页被替换并保留旧 keys/模式/transport/进度/音量行为。
 - 未做：真实引擎/输出设备失败注入、3k 性能、用户真实 100+ 曲库日常、音频探针与主播放器的并发所有权（打开探针会先暂停并释放主播放器引擎会话；探针未联动输出设置）。
 - 旧 `LibraryPage` 仍保留（仅测试）；未推送远端，CI 未远端执行（已加 pm_domain 测试步骤）；Rust 生成绑定需提交；未做 release/安装包/签名/许可证归集。
+
+- **PC12 真实进程强杀恢复（2026-12-28）**：`integration_test\kill_recovery_drill_test.dart` + `support\kill_recovery_drill_support.dart`，由 `scripts\pc-kill-recovery-drill.ps1` 逐进程编排。实测 6 场景 **543 条断言全过**：wb-a 126、wb-b 128、upload-final 86、upload-chunk 79、baseline 77、lock 47（子进程在检查点自毁，新进程恢复并校验 SQLite 原值/文件 SHA/身份/收藏/歌单/顺序/搜索/清理/二次 recover/同 requestId 重放/新 requestId 基于 v2、chunk 截断续传）；lock 用真实外部进程独占句柄与 `attrib +R` 验证结构化 `ACCESS_DENIED` 且原文件/DB 不变。**未验证**：第二卷/跨卷、真实磁盘满、断电、icacls/真实 ACL deny、SMB/网络卷、系统重启后复原。证据：[2026-12-28-pc12-kill-recovery](../../docs/evidence/2026-12-28-pc12-kill-recovery.md)。
 
 ## 下一步（S2-05 片末收口 + S1-07 外部验收）
 
