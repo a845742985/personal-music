@@ -19,6 +19,8 @@ dependencies:
     path: rust_builder
   pm_domain:
     path: ../../packages/pm_domain
+  pm_update:
+    path: ../../packages/pm_update
   sqlite3_flutter_libs: 0.5.42
 
 dev_dependencies:
@@ -33,3 +35,9 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/legal/learning.md
+    - assets/legal/disclaimer.md
+    - assets/legal/privacy.md
+    - assets/legal/licenses.md
+    - assets/legal/THIRD_PARTY_NOTICES.md

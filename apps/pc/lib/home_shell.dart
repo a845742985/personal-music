@@ -6,7 +6,10 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:pc_core/pc_core.dart';
+import 'package:pm_update/pm_update.dart';
+import 'package:personal_music_pc/about/update_disclosure_dialog.dart';
 import 'package:personal_music_pc/all_songs_page.dart';
+import 'package:personal_music_pc/app_info.dart';
 import 'package:personal_music_pc/audio_probe_page.dart';
 import 'package:personal_music_pc/collections/favorites_page.dart';
 import 'package:personal_music_pc/collections/recent_page.dart';
@@ -20,9 +23,11 @@ import 'package:personal_music_pc/playback/output_device.dart';
 import 'package:personal_music_pc/playback/playback_controller.dart';
 import 'package:personal_music_pc/playback/player_bar.dart';
 import 'package:personal_music_pc/playback/queue_panel.dart';
+import 'package:personal_music_pc/pc_data_directory.dart';
 import 'package:personal_music_pc/playlists/playlist_detail_page.dart';
 import 'package:personal_music_pc/playlists/playlist_dialogs.dart';
 import 'package:personal_music_pc/settings_page.dart';
+import 'package:personal_music_pc/update/external_opener.dart';
 
 enum _HomeView {
   libraryAlbums,
@@ -54,6 +59,10 @@ class HomeShell extends StatefulWidget {
     this.playbackRandom,
     this.outputMonitor,
     this.pageSize = 50,
+    this.updateController,
+    this.appInfo = AppInfo.current,
+    this.openExternalUrl,
+    this.updateClock,
   });
 
   /// Test seams; production uses LOCALAPPDATA/PM_PC_DATA_DIR and FRB.
@@ -66,6 +75,22 @@ class HomeShell extends StatefulWidget {
   final Random? playbackRandom;
   final OutputMonitor? outputMonitor;
   final int pageSize;
+
+  /// Optional update core controller created by the app owner (main / tests).
+  /// HomeShell attaches its listener, drives the first-run disclosure and
+  /// notices, but never owns or disposes it. Null (the default for existing
+  /// tests and embedded use) keeps update checking disabled: no disclosure,
+  /// no automatic request and an About card that says updates are unavailable.
+  final UpdateController? updateController;
+
+  /// Build-time app identity shown in About (injectable for tests).
+  final AppInfo appInfo;
+
+  /// Injectable external opener for repository/Releases buttons (tests).
+  final ExternalUrlOpener? openExternalUrl;
+
+  /// Injectable clock shared with the About card's manual cooldown display.
+  final UpdateClock? updateClock;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -90,6 +115,11 @@ class _HomeShellState extends State<HomeShell> {
   int _playlistOpenNonce = 0;
   _HomeView _viewBeforePlaylist = _HomeView.allSongs;
 
+  // Update-check UI coordination. The controller itself is owned elsewhere.
+  bool _updateFlowStarted = false;
+  bool _updateWasChecking = false;
+  bool _scrollToAbout = false;
+
   AudioMetadataReader get _reader =>
       widget.metadataReader ?? readAudioMetadataWithFrb;
 
@@ -97,25 +127,28 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     unawaited(_open());
+    final update = widget.updateController;
+    if (update != null) {
+      update.addListener(_onUpdateChanged);
+      // If a check was already in flight when the shell mounted, make sure
+      // its completion still consumes the notice.
+      _updateWasChecking = update.checking;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_startUpdateFlow());
+      });
+    }
   }
 
   @override
   void dispose() {
+    widget.updateController?.removeListener(_onUpdateChanged);
     _favorites?.dispose();
     _playback?.dispose();
     super.dispose();
   }
 
   String _dataBaseDirectory() {
-    final override = Platform.environment['PM_PC_DATA_DIR'];
-    if (override != null && override.trim().isNotEmpty) {
-      return override.trim();
-    }
-    final local = Platform.environment['LOCALAPPDATA'];
-    if (local == null || local.trim().isEmpty) {
-      throw StateError('无法定位 LOCALAPPDATA 应用数据目录');
-    }
-    return p.join(local, 'personal-music');
+    return defaultPcDataDirectory();
   }
 
   Future<void> _open() async {
@@ -254,6 +287,7 @@ class _HomeShellState extends State<HomeShell> {
       _view = target;
       _selectedPlaylistId = null;
       _initialAllSongsSearch = initialSearch;
+      _scrollToAbout = false;
     });
   }
 
@@ -429,6 +463,100 @@ class _HomeShellState extends State<HomeShell> {
     if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)
         ?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// First-run update disclosure and startup scheduling.
+  ///
+  /// No automatic request is scheduled before the disclosure is confirmed.
+  /// Development builds never show the disclosure and never schedule an
+  /// automatic check; manual checks remain available from About. Any failure
+  /// here is swallowed so startup/playback are never blocked.
+  Future<void> _startUpdateFlow() async {
+    final update = widget.updateController;
+    if (!mounted || update == null || _updateFlowStarted) return;
+    _updateFlowStarted = true;
+    try {
+      if (!update.disclosureSeen && !update.isDevBuild) {
+        final enable = await showUpdateDisclosureDialog(context);
+        if (!mounted) return;
+        await update.markDisclosureSeen(autoCheckEnabled: enable);
+        if (!mounted) return;
+        if (enable) {
+          unawaited(update.scheduleStartupAutoCheck());
+          // README: when the disclosure is confirmed after the ~15 s startup
+          // delay, make up the skipped automatic check. Before 15 s this is
+          // `tooEarly` with no side effects; the scheduled delay still fires
+          // later. Core gates (single request, once per process, 24 h, rate
+          // limit) make the extra call harmless.
+          unawaited(update.maybeAutoCheck());
+        }
+        return;
+      }
+      if (!update.isDevBuild &&
+          update.disclosureSeen &&
+          update.autoCheckEnabled) {
+        unawaited(update.scheduleStartupAutoCheck());
+      }
+    } catch (_) {
+      // Update checks are best-effort; never break startup or playback.
+    }
+  }
+
+  /// Consumes a pending per-version notice only after a check has actually
+  /// finished (never while `checking` still carries the previous release).
+  /// When the About page is open the card shows the version inline, so the
+  /// notice is consumed silently to avoid a duplicate reminder.
+  void _onUpdateChanged() {
+    final update = widget.updateController;
+    if (!mounted || update == null) return;
+    if (update.checking) {
+      _updateWasChecking = true;
+      return;
+    }
+    if (!_updateWasChecking) return;
+    _updateWasChecking = false;
+    final notice = update.consumeNotice();
+    if (notice == null) return;
+    if (_view == _HomeView.settings) return;
+    _showUpdateNotice(notice);
+  }
+
+  /// Non-focus-stealing, dismissible, once-per-version SnackBar.
+  ///
+  /// The button opens the fixed Releases page only after the user clicks it;
+  /// the notice's remote URL data is never followed or rendered.
+  void _showUpdateNotice(UpdateNotice notice) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger.showSnackBar(
+      SnackBar(
+        key: const Key('update-notice-snackbar'),
+        content: Text(
+          '发现新版本 v${notice.version}',
+          key: const Key('update-notice-text'),
+        ),
+        showCloseIcon: true,
+        duration: const Duration(seconds: 8),
+        action: SnackBarAction(
+          label: '查看',
+          onPressed: () => unawaited(_openUpdateSettingsFromNotice()),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openUpdateSettingsFromNotice() async {
+    if (!mounted) return;
+    final allowed = await _canLeaveCurrent();
+    if (!allowed || !mounted) return;
+    _dismissPlaylistSnackbarOnLeave();
+    setState(() {
+      _view = _HomeView.settings;
+      _selectedPlaylistId = null;
+      _initialAllSongsSearch = '';
+      _scrollToAbout = true;
+    });
   }
 
   Future<void> _openNowPlaying() async {
@@ -668,7 +796,17 @@ class _HomeShellState extends State<HomeShell> {
       return const SizedBox.shrink();
     }
     if (_view == _HomeView.settings) {
-      return SettingsPage(controller: playback);
+      return SettingsPage(
+        controller: playback,
+        updateController: widget.updateController,
+        appInfo: widget.appInfo,
+        openUrl: widget.openExternalUrl,
+        clock: widget.updateClock,
+        scrollToAbout: _scrollToAbout,
+        onAboutRevealed: () {
+          _scrollToAbout = false;
+        },
+      );
     }
     if (_view == _HomeView.recent) {
       return RecentPage(

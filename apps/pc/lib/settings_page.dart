@@ -4,13 +4,48 @@ import 'dart:ui' show SemanticsRole;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:pm_domain/pm_domain.dart';
+import 'package:pm_update/pm_update.dart';
+import 'package:personal_music_pc/about/about_section.dart';
+import 'package:personal_music_pc/app_info.dart';
 import 'package:personal_music_pc/playback/output_device.dart';
 import 'package:personal_music_pc/playback/playback_controller.dart';
+import 'package:personal_music_pc/update/external_opener.dart';
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, required this.controller});
+  const SettingsPage({
+    super.key,
+    required this.controller,
+    this.updateController,
+    this.appInfo = AppInfo.current,
+    this.openUrl,
+    this.clock,
+    this.scrollToAbout = false,
+    this.onAboutRevealed,
+  });
 
   final PlaybackController controller;
+
+  /// Optional update core controller. Null keeps About (identity + legal
+  /// documents) available while the update card explains that update
+  /// checking is not enabled in this build/test.
+  final UpdateController? updateController;
+
+  /// Build-time app identity (injectable for tests).
+  final AppInfo appInfo;
+
+  /// Injectable external opener (repository/Releases buttons only).
+  final ExternalUrlOpener? openUrl;
+
+  /// Injectable clock for the manual-check cooldown display.
+  final UpdateClock? clock;
+
+  /// When true (set after clicking the update notice's “查看”), scrolls to the
+  /// About group after the first frame.
+  final bool scrollToAbout;
+
+  /// Called once the About group scroll has been requested; the shell uses it
+  /// to clear its one-shot flag.
+  final VoidCallback? onAboutRevealed;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -19,8 +54,36 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   final FocusNode _outputButtonFocus = FocusNode(debugLabel: 'output-device');
   final FocusNode _eqButtonFocus = FocusNode(debugLabel: 'eq-settings');
+  final GlobalKey _aboutKey = GlobalKey();
 
   PlaybackController get controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.scrollToAbout) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _revealAbout());
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.scrollToAbout && !oldWidget.scrollToAbout) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _revealAbout());
+    }
+  }
+
+  void _revealAbout() {
+    if (!mounted) return;
+    final target = _aboutKey.currentContext;
+    if (target != null) {
+      // Instant jump so “查看” lands on the update card without an animation
+      // that could steal focus or leave the card off-screen.
+      Scrollable.ensureVisible(target, alignment: 0.0);
+    }
+    widget.onAboutRevealed?.call();
+  }
 
   @override
   void dispose() {
@@ -74,179 +137,192 @@ class _SettingsPageState extends State<SettingsPage> {
             ? controller.outputBlockedMessage
             : null;
         final snapshotError = controller.outputSnapshotError;
-        return ListView(
+        return SingleChildScrollView(
           key: const Key('settings-page'),
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-          children: <Widget>[
-            Text(
-              '设置',
-              key: const Key('settings-title'),
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 16),
-            Text('播放与音效', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 10),
-            Container(
-              key: const Key('output-device-section'),
-              decoration: BoxDecoration(
-                border: Border.all(color: const Color(0xFFD7E2DC)),
-                borderRadius: BorderRadius.circular(8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                '设置',
+                key: const Key('settings-title'),
+                style: Theme.of(context).textTheme.headlineSmall,
               ),
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      const Icon(Icons.speaker_outlined, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '输出设备',
-                          key: const Key('output-device-label'),
-                          style: Theme.of(context).textTheme.titleSmall,
+              const SizedBox(height: 16),
+              Text('播放与音效', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 10),
+              Container(
+                key: const Key('output-device-section'),
+                decoration: BoxDecoration(
+                  border: Border.all(color: const Color(0xFFD7E2DC)),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        const Icon(Icons.speaker_outlined, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '输出设备',
+                            key: const Key('output-device-label'),
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
                         ),
-                      ),
-                      if (warning != null)
-                        Icon(
-                          Icons.warning_amber_rounded,
-                          size: 18,
+                        if (warning != null)
+                          Icon(
+                            Icons.warning_amber_rounded,
+                            size: 18,
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'WASAPI 共享模式 · 仅影响这台电脑的播放',
+                      key: Key('output-device-description'),
+                      style: TextStyle(fontSize: 12, color: Color(0xFF71807A)),
+                    ),
+                    if (snapshotError.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 6),
+                      Text(
+                        '输出设备状态读取异常：$snapshotError',
+                        key: const Key('output-device-snapshot-error'),
+                        style: TextStyle(
+                          fontSize: 12,
                           color: Theme.of(context).colorScheme.error,
                         ),
+                      ),
                     ],
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'WASAPI 共享模式 · 仅影响这台电脑的播放',
-                    key: Key('output-device-description'),
-                    style: TextStyle(fontSize: 12, color: Color(0xFF71807A)),
-                  ),
-                  if (snapshotError.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: 6),
-                    Text(
-                      '输出设备状态读取异常：$snapshotError',
-                      key: const Key('output-device-snapshot-error'),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context).colorScheme.error,
+                    const SizedBox(height: 12),
+                    Semantics(
+                      liveRegion: busy,
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton(
+                          key: const Key('output-device-open'),
+                          focusNode: _outputButtonFocus,
+                          style: OutlinedButton.styleFrom(
+                            alignment: Alignment.centerLeft,
+                          ),
+                          onPressed: !controller.outputFeature || busy
+                              ? null
+                              : () => unawaited(_openOutputDialog()),
+                          child: Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: Text(
+                                  valueLabel,
+                                  key: const Key('output-device-value'),
+                                ),
+                              ),
+                              const Icon(Icons.expand_more, size: 20),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
+                    if (warning != null) ...<Widget>[
+                      const SizedBox(height: 10),
+                      Text(
+                        warning,
+                        key: const Key('output-device-warning'),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ],
+                    if (error != null) ...<Widget>[
+                      const SizedBox(height: 10),
+                      Semantics(
+                        role: SemanticsRole.alert,
+                        container: true,
+                        child: Text(
+                          error,
+                          key: const Key('output-device-error'),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                  const SizedBox(height: 12),
-                  Semantics(
-                    liveRegion: busy,
-                    child: SizedBox(
+                ),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                key: const Key('eq-section'),
+                decoration: BoxDecoration(
+                  border: Border.all(color: const Color(0xFFD7E2DC)),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        const Icon(Icons.graphic_eq, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '音效',
+                            key: const Key('eq-section-label'),
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '当前：${controller.eqPresetName}',
+                      key: const Key('eq-settings-current'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF71807A),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      '双端共用预设与参数；输出设备读写上方同一设置，不随 EQ 预设保存。',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF71807A)),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
                       width: double.infinity,
                       child: OutlinedButton(
-                        key: const Key('output-device-open'),
-                        focusNode: _outputButtonFocus,
+                        key: const Key('eq-open'),
+                        focusNode: _eqButtonFocus,
                         style: OutlinedButton.styleFrom(
                           alignment: Alignment.centerLeft,
                         ),
-                        onPressed: !controller.outputFeature || busy
-                            ? null
-                            : () => unawaited(_openOutputDialog()),
+                        onPressed: () => unawaited(_openEqDialog()),
                         child: Row(
                           children: <Widget>[
-                            Expanded(
-                              child: Text(
-                                valueLabel,
-                                key: const Key('output-device-value'),
-                              ),
-                            ),
+                            const Expanded(child: Text('调整音效')),
                             const Icon(Icons.expand_more, size: 20),
                           ],
                         ),
                       ),
                     ),
-                  ),
-                  if (warning != null) ...<Widget>[
-                    const SizedBox(height: 10),
-                    Text(
-                      warning,
-                      key: const Key('output-device-warning'),
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
                   ],
-                  if (error != null) ...<Widget>[
-                    const SizedBox(height: 10),
-                    Semantics(
-                      role: SemanticsRole.alert,
-                      container: true,
-                      child: Text(
-                        error,
-                        key: const Key('output-device-error'),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              key: const Key('eq-section'),
-              decoration: BoxDecoration(
-                border: Border.all(color: const Color(0xFFD7E2DC)),
-                borderRadius: BorderRadius.circular(8),
+              const SizedBox(height: 24),
+              KeyedSubtree(
+                key: _aboutKey,
+                child: AboutSection(
+                  updateController: widget.updateController,
+                  appInfo: widget.appInfo,
+                  openUrl: widget.openUrl,
+                  clock: widget.clock,
+                ),
               ),
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      const Icon(Icons.graphic_eq, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '音效',
-                          key: const Key('eq-section-label'),
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '当前：${controller.eqPresetName}',
-                    key: const Key('eq-settings-current'),
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF71807A),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    '双端共用预设与参数；输出设备读写上方同一设置，不随 EQ 预设保存。',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF71807A)),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton(
-                      key: const Key('eq-open'),
-                      focusNode: _eqButtonFocus,
-                      style: OutlinedButton.styleFrom(
-                        alignment: Alignment.centerLeft,
-                      ),
-                      onPressed: () => unawaited(_openEqDialog()),
-                      child: Row(
-                        children: <Widget>[
-                          const Expanded(child: Text('调整音效')),
-                          const Icon(Icons.expand_more, size: 20),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );

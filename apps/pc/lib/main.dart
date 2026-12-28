@@ -1,16 +1,63 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:personal_music_pc/app_info.dart';
 import 'package:personal_music_pc/home_shell.dart';
+import 'package:personal_music_pc/pc_data_directory.dart';
 import 'package:personal_music_pc/playback/output_device.dart';
 import 'package:personal_music_pc/src/rust/frb_generated.dart';
+import 'package:personal_music_pc/update/file_update_prefs_store.dart';
+import 'package:personal_music_pc/update/http_update_transport.dart';
+import 'package:pm_update/pm_update.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
-  runApp(const PersonalMusicPcApp());
+  final info = AppInfo.current;
+  UpdateController? updateController;
+  try {
+    // No network request happens here: `open` only restores persisted state.
+    // The first automatic check is scheduled later, after the one-time
+    // disclosure has been confirmed (or never for development builds).
+    final store = FileUpdatePrefsStore(
+      File(p.join(defaultPcDataDirectory(), FileUpdatePrefsStore.fileName)),
+    );
+    updateController = await UpdateController.open(
+      currentVersion: info.version,
+      platform: UpdatePlatform.windowsX64,
+      transport: HttpUpdateTransport(userAgent: info.userAgent),
+      prefs: store,
+      isDevBuild: info.isDevBuild,
+    );
+  } catch (_) {
+    // Fail closed: playback and local library keep working; About shows that
+    // update checking is unavailable in this run.
+    updateController = null;
+  }
+  runApp(PersonalMusicPcApp(updateController: updateController));
 }
 
-class PersonalMusicPcApp extends StatelessWidget {
-  const PersonalMusicPcApp({super.key});
+/// Root widget. It owns the update controller created in [main] and disposes
+/// it when the app is torn down; HomeShell never disposes an injected
+/// controller (tests/other callers own theirs).
+class PersonalMusicPcApp extends StatefulWidget {
+  const PersonalMusicPcApp({super.key, this.updateController});
+
+  /// Optional update controller; null (or failed init) runs with updates
+  /// disabled in About. No automatic request is made when provided.
+  final UpdateController? updateController;
+
+  @override
+  State<PersonalMusicPcApp> createState() => _PersonalMusicPcAppState();
+}
+
+class _PersonalMusicPcAppState extends State<PersonalMusicPcApp> {
+  @override
+  void dispose() {
+    widget.updateController?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -20,7 +67,10 @@ class PersonalMusicPcApp extends StatelessWidget {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2F6B5F)),
       ),
-      home: const HomeShell(outputMonitor: FrbOutputMonitor()),
+      home: HomeShell(
+        outputMonitor: const FrbOutputMonitor(),
+        updateController: widget.updateController,
+      ),
     );
   }
 }
