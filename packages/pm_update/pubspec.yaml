@@ -1,0 +1,11 @@
+name: pm_update
+description: Pure Dart shared update-check state core (GitHub Releases latest, SemVer, scheduling and rate limits) for personal-music PC/Android (PC2/App1).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.26.0
