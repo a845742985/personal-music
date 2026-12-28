@@ -301,7 +301,7 @@ fn read_prefix(file: &mut File, buf: &mut [u8]) -> std::io::Result<usize> {
 
 /// Conservative MP3 prefix check: ID3v2 tag or one structurally valid MPEG
 /// audio frame header (MPEG 1/2/2.5, any layer, valid bitrate/sample-rate bits).
-fn looks_like_mp3(prefix: &[u8]) -> bool {
+pub(crate) fn looks_like_mp3(prefix: &[u8]) -> bool {
     if prefix.starts_with(b"ID3") {
         return true;
     }

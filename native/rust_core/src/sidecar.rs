@@ -441,7 +441,7 @@ struct OggStreamState {
 /// every stream must have ended and the last complete page must carry EOS.
 /// Nothing after the last complete page (trailing bytes or a partial page) is
 /// allowed. The returned detail is safe to include in errors (no paths).
-fn validate_ogg_container(path: &Path) -> std::result::Result<(), String> {
+pub(crate) fn validate_ogg_container(path: &Path) -> std::result::Result<(), String> {
     let file = File::open(path).map_err(|err| {
         format!(
             "cannot open the file for Ogg validation ({})",

@@ -457,3 +457,92 @@ pm-writeback-probe help
 - **真实设备验证范围**：只验证了默认 WASAPI 共享端点上的 APE 44.1 kHz 与 Opus 48 kHz 单曲 scripted 播放/seek，以及 APE→Opus 跨采样率切歌；未物理拔插/切换设备，未在多个端点验证，未做声学回环或人耳听音；`gain=0.05` 仅用于控制音量。seek 是内存跳转，不是 sidecar `-ss` 重启解码。
 - **平台/路径**：仅在 Windows 11 x64 + 本机 sidecar 9.1 上运行；Rust 夹具路径含中文（仓库根路径），验证了 ffmpeg/ffprobe 宽字符参数可处理，但未在 Rust 集成测试中单独覆盖空格/UNC/长路径（阶段一 Python 覆盖了中文+空格路径）。`cfg(not(windows))` 未编译/测试（`CREATE_NO_WINDOW` 仅 Windows 生效；其余代码是 std）。
 - **S5 分发/合规仍未完成**：`pc-build.ps1` 现在会把 `ffmpeg.exe`/`ffprobe.exe`/`manifest.json`/`SHA256SUMS.txt` 复制到构建输出 `ffmpeg/`，Rust 首次发现时校验 pinned SHA-256；但**尚未**构建/签名真实安装器、尚未在安装后的机器上验证 bundled 播放、未更新安装器/关于页/第三方声明、未在运行时校验 manifest 版本/清单；对外分发 LGPL 源码/可重链接材料、SBOM/声明接入与法律审核仍属 S5。S5 安装器必须携带 sidecar 四文件与阶段一归档的 compliance 材料（`D:\toolchains\ffmpeg-sidecar\compliance`）。开发用 `D:\toolchains\ffmpeg-dev`（GPL）与 `MAC.exe` 未随包、也不能随包。
+
+## PC9-B Rust 文件原语与上传内容探测（2026-12-28）
+
+> PC9-B 的 Rust 侧交付：`src/fs_ops.rs`（Windows 文件/身份原语）与 `src/upload_probe.rs`（上传内容嗅探）。**不含 FRB、`apps/pc`、`services/pc_core` 或 SQLite/HTTP/上传状态机**（这些属后续任务）。证据与未验证项见 [2026-12-28-pc9-b-rust-ops.md](../../docs/evidence/2026-12-28-pc9-b-rust-ops.md)。未 git commit/push。
+
+### 范围、文件与依赖改动
+
+- 新增 `src/fs_ops.rs`：`FILE_ID_INFO` 128 位身份、目录探测、可用空间、已知音乐目录、`MoveFileExW(flags=0)` 不覆盖改名、`ReplaceFileW`+备份、回滚用 `MoveFileExW(MOVEFILE_REPLACE_EXISTING)` 薄封装；同时提供 `same_volume`。错误仅含 OS 码/HRESULT 与 base name，不含目录。
+- 新增 `src/upload_probe.rs`：`inspect_upload(&Path)` 对上传候选做内容嗅探、扩展名强校验、容器轻量完整性检查和 lofty 标签/音频属性解析。
+- `src/lib.rs` 注册 `pub mod fs_ops;`、`pub mod upload_probe;`。
+- `src/decode.rs` 仅把 `looks_like_mp3` 从私有改为 `pub(crate)`；`src/sidecar.rs` 仅把 `validate_ogg_container` 改为 `pub(crate)`；**行为未改**。
+- `Cargo.toml` 的 `windows` 依赖新增 `Win32_UI_Shell` feature（`SHGetKnownFolderPath(FOLDERID_Music)` + `CoTaskMemFree`）；无新 crate，`Cargo.lock` 未改，`hash.rs` 未改。
+- 不修改 `apps/pc`、`services/pc_core`、`scripts`、开发文档；未触碰真实曲库；测试临时目录在 D:（跨卷目标在 E:）并在结束后清理。
+
+### `fs_ops` 公共 API
+
+```rust
+pub const VOLUME_SERIAL_HEX_LEN: usize = 16;
+pub const FILE_ID_HEX_LEN: usize = 32;
+
+pub enum FsErrorKind { NotFound, PermissionDenied, SharingViolation, AlreadyExists, CrossVolume, NotDirectory, InvalidInput, UnsupportedPlatform, Other }
+pub struct FsError { pub kind: FsErrorKind, pub win32_code: Option<u32>, pub hresult: Option<String>, pub message: String }
+
+pub struct FileIdentity { pub volume_serial: u64, pub volume_serial_hex: String, pub file_id_hex: String }
+pub struct DirProbe { pub canonical_path: String, pub drive_kind: String, pub free_bytes: u64, pub is_reparse_point: bool }
+pub enum MoveNoReplaceOutcome { Moved, AlreadyExists, CrossVolume, Denied, Failed { win32_code: u32 } }
+pub struct ReplaceOutcome { pub succeeded: bool, pub win32_code: Option<u32>, pub hresult: Option<String> }
+
+pub fn file_identity(path: &Path) -> Result<FileIdentity, FsError>;
+pub fn same_volume(left: &Path, right: &Path) -> Result<bool, FsError>;
+pub fn probe_directory(path: &Path) -> Result<DirProbe, FsError>;
+pub fn free_bytes(path: &Path) -> Result<u64, FsError>;
+pub fn known_music_directory() -> Option<String>;
+pub fn move_no_replace(src: &Path, dst: &Path) -> Result<MoveNoReplaceOutcome, FsError>;
+pub fn replace_file_with_backup(target: &Path, replacement: &Path, backup: &Path) -> Result<ReplaceOutcome, FsError>;
+pub fn move_replace_validated(backup: &Path, target: &Path) -> Result<(), FsError>;
+```
+
+- `file_identity`：`GetFileInformationByHandleEx(FileIdInfo)` 读取 `FILE_ID_INFO`（卷序列号 u64 + 128 位 `FileId.Identifier`），从未使用 `BY_HANDLE_FILE_INFORMATION`。支持文件与目录（`FILE_FLAG_BACKUP_SEMANTICS`）。`file_id_hex` 为原始 16 字节的 32 位小写 hex；`volume_serial_hex` 为 16 位小写 hex（**不带** `0x`，与 S2-03 探针输出的 `0x…` 显示格式仅差前缀/大小写）；比较时按大小写不敏感处理。缺失/无权限/文件系统不提供该信息时返回 `FsError`；非 Windows 返回 `UnsupportedPlatform`。
+- 错误：`FsError.message` 形如 `file_identity 'song.flac' failed (win32 5 ERROR_ACCESS_DENIED)`，只含操作、base name、Win32 码；不拼接目录。`hresult` 为 API 返回的 HRESULT，或由 Win32 码合成的 `0x8007xxxx`。`Display` 输出即 `message`。
+- `probe_directory`：`GetFileAttributesW`（目录/重解析点）、`std::fs::canonicalize`、`GetDriveTypeW`、`GetDiskFreeSpaceExW`。`canonical_path` 输出去掉 `\\?\` 的普通绝对路径（`\\?\UNC\server\share` → `\\server\share`）；**保留** `\\?\Volume{GUID}` 等去掉前缀会非法的 verbatim 路径。`drive_kind` ∈ `fixed|removable|remote|ramdisk|cdrom|unknown`。`free_bytes` 是调用者可用字节（quota-aware）。`is_reparse_point` 只看**输入路径自身**的属性，不检查祖先；canonical/卷类型按解析后的目标计算。非目录返回 `NotDirectory`（win32 267）；缺失/无权限返回结构化的 2/3/5 等。长路径（>MAX_PATH）未单独处理/验证，Win32 调用使用调用方传入的路径。
+- `free_bytes`：要求路径存在（文件或目录均可），否则明确返回 `NotFound`/权限错误；返回该卷对调用者可用字节。
+- `known_music_directory`：先 `SHGetKnownFolderPath(FOLDERID_Music, KF_FLAG_DEFAULT, None)`（用 `CoTaskMemFree` 释放）；失败则回退 `%USERPROFILE%\Music`；都不可用或非 Windows 返回 `None`。不创建目录、不检查存在。实测本机返回 `C:\Users\<user>\Music` 并与 shell 已知文件夹一致（无需显式 `CoInitializeEx`；本模块未调用 COM 初始化）。
+- `move_no_replace`：`MoveFileExW(src, dst, flags = 0)`，**不带** `MOVEFILE_REPLACE_EXISTING`、不带 `MOVEFILE_COPY_ALLOWED`。Win32 失败全部作为 `Ok(MoveNoReplaceOutcome)`：183/80 → `AlreadyExists`，17 → `CrossVolume`，5/19/32/33 → `Denied`，其它 → `Failed{win32_code}`；`Err` 只用于路径含 NUL 等被拒输入和非 Windows。不覆盖、不删源、不跨卷复制；缺失源为 `Failed{win32_code: 2|3}`。`same_volume(src, dst_parent)` 可用卷序列号做前置同卷检查（可选，本原语自身不预检）。
+- `replace_file_with_backup`：`ReplaceFileW(target, replacement, backup, flags = 0, None, None)`，总是带 backup；若 backup 已存在会被旧目标覆盖（S2-03 已实测）。成功/失败都以 `Ok(ReplaceOutcome)` 返回（`succeeded`、`win32_code`、`hresult`）；`Err` 只用于被拒输入/非 Windows。**`ReplaceFileW` 不保证原子**：成功也可能目标异常、失败也可能已替换；调用方必须重新读目标的 SHA-256 与身份，按 journal 决定前滚/回滚（S2-03 结论未变）。`ReplaceFileW` 的成功/失败与 1175–1177 仅作诊断，不作为恢复依据。三路径（target/replacement/backup）必须同卷；跨卷 backup 实测 1175。
+- `move_replace_validated`：`MoveFileExW(backup, target, MOVEFILE_REPLACE_EXISTING)`（无 `COPY_ALLOWED`）薄封装，**不校验**哈希/身份/路径边界/卷；调用方（Dart WB 服务）已校验 backup 哈希=原始后才调用。成功时 backup 路径被消耗、目标内容/身份回到 backup（本机测试与 S2-03 一致）。失败返回 `FsError`（含码/安全消息），不做回滚决策。
+- SHA-256：不重写。`hash::sha256_file(&Path) -> io::Result<[u8; 32]>` 已是 `pub`；`fs_ops` 只用 `hash::hex_encode` 生成 `file_id_hex`，测试用 `hash::sha256_file` 对临时复制的 FLAC 夹具核对已知 hash。FRB 层可直接绑定 `hash::sha256_file`。
+
+### `upload_probe` 公共 API
+
+```rust
+pub struct AudioUploadInspection { pub detected_format: Option<String>, pub extension_matches: bool, pub playable: bool, pub tag_readable: bool, pub reason: Option<String> }
+pub enum UploadProbeErrorKind { NotFound, NotAFile, PermissionDenied, InvalidInput, Io }
+pub struct UploadProbeError { pub kind: UploadProbeErrorKind, pub win32_code: Option<u32>, pub message: String }
+pub fn inspect_upload(path: &Path) -> Result<AudioUploadInspection, UploadProbeError>;
+```
+
+- 扩展白名单直接由 `decode::route_for_path` 派生（`.mp3/.flac/.wav/.ape/.opus`，大小写不敏感），因此与解码路由同进同退；`.ogg` 虽然仍由 `decode_file` 支持，但上传/扫描白名单**明确拒绝**。
+- 嗅探使用 `lofty::Probe::new(BufReader<File>)`（无扩展名 hint）的 `guess_file_type()`，只信内容；扩展与 detected 不一致即 `EXTENSION_MISMATCH`。MP3 另用与 `decode.rs` 相同的 `looks_like_mp3` 前缀检查。
+- 轻量容器检查：`.ape` 要求 offset 0 为 `MAC `（pinned ffprobe 实测拒绝带 ID3v2 前缀的 APE，故同样拒绝）；`.mp3` 要求 ID3/MPEG 帧头前缀；`.wav` 校验 RIFF 声明大小 + 8 ≤ 实际长度（容忍尾部多余字节；不支持 RF64）；`.flac` 走元数据块（首个 STREAMINFO 长度 34、块边界不越界、元数据后存在 FLAC 帧同步），允许前导 ID3v2（Symphonia 接受，实测 lofty 也能读）；`.opus` 复用 `sidecar::validate_ogg_container` 的完整 Ogg 页/BOS/EOS 校验。
+- 结构/类型检查通过后，lofty 一次 `probe.read()`（`ParseOptions::read_cover_art(false)`，不读封面）解析标签与音频属性。`tag_readable = true` 表示容器/标签区可解析（无标签也算可读）；解析失败时 `tag_readable=false` 且 `playable=false`。`playable=true` 要求扩展匹配、结构检查、lofty 读取成功且 duration>0/sample_rate>0/channels>0。
+- `reason` 为 `None` 当且仅当 `playable && tag_readable`；稳定原因码：`UNSUPPORTED_EXTENSION`、`UNRECOGNIZED_CONTENT`、`EXTENSION_MISMATCH`、`MP3_SIGNATURE_MISSING`、`APE_SIGNATURE_MISSING`、`FLAC_STRUCTURE_INVALID`、`WAV_RIFF_TRUNCATED`、`WAV_RIFF_INVALID`、`OGG_CONTAINER_INCOMPLETE`、`CONTAINER_OR_TAGS_UNREADABLE`、`AUDIO_PROPERTIES_UNREADABLE`。`detected_format`：`mp3/flac/wav/ape/opus`，或 lofty 识别出的其它容器（`vorbis/aac/mp4/...`）；无法识别为 `None`。
+- 错误（`Err`）：只用于文件不存在、不是普通文件（目录等）、权限/共享冲突、其他 I/O；`message` 只含操作、base name 与可选 Win32 码，不含目录。检测失败（错配/垃圾/截断/标签坏）是 `Ok(playable=false)`，由调用方按 reason 记录。
+- **接受条件（给 PC9-C）**：`inspection.playable && inspection.extension_matches && inspection.tag_readable`（当前实现中 `reason == None` 与三者同时为真等价）。
+
+### 与 FRB / PC9-C / S4-03 WB 的后续接入点（本任务未实现）
+
+- FRB 薄层（`apps/pc/rust/src/api/`，后续任务）：为上述函数加 `#[frb]` 包装 + Dart DTO；`FileIdentity` 建议向 Dart 暴露 `volumeSerialHex`/`fileIdHex` 两个 hex 字符串（`volume_serial: u64` 在 Dart int/JSON 上有符号与精度风险，可不暴露或转字符串）；`FsError`/`UploadProbeError` 映射为 `CODE: message` 字符串（只含 message，不含路径）。FRB 生成文件由后续任务更新，本任务未生成。
+- PC9-C：`UploadPlatform` 的 `probeDirectory/freeBytes/fileIdentity/sha256File/moveNoReplace/inspectUpload/knownMusicDirectory` 与本模块方法一一对应；`MoveNoReplaceOutcome` 五态映射到 Dart `moved/alreadyExists/crossVolume/denied/failed(code)`；失败 outcome 不抛异常。complete 阶段在流式 SHA/大小校验后调用 `inspect_upload`；`playable=false` → `UPLOAD_UNSUPPORTED_MEDIA`（含错配、`.ogg`、垃圾、浅层截断、损坏标签）。staging/temp/目标同卷可用 `same_volume` 预检；`.ogg` 仍被拒绝，扫描扩展须与解码路由一致（APE/Opus 已支持）。
+- WB（S4-03）：`tag_replace` 使用 `replace_file_with_backup`；回滚在 Dart 校验 backup 哈希=原始且路径边界/同卷后调用 `move_replace_validated`。ReplaceFileW 返回码只记录/诊断；始终重新读目标 FILE_ID_INFO + SHA-256 后按 journal+哈希决策；临时/备份/目标必须同卷（用 `same_volume`/卷序列号预检，不能依赖 ReplaceFileW 报 1175）。
+- 不实现 FRB、不修改 `apps/pc` 与 `services/pc_core`（遵守并行任务边界）。
+
+### 平台、限制与未验证项
+
+- Windows 11 x64/NTFS 上验证；`fs_ops` 为 Windows-only，非 Windows 版本只提供返回 `UnsupportedPlatform` 的桩（编译未在本轮非 Windows 目标上实际验证）；`upload_probe` 的解析路径主要是跨平台 std/lofty，但非 Windows 未测试。
+- 未测 FAT32/exFAT/ReFS/SMB/UNC、无盘符卷、加密/压缩文件、ACL/提权、独占锁/杀毒软件；D:/E: 跨卷已实测，长路径与 UNC 未测。FileIdentity 在文件系统不支持 FileIdInfo 时返回错误（FRB 可按需映射为 null）。
+- `ReplaceFileW` 本任务单测覆盖 4 例：成功（目标=替换文件身份、backup=原目标身份）、目标缺失（2/`0x80070002`）、目标只共享读锁定（32/`0x80070020`）、只读目标（5/`0x80070005`）；未重跑 1175–1177 场景（沿用 S2-03 既有证据）。
+- `upload_probe` 是头部/结构探测，不完整解码：MP3/FLAC/APE 音频帧内部的尾部截断不被发现（后续真正解码才报错）；Ogg 与 WAV 因容器可校验而严格；Ogg 继承 S2-01 的严格规则（EOS 后不能有标签/垃圾）；RF64 未支持；真实 Ogg Vorbis 改名 `.opus` 未用真实夹具测（`detected_format` 会为 `vorbis` 并 mismatch，检测逻辑已覆盖）。带标签夹具（MP3/FLAC/WAV）均通过；ID3 前缀 FLAC 通过、ID3 前缀 APE 拒绝已测。
+- 未运行 FRB codegen/Flutter 构建；未在真实曲库或真实上传任务上跑；未做性能/并发/超长文件基准。临时目录（D: 测试基目录、跨卷 E: 目录）已清理。
+
+### 测试（本机 2026-12-28）
+
+- 基线（改动前，HEAD `7468dd3`）：`cargo test --offline` → lib 110 passed/5 ignored + bin 4 + 集成 14 = **128 passed + 5 ignored**。
+- 最终：`cargo fmt --all -- --check` exit 0；`cargo clippy --offline --all-targets -- -D warnings` exit 0（0 warning）；`cargo test --offline` → lib **131 passed/5 ignored** + main 0 + bin 4 + 集成 14 + doc 0 = **149 passed + 5 ignored**。新增 21 个 lib 单测：`fs_ops::tests` 11 个、`upload_probe::tests` 10 个。
+- `fs_ops::tests`：身份长度 16/32、hex、稳定、同目录同卷/不同文件不同 ID、目录身份、`hash::sha256_file` 夹具向量；目录探测 canonical/`fixed`/free>0/非重解析点、junction 重解析点（`mklink /J`，实际执行）、文件/缺失错误安全消息；MoveNoReplace 成功保身份、已存在不覆盖、缺失源 Failed；跨卷（D:→E:，实际执行）`CrossVolume` 且不复制；ReplaceFileW 成功+3 个失败码（2/32/5）；move_replace_validated 回滚+缺失源安全错误；known_music_directory 与 shell 已知文件夹一致。
+- 跨卷实测：`PC9B_CROSS_VOLUME=executed source_volume=c6a22763a2275769 target_volume=06c03b6dc03b625b`（D: → E:）；缺第二卷时会打印 `PC9B_CROSS_VOLUME=not_executed (...)` 而非静默假通过（本轮实际执行）。
+- `upload_probe::tests`：5 种真实夹具 mp3/flac/wav/ape/opus 通过；带标签 MP3/FLAC/WAV 通过；错配扩展 5 例全部 `EXTENSION_MISMATCH`；`.ogg`/`.OGG` 拒绝（Opus 字节）与未知扩展；垃圾内容 5 种扩展；截断（Opus 尾裁 1 字节、WAV 1000 B、FLAC 16 B、MP3/APE 仅头部）均不可播放；不存在/目录安全错误；中文+空格目录中 FLAC/Opus 通过；大写扩展通过；ID3 前缀 FLAC 通过、ID3 前缀 APE 拒绝。
+- 既有 5 个 `#[ignore]` sidecar 用例：`PM_FFMPEG_SIDECAR=... cargo test --offline -- --ignored` → **5 passed/0 failed**，未因本任务改动回归（本轮仅改 sidecar 可见性，未改行为）。
+
