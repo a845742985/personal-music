@@ -209,6 +209,13 @@ class _HomeShellState extends State<HomeShell> {
   Future<void> _onLibraryChanged() async {
     final store = _store;
     if (store == null) return;
+    // A rescan may have replaced or cleared covers. Reclaim now-unreferenced
+    // cover files best-effort: the store serializes pruning with scans/writes,
+    // never deletes a file still referenced by any track (including missing
+    // rows), and this is not awaited so a slow or failing cleanup can neither
+    // block the library UI nor change the scan result. Never called from
+    // _open(), so startup cannot prune before the library has been scanned.
+    unawaited(store.pruneUnreferencedCovers().catchError((Object _) => 0));
     try {
       final roots = await store.listRoots();
       final count = await store.countTracks();

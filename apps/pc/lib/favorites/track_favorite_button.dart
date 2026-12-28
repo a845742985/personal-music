@@ -15,6 +15,7 @@ class TrackFavoriteButton extends StatefulWidget {
     this.iconSize = 20,
     this.compact = false,
     this.focusNode,
+    this.onToggle,
   });
 
   final FavoritesController favorites;
@@ -23,6 +24,11 @@ class TrackFavoriteButton extends StatefulWidget {
   final double iconSize;
   final bool compact;
   final FocusNode? focusNode;
+
+  /// When set, the caller owns the toggle and its error reporting (for example
+  /// a page whose row unmounts on the optimistic state change). The button
+  /// still reflects [favorites] through its ListenableBuilder.
+  final Future<void> Function()? onToggle;
 
   @override
   State<TrackFavoriteButton> createState() => _TrackFavoriteButtonState();
@@ -33,6 +39,16 @@ class _TrackFavoriteButtonState extends State<TrackFavoriteButton> {
   bool _errorOpen = false;
 
   Future<void> _toggle() async {
+    final onToggle = widget.onToggle;
+    if (onToggle != null) {
+      try {
+        await onToggle();
+      } catch (_) {
+        // The owning surface reports user-facing errors; never leak an
+        // unhandled async error from a button tap.
+      }
+      return;
+    }
     final error = await widget.favorites.toggle(widget.trackId);
     if (!mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);

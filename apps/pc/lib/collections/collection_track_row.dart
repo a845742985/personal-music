@@ -27,6 +27,7 @@ class CollectionTrackRow extends StatelessWidget {
     required this.playKey,
     required this.favoriteKey,
     required this.onPlay,
+    this.onToggleFavorite,
   });
 
   final LibraryStore store;
@@ -38,6 +39,12 @@ class CollectionTrackRow extends StatelessWidget {
 
   /// Null when the track file is missing, which disables row/play taps.
   final VoidCallback? onPlay;
+
+  /// Optional page-owned favorite toggle. When set, the page (not the heart
+  /// button) reports write failures, because an optimistic unfavorite unmounts
+  /// this row before the controller rolls back. Null keeps the button's own
+  /// error SnackBar behavior used by the recent page and other surfaces.
+  final Future<void> Function()? onToggleFavorite;
 
   @override
   Widget build(BuildContext context) {
@@ -99,6 +106,7 @@ class CollectionTrackRow extends StatelessWidget {
                 title: track.title,
                 iconSize: 18,
                 compact: true,
+                onToggle: onToggleFavorite,
               ),
               IconButton(
                 key: playKey,

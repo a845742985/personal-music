@@ -131,7 +131,10 @@ class _PcAudioProbePageState extends State<PcAudioProbePage> {
     try {
       final files = await openFiles(
         acceptedTypeGroups: const <XTypeGroup>[
-          XTypeGroup(label: '音频', extensions: <String>['mp3', 'flac', 'wav']),
+          XTypeGroup(
+            label: '音频',
+            extensions: <String>['mp3', 'flac', 'wav', 'ape', 'opus'],
+          ),
         ],
         confirmButtonText: '选择',
       );
@@ -152,7 +155,7 @@ class _PcAudioProbePageState extends State<PcAudioProbePage> {
 
   Future<void> _play() async {
     if (_paths.isEmpty) {
-      setState(() => _uiError = '请先选择至少一个 MP3 / FLAC / WAV 文件。');
+      setState(() => _uiError = '请先选择至少一个 MP3 / FLAC / WAV / APE / Opus 文件。');
       return;
     }
     final selected = _selectedDeviceId;
@@ -238,7 +241,7 @@ class _PcAudioProbePageState extends State<PcAudioProbePage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
                             const Text(
-                              '1. 选择音频文件（MP3 / FLAC / WAV）',
+                              '1. 选择音频文件（MP3 / FLAC / WAV / APE / Opus）',
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w600,

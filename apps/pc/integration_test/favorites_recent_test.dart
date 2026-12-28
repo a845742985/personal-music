@@ -12,6 +12,7 @@ import 'package:pc_core/pc_core.dart';
 import 'package:personal_music_pc/collections/favorites_page.dart';
 import 'package:personal_music_pc/collections/recent_page.dart';
 import 'package:personal_music_pc/favorites/favorites_controller.dart';
+import 'package:personal_music_pc/home_shell.dart';
 import 'package:personal_music_pc/playback/playback_controller.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
@@ -27,6 +28,27 @@ import 'support/s1_06_support.dart'
 /// external media fixture or network.
 const String _validCoverPngBase64 =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+/// Two distinct 2x2 PNGs (red and blue) for the prune regression: different
+/// bytes mean different cover SHA-256 files, and both still get 128/256/512
+/// JPEG variants when stored.
+const String _coverPngRedBase64 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGO8o6HBwMDAxAAGAA7uATD++YiCAAAAAElFTkSuQmCC';
+const String _coverPngBlueBase64 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGOUq7jDwMDAxAAGABDEAXZP5lE/AAAAAElFTkSuQmCC';
+
+/// The original cover file plus every variant currently resolved for [track].
+Set<String> _coverFiles(LibraryStore store, LibraryTrack track) {
+  final files = <String>{};
+  final original = store.coverFilePath(track);
+  if (original == null) return files;
+  files.add(original);
+  for (final size in coverVariantSizes) {
+    final variant = store.coverFilePath(track, size: size);
+    if (variant != null) files.add(variant);
+  }
+  return files;
+}
 
 Future<void> _waitForStorage(
   WidgetTester tester,
@@ -1021,6 +1043,479 @@ void main() {
         expect(isSelected(tester, const Key('nav-all-songs')), isFalse);
         expect(find.byKey(Key('nav-playlist-$id')), findsNothing);
         expect(await library.store.getPlaylist(id), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        await library.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'S2-04 favorites page: a stale initial load keeps favorites added or removed while it was pending',
+    (WidgetTester tester) async {
+      final library = await createS103Library(count: 3, persistent: true);
+      final t1 = library.byTitle('静音曲 01');
+      final t2 = library.byTitle('静音曲 02');
+      final favorites = FavoritesController.fromStore(library.store);
+      await favorites.load();
+      final gate = Completer<List<String>>();
+      var loads = 0;
+      Future<List<String>> loadFavoriteIds() {
+        loads++;
+        return loads == 1 ? gate.future : library.store.listFavoriteTrackIds();
+      }
+
+      Future<void> recordPlay(List<String> ids, String start) async {}
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: FavoritesPage(
+                store: library.store,
+                favorites: favorites,
+                onPlayCollection: recordPlay,
+                loadFavoriteIds: loadFavoriteIds,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.byKey(const Key('favorites-loading')), findsOneWidget);
+
+        // Another surface (for example the PlayerBar heart) favorites t2 while
+        // the page's first read is still pending.
+        await favorites.toggle(t2.id);
+        await pumpUntil(
+          tester,
+          () =>
+              find
+                  .byKey(ValueKey<String>('favorite-row-${t2.id}'))
+                  .evaluate()
+                  .isNotEmpty &&
+              textByKey(tester, const Key('favorites-count')) == '1 首歌曲',
+          reason:
+              'external favorite resolves while the initial load is pending',
+        );
+        expect(await library.store.listFavoriteTrackIds(), <String>[t2.id]);
+
+        // t1 is favorited and unfavorited again while the load is pending.
+        await favorites.toggle(t1.id);
+        await pumpUntil(
+          tester,
+          () => find
+              .byKey(ValueKey<String>('favorite-row-${t1.id}'))
+              .evaluate()
+              .isNotEmpty,
+          reason: 'temporary favorite resolves',
+        );
+        await favorites.toggle(t1.id);
+        await pumpUntil(
+          tester,
+          () => find
+              .byKey(ValueKey<String>('favorite-row-${t1.id}'))
+              .evaluate()
+              .isEmpty,
+          reason: 'temporary favorite hides after unfavorite',
+        );
+        expect(await library.store.listFavoriteTrackIds(), <String>[t2.id]);
+
+        // The pending read finishes with its old (empty) snapshot. The page
+        // must merge the controller's current favorites instead of dropping
+        // the row added while the load was in flight (P2-2 regression).
+        gate.complete(const <String>[]);
+        await pumpUntil(
+          tester,
+          () =>
+              find.byKey(const Key('favorites-loading')).evaluate().isEmpty &&
+              find
+                  .byKey(ValueKey<String>('favorite-row-${t2.id}'))
+                  .evaluate()
+                  .isNotEmpty &&
+              textByKey(tester, const Key('favorites-count')) == '1 首歌曲',
+          reason:
+              'stale load merges current favorites instead of dropping them',
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          find.byKey(ValueKey<String>('favorite-row-${t1.id}')),
+          findsNothing,
+          reason: 'a track unfavorited before the stale load completes stays hidden',
+        );
+        expect(find.byKey(const Key('favorites-empty')), findsNothing);
+        expect(find.byKey(const Key('favorites-skipped')), findsNothing);
+        expect(favorites.isFavorite(t2.id), isTrue);
+        expect(favorites.isFavorite(t1.id), isFalse);
+        expect(
+          loads,
+          1,
+          reason: 'the test only ever needed the one pending load',
+        );
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        favorites.dispose();
+        await library.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'S2-04 favorites page: failed unfavorite restores the row and shows the error from the page',
+    (WidgetTester tester) async {
+      final library = await createS103Library(count: 2, persistent: true);
+      final t1 = library.byTitle('静音曲 01');
+      await library.store.setTrackFavorite(trackId: t1.id, favorite: true);
+      final failGate = Completer<void>();
+      var failFirstWrite = true;
+      final favorites = FavoritesController(
+        loadFavoriteIds: library.store.listFavoriteTrackIds,
+        writeFavorite: (trackId, favorite) async {
+          if (failFirstWrite) {
+            failFirstWrite = false;
+            await failGate.future;
+            throw StateError('forced unfavorite failure');
+          }
+          await library.store.setTrackFavorite(
+            trackId: trackId,
+            favorite: favorite,
+          );
+        },
+      );
+      await favorites.load();
+      Future<void> recordPlay(List<String> ids, String start) async {}
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: FavoritesPage(
+                store: library.store,
+                favorites: favorites,
+                onPlayCollection: recordPlay,
+              ),
+            ),
+          ),
+        );
+        await pumpUntil(
+          tester,
+          () => find
+              .byKey(ValueKey<String>('favorite-row-${t1.id}'))
+              .evaluate()
+              .isNotEmpty,
+          reason: 'favorite row loaded',
+        );
+        expect(textByKey(tester, const Key('favorites-count')), '1 首歌曲');
+
+        await tester.tap(
+          find.byKey(ValueKey<String>('favorite-heart-${t1.id}')),
+        );
+        await tester.pump();
+        // The controller hides the row optimistically while the write hangs.
+        expect(
+          find.byKey(ValueKey<String>('favorite-row-${t1.id}')),
+          findsNothing,
+        );
+        expect(textByKey(tester, const Key('favorites-count')), '0 首歌曲');
+        expect(find.text('取消收藏失败，请重试。'), findsNothing);
+
+        failGate.complete();
+        await pumpUntil(
+          tester,
+          () =>
+              find.text('取消收藏失败，请重试。').evaluate().isNotEmpty &&
+              find
+                  .byKey(ValueKey<String>('favorite-row-${t1.id}'))
+                  .evaluate()
+                  .isNotEmpty,
+          reason: 'failed unfavorite restores the row and reports the error',
+        );
+        expect(textByKey(tester, const Key('favorites-count')), '1 首歌曲');
+        expect(favorites.isFavorite(t1.id), isTrue);
+        expect(await library.store.listFavoriteTrackIds(), <String>[t1.id]);
+        final snack = find.ancestor(
+          of: find.text('取消收藏失败，请重试。'),
+          matching: find.byType(SnackBar),
+        );
+        expect(snack, findsOneWidget);
+        final liveRegion = tester
+            .widgetList<Semantics>(
+              find.descendant(of: snack, matching: find.byType(Semantics)),
+            )
+            .any((semantics) => semantics.properties.liveRegion == true);
+        expect(liveRegion, isTrue, reason: 'failure message is a live region');
+
+        // Once the real store write succeeds, the row hides again and the
+        // stale error SnackBar is dismissed.
+        await tester.tap(
+          find.byKey(ValueKey<String>('favorite-heart-${t1.id}')),
+        );
+        await pumpUntil(
+          tester,
+          () =>
+              find
+                  .byKey(ValueKey<String>('favorite-row-${t1.id}'))
+                  .evaluate()
+                  .isEmpty &&
+              textByKey(tester, const Key('favorites-count')) == '0 首歌曲',
+          reason: 'successful retry hides the row',
+        );
+        await _waitForStorage(
+          tester,
+          () async => (await library.store.listFavoriteTrackIds()).isEmpty,
+          reason: 'retry unfavorite persisted through the real store',
+        );
+        await pumpUntil(
+          tester,
+          () => find.text('取消收藏失败，请重试。').evaluate().isEmpty,
+          reason: 'successful retry clears the previous error SnackBar',
+        );
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        favorites.dispose();
+        await library.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'S2-04 favorites page: a real SQLite DELETE failure restores the row and shows the page error',
+    (WidgetTester tester) async {
+      final library = await createS103Library(count: 2, persistent: true);
+      final t1 = library.byTitle('静音曲 01');
+      await library.store.setTrackFavorite(trackId: t1.id, favorite: true);
+      final favorites = FavoritesController.fromStore(library.store);
+      await favorites.load();
+      Future<void> recordPlay(List<String> ids, String start) async {}
+      sqlite.Database? raw;
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: FavoritesPage(
+                store: library.store,
+                favorites: favorites,
+                onPlayCollection: recordPlay,
+              ),
+            ),
+          ),
+        );
+        await pumpUntil(
+          tester,
+          () => find
+              .byKey(ValueKey<String>('favorite-row-${t1.id}'))
+              .evaluate()
+              .isNotEmpty,
+          reason: 'favorite row loaded',
+        );
+        raw = sqlite.sqlite3.open(library.dbPath!);
+        raw.execute(
+          "CREATE TRIGGER pm_test_fail_fav_delete BEFORE DELETE ON favorite_tracks "
+          "BEGIN SELECT RAISE(ABORT, 'forced failure'); END;",
+        );
+        await tester.tap(
+          find.byKey(ValueKey<String>('favorite-heart-${t1.id}')),
+        );
+        await pumpUntil(
+          tester,
+          () =>
+              find.text('取消收藏失败，请重试。').evaluate().isNotEmpty &&
+              find
+                  .byKey(ValueKey<String>('favorite-row-${t1.id}'))
+                  .evaluate()
+                  .isNotEmpty,
+          reason:
+              'triggered SQLite failure restores the row with visible error',
+        );
+        expect(textByKey(tester, const Key('favorites-count')), '1 首歌曲');
+        expect(favorites.isFavorite(t1.id), isTrue);
+        await _waitForStorage(
+          tester,
+          () async =>
+              (await library.store.listFavoriteTrackIds()).length == 1 &&
+              (await library.store.listFavoriteTrackIds()).single == t1.id,
+          reason: 'failed delete left the SQLite favorite row untouched',
+        );
+        raw.execute('DROP TRIGGER pm_test_fail_fav_delete;');
+        raw.dispose();
+        raw = null;
+        await tester.tap(
+          find.byKey(ValueKey<String>('favorite-heart-${t1.id}')),
+        );
+        await pumpUntil(
+          tester,
+          () => find
+              .byKey(ValueKey<String>('favorite-row-${t1.id}'))
+              .evaluate()
+              .isEmpty,
+          reason: 'retry after dropping the trigger hides the row',
+        );
+        await _waitForStorage(
+          tester,
+          () async => (await library.store.listFavoriteTrackIds()).isEmpty,
+          reason: 'retry unfavorite persisted',
+        );
+        await pumpUntil(
+          tester,
+          () => find.text('取消收藏失败，请重试。').evaluate().isEmpty,
+          reason: 'successful retry clears the old error SnackBar',
+        );
+      } finally {
+        raw?.dispose();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        favorites.dispose();
+        await library.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'S2-04 rescanning through the library UI prunes replaced covers and keeps shared ones',
+    (WidgetTester tester) async {
+      final coverA = base64Decode(_coverPngRedBase64);
+      final coverB = base64Decode(_coverPngBlueBase64);
+      final library = await createS103Library(
+        count: 2,
+        persistent: true,
+        covers: <int, Uint8List>{0: coverA, 1: coverA},
+        coverMimes: const <int, String>{0: 'image/png', 1: 'image/png'},
+      );
+      final t1 = library.byTitle('静音曲 01');
+      final t2 = library.byTitle('静音曲 02');
+      final base1 = p.basename(library.pathFor(t1));
+      final base2 = p.basename(library.pathFor(t2));
+      final covers = <String, Uint8List?>{base1: coverA, base2: coverA};
+      Future<AudioMetadata> reader(
+        String absolutePath, {
+        required bool includeCover,
+      }) async {
+        final base = p.basename(absolutePath);
+        final cover = covers[base];
+        final known = base == base1 ? t1 : (base == base2 ? t2 : null);
+        return AudioMetadata(
+          title: known?.title,
+          artist: known?.artist,
+          album: known?.album,
+          year: 2025,
+          durationMs: library.durationByPath[absolutePath] ?? known?.durationMs,
+          sampleRate: 48000,
+          channels: 1,
+          bitDepth: 16,
+          coverBytes: cover,
+          coverMime: cover == null ? null : 'image/png',
+        );
+      }
+
+      final oldFiles = _coverFiles(library.store, t1);
+      expect(
+        oldFiles,
+        hasLength(4),
+        reason: 'shared cover original + 3 variants',
+      );
+      expect(oldFiles.every((file) => File(file).existsSync()), isTrue);
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: HomeShell(
+              storeFactory: () async => library.store,
+              prefsStore: library.prefs(),
+              audioBackend: FakeAudioBackend(durations: library.durationByPath),
+              metadataReader: reader,
+            ),
+          ),
+        );
+        await pumpUntil(
+          tester,
+          () => find.byKey(const Key('nav-library')).evaluate().isNotEmpty,
+          reason: 'shell ready',
+        );
+        await tester.tap(find.byKey(const Key('nav-library')));
+        await pumpUntil(tester, () {
+          final buttons = find.byKey(const Key('library-rescan-all'));
+          return buttons.evaluate().isNotEmpty &&
+              tester.widget<OutlinedButton>(buttons).onPressed != null;
+        }, reason: 'library home is ready to rescan');
+
+        // Rescan through the real LibraryHomeView button. A stale top-level
+        // cache file is dropped together with the prune pass, which proves
+        // the HomeShell callback actually ran before we assert what survived.
+        Future<void> rescanAndWait(
+          String probeName,
+          Future<bool> Function() trackCondition,
+        ) async {
+          final probe = File(p.join(library.coversDir.path, probeName));
+          probe.writeAsStringSync('stale');
+          await tester.tap(find.byKey(const Key('library-rescan-all')));
+          await tester.pump();
+          await _waitForStorage(
+            tester,
+            () async => !probe.existsSync() && await trackCondition(),
+            reason: 'rescan + prune ($probeName)',
+          );
+        }
+
+        // 1. t1 changes to cover B while t2 still references cover A.
+        covers[base1] = coverB;
+        // A rescan skips the metadata reader when size+mtime are unchanged, so
+        // touch the audio file like a real cover/tag edit would.
+        File(library.pathFor(t1)).writeAsBytesSync(silentWavBytes(4200));
+        await rescanAndWait('prune-probe-1.tmp', () async {
+          final track = await library.store.getTrack(t1.id);
+          if (track == null) return false;
+          final files = _coverFiles(library.store, track);
+          return files.isNotEmpty && files.intersection(oldFiles).isEmpty;
+        });
+        final newFilesB = _coverFiles(
+          library.store,
+          (await library.store.getTrack(t1.id))!,
+        );
+        expect(newFilesB, hasLength(4));
+        expect(newFilesB.intersection(oldFiles), isEmpty);
+        expect(newFilesB.every((file) => File(file).existsSync()), isTrue);
+        expect(
+          oldFiles.every((file) => File(file).existsSync()),
+          isTrue,
+          reason:
+              't2 still references cover A, so prune must keep all its files',
+        );
+        expect(
+          _coverFiles(library.store, (await library.store.getTrack(t2.id))!),
+          oldFiles,
+        );
+
+        // 2. t1 clears its cover; t2 still protects the shared old cover.
+        covers[base1] = null;
+        File(library.pathFor(t1)).writeAsBytesSync(silentWavBytes(4300));
+        await rescanAndWait('prune-probe-2.tmp', () async {
+          final track = await library.store.getTrack(t1.id);
+          return track != null && track.coverRelPath == null;
+        });
+        expect(
+          newFilesB.any((file) => File(file).existsSync()),
+          isFalse,
+          reason:
+              'clearing t1\'s cover lets prune remove original + variants B',
+        );
+        expect(
+          oldFiles.every((file) => File(file).existsSync()),
+          isTrue,
+          reason: 'cover A is still referenced by t2',
+        );
+
+        // 3. t2 clears too: the last reference is gone and the cache empties.
+        covers[base2] = null;
+        File(library.pathFor(t2)).writeAsBytesSync(silentWavBytes(4400));
+        await rescanAndWait('prune-probe-3.tmp', () async {
+          final track = await library.store.getTrack(t2.id);
+          return track != null && track.coverRelPath == null;
+        });
+        expect(
+          oldFiles.any((file) => File(file).existsSync()),
+          isFalse,
+          reason: 'the last cover reference was cleared, so prune removed it',
+        );
+        expect(library.coversDir.listSync().whereType<File>(), isEmpty);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();

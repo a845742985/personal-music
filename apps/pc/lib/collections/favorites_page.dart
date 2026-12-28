@@ -42,6 +42,11 @@ class _FavoritesPageState extends State<FavoritesPage> {
   bool _loading = true;
   String? _loadError;
   int _loadGeneration = 0;
+  bool _resolvingNewFavorites = false;
+  bool _resolveNewFavoritesAgain = false;
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>?
+  _favoriteErrorSnack;
+  bool _favoriteErrorOpen = false;
 
   @override
   void initState() {
@@ -107,6 +112,11 @@ class _FavoritesPageState extends State<FavoritesPage> {
         _loading = false;
         _loadError = null;
       });
+      // A favorite added elsewhere while this load was in flight was resolved
+      // into the list above (and then overwritten by the older snapshot).
+      // Merge the controller's current favorites back in; the resolve pass is
+      // serialized and deduplicates against [_tracks].
+      unawaited(_resolveNewFavorites());
     } catch (_) {
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
@@ -128,29 +138,86 @@ class _FavoritesPageState extends State<FavoritesPage> {
   /// A favorite added elsewhere (for example PlayerBar heart) may not be in
   /// the loaded list yet. Resolve and append those tracks without waiting for
   /// a page rebuild; the DB favorite write and the track row are independent.
+  ///
+  /// Passes are serialized: a notification arriving while a resolve is in
+  /// flight only schedules one extra pass, so a burst of toggles does not
+  /// fetch the same missing ID once per notification. Every pass re-reads the
+  /// controller's current IDs. A track unfavorited while its lookup is in
+  /// flight may remain cached in [_tracks], but rendering always filters by
+  /// the controller's live state, so it never reappears as a favorite row.
   Future<void> _resolveNewFavorites() async {
-    final known = _tracks.map((track) => track.id).toSet();
-    final missing = widget.favorites.favoriteIds
-        .where((id) => !known.contains(id))
-        .toList(growable: false);
-    if (missing.isEmpty) return;
-    final resolved = <LibraryTrack>[];
-    for (final id in missing) {
-      try {
-        final track = await widget.store.getTrack(id);
-        if (track != null) resolved.add(track);
-      } catch (_) {
-        // Best effort; a later notification or retry can resolve it.
-      }
+    if (_resolvingNewFavorites) {
+      _resolveNewFavoritesAgain = true;
+      return;
     }
-    if (!mounted || resolved.isEmpty) return;
-    setState(() {
-      final existing = _tracks.map((track) => track.id).toSet();
-      _tracks = <LibraryTrack>[
-        ..._tracks,
-        ...resolved.where((track) => !existing.contains(track.id)),
-      ];
-    });
+    _resolvingNewFavorites = true;
+    try {
+      do {
+        _resolveNewFavoritesAgain = false;
+        if (!mounted) return;
+        final known = _tracks.map((track) => track.id).toSet();
+        final missing = widget.favorites.favoriteIds
+            .where((id) => !known.contains(id))
+            .toList(growable: false);
+        if (missing.isEmpty) continue;
+        final resolved = <LibraryTrack>[];
+        for (final id in missing) {
+          try {
+            final track = await widget.store.getTrack(id);
+            if (track != null && mounted) resolved.add(track);
+          } catch (_) {
+            // Best effort; a later notification or retry can resolve it.
+          }
+        }
+        if (!mounted) return;
+        if (resolved.isEmpty) continue;
+        setState(() {
+          final existing = _tracks.map((track) => track.id).toSet();
+          _tracks = <LibraryTrack>[
+            ..._tracks,
+            ...resolved.where((track) => !existing.contains(track.id)),
+          ];
+        });
+      } while (_resolveNewFavoritesAgain && mounted);
+    } finally {
+      _resolvingNewFavorites = false;
+    }
+  }
+
+  /// The page owns the favorite toggle for its rows. When a row starts the
+  /// unfavorite the row unmounts immediately (optimistic hide), so its own
+  /// heart button can no longer show the failure SnackBar. This callback lives
+  /// on the still-mounted page state and reports the controller's rollback
+  /// message after the row has been restored.
+  Future<void> _toggleFavorite(LibraryTrack track) async {
+    final error = await widget.favorites.toggle(track.id);
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    if (error != null) {
+      messenger.hideCurrentSnackBar();
+      final controller = messenger.showSnackBar(
+        SnackBar(
+          content: Semantics(liveRegion: true, child: Text(error)),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      _favoriteErrorSnack = controller;
+      _favoriteErrorOpen = true;
+      unawaited(
+        controller.closed.then((_) {
+          if (!mounted) return;
+          if (identical(_favoriteErrorSnack, controller)) {
+            _favoriteErrorSnack = null;
+            _favoriteErrorOpen = false;
+          }
+        }),
+      );
+    } else if (_favoriteErrorOpen) {
+      // A successful retry must not leave the previous failure on screen.
+      messenger.hideCurrentSnackBar();
+      _favoriteErrorOpen = false;
+    }
   }
 
   List<LibraryTrack> _visibleTracks() => _tracks
@@ -320,6 +387,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
           playKey: ValueKey<String>('favorite-play-${track.id}'),
           favoriteKey: ValueKey<String>('favorite-heart-${track.id}'),
           onPlay: track.isMissing ? null : () => unawaited(_playTrack(track)),
+          onToggleFavorite: () => _toggleFavorite(track),
         );
       },
     );
