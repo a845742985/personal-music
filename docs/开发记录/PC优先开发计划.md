@@ -45,7 +45,7 @@
 - [x] **S1-06 播放页、心形（本地收藏）与＋号加歌单——功能通过（带范围限制）**：pc_core schema v5 `favorite_tracks`（无 FK；`listFavoriteTrackIds`/`setTrackFavorite`/`playlistIdsContainingTrack`；`invalidFavorite`；v1–v4→v5 保留旧数据；pc_core **209 tests**，+13）；Flutter `FavoritesController`（乐观本地同步+串行写+最新失败回滚到最后持久化值）与 `TrackFavoriteButton`（Semantics toggled/button、局部重建、失败 live SnackBar）接入 NowPlaying/PlayerBar/AllSongs/Playlist 行并跨页/重启同步；沉浸 NowPlaying（渐变/大封面/220ms 一次性入场，无歌词）+心形/添加到歌单、单模式按钮/transport/进度/音量；`add_to_playlist_dialog`（顶部当前曲、搜索、名称+曲数、已添加禁用、无歌单引导+新建焦点、无结果/清除、同弹层新建与默认名 `我的歌单`/`我的歌单 N`、1–60 校验、requestId 重试、点选立即加入+Toast、412 重载名称/成员态并重试、失败内联不关闭、保存中禁用+正在添加、Esc 新建回列表保留搜索、取消回焦＋号、Tab closedLoop）；不改队列/当前/进度/引擎、不重建播放页（State 同一实例）；心形焦点保持。测试：unit **15**（+6）、Windows 集成新增 7（3 心形 + 4 加歌单）、独立 QA `qa-s106` 见证据 §4。**限制**：无歌词/在线歌词匹配；PC 收藏/最近页按计划留 S2-04；无 App ＋号；真实 HTTP/多端 412 未验证（同 Store 外部写入模拟）；触发器失败注入仅收藏 INSERT/DELETE 与歌单 UPDATE/INSERT；收藏 load 失败静默空集无重试；Tab 循环/保存中挂起/动画帧计数/读屏全量未自动化；素材为合成静音 WAV + 真实 SQLite。证据：[PC 播放页心形与＋号 S1-06 验证](../evidence/2026-12-25-pc-now-playing-s1-06.md)。
 - [ ] **S1-07 真实曲库日常使用验收、补测试、更新估算；S1 退出门评审（真实 100+ 首曲库使用 1 天、PC1/3–8 证据、CI 绿）——未关闭（外部条件）**：真实个人 100+ 曲库使用 1 天、真实曲库演示走查与问题清单、远端 CI 绿需所有者/外部环境；当前自动化/本地证据与缺口见 [S1-07 状态](../evidence/2026-12-25-pc-s1-07-status.md)。不把合成库/自动化当真实验收，不标记通过。
 
-当前主线（2026-12-28 13:35 更新）：**S2（P2）在 PC-first 范围收口**——S2-01..S2-05 均带明确限制完成（S2-05 有条件通过，详见 §3.2）；**S1-07 外部门（真实用户曲库 1 天 + 远端 CI）未关闭**；**P3 进行中**：PC2 核心+UI、PC9-A/B、PC9 FRB、WB-B、WB FRB API、Windows 打包准备与 S2-05 文档已提交，PC9-C/UI、WB-A/WB-C/WB-D、真实发布演练与 S5 合规门禁未完成（§3.3）。
+当前主线（2026-12-28 17:00 更新）：**S2（P2）在 PC-first 范围收口**——S2-01..S2-05 均带明确限制完成（S2-05 有条件通过，详见 §3.2）；**S1-07 外部门（真实用户曲库 1 天 + 远端 CI）未关闭**；**P3 核心实现与自动化验证完成**——PC2、PC9-A..D/FRB、WB-A..D/FRB 适配、真实 Release 构建/安装器/静默安装卸载已提交，独立 QA `qa-p3-core` 抽测与复核结论 **0 P0/0 P1/1 P2（文档口径，已修）/8 P3**，最终干净全量 **140 passed + 2 skipped**；**P3/S5 门禁仍未全部通过**：S3-02 宿主 HTTP/`pm_client`/配对管理、真实手机/LAN、真实强杀/第二卷/ACL/磁盘满、真实 GitHub Release 更新、升级覆盖数据保留/启动已安装 exe/干净 Win11/签名、Android Gradle+Media3 FFmpeg、法务审核、release `--strict`/双端 `SHA256SUMS.txt` 与正式发布（§3.3）。
 
 ## 3.2 P2（S2）进度（2026-12-25 后续）
 
@@ -55,9 +55,9 @@
 - [x] **S2-04 PC 补齐与性能——有条件通过（2026-12-28，提交 d8af3d4；UI 修复 7468dd3）**：pc_core 封面 128/256/512 变体/失效/prune、schema v6 `recent_plays` 与 API、`image 4.15.1`（MIT）；3,000 首性能基线 [JSON](../evidence/2026-12-28-pc-s2-04-performance.json)（首扫 1.62 s、排序页面 p50 ≤2.14 ms、搜索 p50 ≤2.48 ms、保存手动顺序 p50 88.6 ms；合成夹具）；UI 收藏/最近页与封面变体接入；独立 QA P2（prune 未接线、收藏加载竞态、取消失败无提示）已修并加回归；修复后全量集成 84+2 passed/skipped 覆盖。**限制**：真实用户库、recent/封面 UI 性能与 DPR 选档、真实 HTTP 多端未验证。证据：[UI](../evidence/2026-12-28-pc-s2-04-ui.md)、[性能](../evidence/2026-12-28-pc-s2-04-performance.json)、[QA](../evidence/2026-12-28-pc-s2-04-qa.md)、[修复](../evidence/2026-12-28-pc-s2-04-ui-fixes.md)。
 - [x] **S2-05 片末验收与共享契约冻结——有条件通过（2026-12-28，提交 2bb0294）**：共享契约冻结草案/PC V1 状态盘点与 lead 口径已提交；冻结格式集合（mp3/flac/wav/ape/opus，`.ogg` 拒绝）、配对 token 仅内存、`apiVersion` 首个 wire 变更升 `s2-05`、lyrics 不进 V1、S3 库/歌单 HTTP 归 S3-02 等。**关闭依据**：干净 worktree @35ae2e7 全量 Windows 集成 **84 passed + 2 skipped**（exit 0，日志 `D:\toolchains\cache\logs\s2-final-full-integration.log`）；真实 Release 构建 @a913f39（`-Drive Q: -Release -PmVersion 0.4.0 -PmBuild 4`）exit 0，exe 版本 **0.4.0+4**、bundled sidecar 4 文件哈希与 pinned 一致；lead 复跑 Rust 128+5、pc_core 228/275、WB-B 173+5；修复后验证采用全量+lead 复跑替代独立 QA 复审。**未满足/限制**：S3-02 库/歌单/生产流 HTTP、`pm_client`、内嵌服务/配对管理未实现；S3-05 可直接开工，S3-01 需队列 JSON 向量，S3-02/03 需先补契约（S3 共享契约只部分可开工）；PC V1 全量自测待 P3；S1-07 外部条件仍开放。证据：[契约冻结](../design/2026-12-28-s2-05-shared-contract-freeze.md)、[状态盘点](../evidence/2026-12-28-pc-s2-05-status.md)。
 
-- 回归基线（2026-12-28 13:35）：Rust（WB-B 后）`cargo test --offline` **173 passed + 5 ignored**（lib 148 + bin 4 + 集成 tag_writeback 7 + writeback_probe 14），`--ignored`（sidecar）**5 passed**；`pm_contract` 14 / `pm_domain` 281 / `pm_update` 126（各自最后验证时点）；pc_core PC9-A 后 **275 passed**（PC9-C 后待复跑）；Flutter 单元 **30**、S2 全量 Windows 集成 **84 passed + 2 skipped**（@35ae2e7；2 个 opt-in 跳过）。120 文件查询/30 分钟队列 soak/真实输出证据保留。
+- 回归基线（2026-12-28 17:00 最终）：Rust `cargo test --offline` **173 passed + 5 ignored**（lib 148 + bin 4 + 集成 tag_writeback 7 + writeback_probe 14），`--ignored`（sidecar）**5 passed**，fmt/clippy 0；pc_core **492 passed**、`pm_contract` **25**、`pm_domain` **281**、`pm_update` **126**、Flutter 单元 **61**、无并行 GUI 的最终干净全量集成 @`5069038` **140 passed + 2 skipped**（2 个 opt-in 跳过）。120 文件查询/30 分钟队列 soak/真实输出证据保留。独立 QA：`qa-p3-core` 抽测 pc_core 492 / pm_contract 25 / apps unit 61 / 33 项跨层集成通过，0 P0/0 P1/1 P2/8 P3，报告 [P3 核心 QA](../evidence/2026-12-28-p3-core-qa.md)。
 
-## 3.3 P3 进度（2026-12-28 开工，进行中）
+## 3.3 P3 进度（2026-12-28：核心实现与自动化验证完成；门禁未全部通过）
 
 - [x] **PC2 更新核心与 UI（带限制）**：`packages/pm_update` 126 tests；PC 版本/构建 define、固定 GitHub HTTPS transport、首次说明/自动检查门禁、关于/更新状态、4 条离线法律文档、Esc/焦点回退接入；unit 30、`about_update_test` 10、受影响集成通过；提交 `b9df15e`/`35ae2e7`。未验证真实 GitHub/Release/默认浏览器。
 - [x] **PC9-A 数据底座**：schema v7 一次迁移（tracks 身份/版本/哈希、upload_settings/tasks、cover_stage、tag_write_jobs）、目录校验/任务存储/扫描排除/ingest；pc_core 275 tests；提交 `8960ce6`。
@@ -85,6 +85,6 @@
 ## 5. 当前不做/未验证（截至本计划建立时）
 
 - ~~尚未安装 MSVC/CMake~~（已解除）；~~真实音频引擎/UI/30 分钟~~已按 P0 证据完成（带限制）。
-- PC-first 状态（2026-12-28）：P1 S1-01..S1-06 完成（带限制）；S1-07 未关闭（真实个人 100+ 曲库日常使用/远端 CI 等外部条件）；P2 S2-01..S2-05 有条件通过（PC-first 范围，见 §3.2）；P3 进行中（见 §3.3）；S1-04 真实物理掉线/回插与真实同名多端点未验证。
+- PC-first 状态（2026-12-28 17:00）：P1 S1-01..S1-06 完成（带限制）；S1-07 未关闭（真实个人 100+ 曲库日常使用/远端 CI 等外部条件）；P2 S2-01..S2-05 有条件通过（PC-first 范围，见 §3.2）；P3 核心实现与自动化验证完成但 P3/S5 门禁未全部通过（见 §3.3 末尾与 QA 报告 [P3 核心 QA](../evidence/2026-12-28-p3-core-qa.md)）；S1-04 真实物理掉线/回插与真实同名多端点未验证。
 - Android 真机、LAN 手机端、防火墙与 CI 远端仍按之前记录未验证；APK/骨架只作为已保留的阶段性资产。
 - GitHub 远端推送仍阻塞；PC 开发可继续在本地提交，推送与远端 CI 属所有者解锁项。

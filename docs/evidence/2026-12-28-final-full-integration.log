@@ -1,0 +1,328 @@
+Resolving dependencies...
+Downloading packages...
+  sqlite3 2.9.4 (3.9.4 available)
+  sqlite3_flutter_libs 0.5.42 (0.6.0+eol available)
+  test_api 0.7.14 (0.7.16 available)
+  vector_math 2.4.3 (2.4.4 available)
+Got dependencies!
+4 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/about_update_test.dart
+Building Windows application...                                   446.5s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+00:00 +0: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/about_update_test.dart: first-run disclosure appears before any automatic request; Esc chooses manual only
+00:02 +1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/about_update_test.dart: unchecking the disclosure checkbox and confirming also schedules nothing
+00:03 +2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/about_update_test.dart: confirming the checked disclosure schedules exactly one auto check when the delay completes
+00:04 +3: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/about_update_test.dart: auto check shows a once-per-version non-focus snackbar; 查看 opens About and download uses the fixed Releases URL
+00:06 +4: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/about_update_test.dart: manual check covers the full status matrix, rate limits and inline errors
+00:08 +5: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/about_update_test.dart: checking and cooldown disable the button; a skipped cooldown shows 请稍候 N 秒
+00:10 +6: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/about_update_test.dart: automatic failure never notifies but records last auto check failure on the card
+00:11 +7: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/about_update_test.dart: auto check switch persists off across a controller rebuild and stops scheduling
+00:12 +8: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/about_update_test.dart: dev build shows 开发构建, never discloses or auto-checks, but manual checks work silently
+00:13 +9: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/about_update_test.dart: without an update controller no disclosure appears; About still shows identity, declarations and fixed repository link
+00:18 +10: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/about_update_test.dart: (tearDownAll)
+00:18 +10: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/add_to_playlist_test.dart
+Building Windows application...                                    31.2s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+00:50 +10: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/add_to_playlist_test.dart: S1-06 add-to-playlist empty state: create form focus/validation/default name/Toast without rebuilding Now Playing
+00:54 +11: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/add_to_playlist_test.dart: S1-06 add-to-playlist list: search/no-results/clear, already-added, cancel, create/back keeps search and add Toast
+00:56 +12: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/add_to_playlist_test.dart: S1-06 add-to-playlist 412: keeps dialog, reloads latest name/membership, retries without fake success
+00:57 +13: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/add_to_playlist_test.dart: S1-06 add-to-playlist generic failures stay open without fake success; add and create retry succeed
+00:59 +14: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/add_to_playlist_test.dart: (tearDownAll)
+00:59 +14: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/all_songs_big_library_test.dart
+Building Windows application...                                    22.8s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+01:23 +14: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/all_songs_big_library_test.dart: (setUpAll)
+01:23 +14: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/all_songs_big_library_test.dart: S1-02 big real-audio library: paging, natural/pinyin sort, search, locate
+BIGQUERY scan_added=120 total=120 titlePages=4 uniqueTitles=120 searchMatched=60 yearRange=2019-2023 locatedTitle=Track 60 anchor=14
+01:24 +15: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/all_songs_big_library_test.dart: (tearDownAll)
+01:24 +15: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/all_songs_follow_edit_test.dart
+Building Windows application...                                    28.1s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+01:53 +15: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/all_songs_follow_edit_test.dart: S1-02 current track locate, follow suspension and exclusion
+01:58 +16: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/all_songs_follow_edit_test.dart: S1-02 edit order draft, save, cancel, Esc, leave and conflict
+02:02 +17: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/all_songs_follow_edit_test.dart: (tearDownAll)
+02:02 +17: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/all_songs_playback_test.dart
+Building Windows application...                                    28.4s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+02:31 +17: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/all_songs_playback_test.dart: (setUpAll)
+02:31 +17: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/all_songs_playback_test.dart: S1-03 row playback builds a queue and makes the current track real
+02:33 +18: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/all_songs_playback_test.dart: (tearDownAll)
+02:33 +18: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/all_songs_ui_test.dart
+Building Windows application...                                    28.5s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+03:02 +18: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/all_songs_ui_test.dart: S1-02 navigation, sort, search, albums and pagination
+03:09 +19: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/all_songs_ui_test.dart: (tearDownAll)
+03:09 +19: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/ape_opus_playback_test.dart
+Building Windows application...                                    23.0s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+03:32 +19: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/ape_opus_playback_test.dart: (setUpAll)
+03:33 +19: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/ape_opus_playback_test.dart: S2-01 product path: APE and Opus are scanned with real FRB metadata and play through the real engine
+03:34 +20: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/ape_opus_playback_test.dart: (tearDownAll)
+03:34 +20: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/audio_bridge_smoke_test.dart
+Building Windows application...                                    24.2s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+03:59 +20: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/audio_bridge_smoke_test.dart: (setUpAll)
+03:59 +20: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/audio_bridge_smoke_test.dart: FRB bridge enumerates devices and renders the idle probe UI
+04:00 +21: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/audio_bridge_smoke_test.dart: (tearDownAll)
+04:00 +21: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/audio_probe_test.dart
+Building Windows application...                                    24.5s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+04:25 +21: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/audio_probe_test.dart: (setUpAll)
+04:25 +21: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/audio_probe_test.dart: PC probe plays, pauses, seeks, advances and stops via FRB
+04:27 +22: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/audio_probe_test.dart: (tearDownAll)
+04:27 +22: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/eq_real_audio_test.dart
+Building Windows application...                                    27.4s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+04:56 +22: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/eq_real_audio_test.dart: (setUpAll)
+04:56 +22: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/eq_real_audio_test.dart: S2-02 real engine: preset/toggle updates EQ without reopening the stream
+04:58 +23: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/eq_real_audio_test.dart: (tearDownAll)
+04:58 +23: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/eq_settings_test.dart
+Building Windows application...                                    26.0s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+05:25 +23: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/eq_settings_test.dart: S2-02 EQ dialog: defaults, focus/Esc and transport-free open/close
+05:27 +24: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/eq_settings_test.dart: S2-02 EQ presets/toggle apply without interrupting playback and persist shared state
+05:29 +25: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/eq_settings_test.dart: S2-02 EQ custom bands/preamp/reset and engine failure keep the last real state
+05:31 +26: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/eq_settings_test.dart: S2-02 EQ persists across restart and shares the PC1 output selection
+05:34 +27: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/eq_settings_test.dart: (tearDownAll)
+05:34 +27: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/favorites_recent_test.dart
+Building Windows application...                                    26.1s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+06:00 +27: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/favorites_recent_test.dart: S2-04 sidebar order/selection, edit-order leave guard and empty collection pages
+06:03 +28: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/favorites_recent_test.dart: S2-04 favorites page: order, stale ID notice, missing row, queue context and heart sync
+06:04 +29: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/favorites_recent_test.dart: S2-04 recent page: empty to first play, next auto-refresh, pause/resume not re-recorded, recent queue context
+06:05 +30: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/favorites_recent_test.dart: S2-04 PlaybackController records recent only for new successful sessions
+06:06 +31: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/favorites_recent_test.dart: S2-04 cover size variants in rows, PlayerBar, Now Playing, albums and playlists with original fallback
+06:07 +32: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/favorites_recent_test.dart: S2-04 favorites and recent pages: loading, injected error/retry, empty state and revision refresh
+06:08 +33: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/favorites_recent_test.dart: S2-04 deleting a playlist opened from favorites returns to favorites with unique selection
+06:09 +34: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/favorites_recent_test.dart: S2-04 favorites page: a stale initial load keeps favorites added or removed while it was pending
+06:10 +35: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/favorites_recent_test.dart: S2-04 favorites page: failed unfavorite restores the row and shows the error from the page
+06:10 +36: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/favorites_recent_test.dart: S2-04 favorites page: a real SQLite DELETE failure restores the row and shows the page error
+06:10 +37: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/favorites_recent_test.dart: S2-04 rescanning through the library UI prunes replaced covers and keeps shared ones
+06:11 +38: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/favorites_recent_test.dart: (tearDownAll)
+06:11 +38: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/library_big_scan_test.dart
+Building Windows application...                                    21.0s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+06:33 +38: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/library_big_scan_test.dart: (setUpAll)
+06:33 +38: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/library_big_scan_test.dart: S1-01 big real-audio library scan: 120 files, stable ids, missing/reappear
+BIGSCAN first added=120 updated=0 unchanged=0 missing=0 errors=1 tracks=120 covers=80
+BIGSCAN sample 001 - 曲目 1.MP3 | title=曲目 1 | artist=测试艺人 | album=中文专辑 | year=2019 | track=1 | durationMs=1254 | cover=image/jpeg
+BIGSCAN sample 005 - 曲目 5.flac | title=曲目 5 | artist=测试艺人 | album=PC Test Album | year=2023 | track=5 | durationMs=1226 | cover=image/jpeg
+BIGSCAN sample 009 - 曲目 9.wav | title=曲目 9 | artist=测试艺人 | album=PC Test Album | year=2022 | track=null | durationMs=1226 | cover=null
+BIGSCAN second added=0 updated=0 unchanged=120 missing=0 errors=1
+BIGSCAN missing added=0 updated=0 unchanged=119 missing=1 errors=1
+BIGSCAN restored added=0 updated=0 unchanged=120 missing=0 errors=1
+BIGSCAN done runs=4 uniqueIds=120 victimId=aea11a3f-bac1-4ba7-99dd-72c216924626
+06:34 +39: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/library_big_scan_test.dart: (tearDownAll)
+06:34 +39: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/library_default_store_test.dart
+Building Windows application...                                    25.0s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+07:00 +39: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/library_default_store_test.dart: (setUpAll)
+07:00 +39: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/library_default_store_test.dart: default LibraryPage opens the app-data sqlite library and shows empty state
+07:00 +40: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/library_default_store_test.dart: (tearDownAll)
+07:00 +40: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/library_scan_test.dart
+Building Windows application...                                    21.1s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+07:22 +40: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/library_scan_test.dart: (setUpAll)
+07:22 +40: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/library_scan_test.dart: S1-01 real metadata scan, stable IDs, missing/reappear, root rules
+07:23 +41: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/library_scan_test.dart: (tearDownAll)
+07:23 +41: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/library_ui_test.dart
+Building Windows application...                                    25.4s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+07:49 +41: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/library_ui_test.dart: (setUpAll)
+07:49 +41: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/library_ui_test.dart: S1-01 library UI lists scanned tracks and rescans with missing state
+07:50 +42: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/library_ui_test.dart: (tearDownAll)
+07:50 +42: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/now_playing_favorites_test.dart
+Building Windows application...                                    26.1s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+08:17 +42: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/now_playing_favorites_test.dart: S1-06 Now Playing heart: local favorite, focus/progress preserved, cross-page sync and restart persistence
+08:21 +43: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/now_playing_favorites_test.dart: S1-06 heart write failures roll back and show a live message; retry succeeds
+08:22 +44: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/now_playing_favorites_test.dart: S1-06 playlist row heart syncs with PlayerBar and never starts playback
+08:23 +45: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/now_playing_favorites_test.dart: (tearDownAll)
+08:23 +45: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_device_test.dart
+Building Windows application...                                    25.9s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+08:49 +45: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_device_test.dart: S1-04 settings lists follow/active endpoints and persists explicit
+08:52 +46: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_device_test.dart: S1-04 follow auto-switches a playing stream preserving progress
+08:53 +47: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_device_test.dart: S1-04 explicit switch while playing shows busy, keeps progress, ignores default changes
+08:55 +48: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_device_test.dart: S1-04 explicit loss pauses without fallback; same ID re-plug only restores binding
+08:58 +49: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_device_test.dart: S1-04 startup with unavailable explicit device never builds a stream; follow selection stays paused
+08:59 +50: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_device_test.dart: S1-04 follow with no default pauses and does not autoplay when default returns
+09:02 +51: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_device_test.dart: S1-04 failed explicit switch rolls back to previous device with inline error
+09:03 +52: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_device_test.dart: S1-04 explicit selection survives HomeShell rebuild and starts only on Play
+09:04 +53: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_device_test.dart: S1-04 QA P1: follow recovers to the new default after a failed manual switch
+09:04 +54: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_device_test.dart: S1-04 QA P2: one transient no-default snapshot does not pause follow
+09:04 +55: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_device_test.dart: (tearDownAll)
+09:04 +55: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_real_audio_test.dart
+Building Windows application...                                    28.0s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+09:33 +55: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_real_audio_test.dart: (setUpAll)
+09:33 +55: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_real_audio_test.dart: S1-04 real COM endpoints + real engine explicit switch and follow round-trip
+REAL_OUTPUT endpoints=6 default=wasapi:{0.0.0.00000000}.{9149c9d6-f26b-4785-868e-33b331303b2b} listener=true revision=0 error=""
+REAL_ENDPOINT name=扬声器 (Steam Streaming Speakers) adapter=Steam Streaming Speakers container={00000000-0000-0000-ffff-ffffffffffff} default=false id=wasapi:{0.0.0.00000000}.{145adcf4-01f9-44be-b412-4a9b6be0de72}
+REAL_ENDPOINT name=MG27Q (NVIDIA High Definition Audio) adapter=NVIDIA High Definition Audio container={be055cd6-6e44-5805-a6a9-d7a25c0613c7} default=false id=wasapi:{0.0.0.00000000}.{3d6d0a53-df59-4b24-aa95-45a711ae43f3}
+REAL_ENDPOINT name=扬声器 (Steam Streaming Microphone) adapter=Steam Streaming Microphone container={00000000-0000-0000-ffff-ffffffffffff} default=false id=wasapi:{0.0.0.00000000}.{5c9b74ab-f87c-461b-80c1-16c61c225c6e}
+REAL_ENDPOINT name=扬声器 (USBAudio2.0) adapter=USBAudio2.0 container={bed92059-b3ba-5a3f-8c60-dd7d0685361e} default=true id=wasapi:{0.0.0.00000000}.{9149c9d6-f26b-4785-868e-33b331303b2b}
+REAL_ENDPOINT name=ARZOPA (NVIDIA High Definition Audio) adapter=NVIDIA High Definition Audio container={c56c2e1f-f0a7-57d2-94fc-5043b13528bc} default=false id=wasapi:{0.0.0.00000000}.{9f81433f-06b1-4036-8742-19147d9eb02e}
+REAL_ENDPOINT name=扬声器 (HECATE GM500) adapter=HECATE GM500 container={ee2d93d7-c19a-5fb5-b0db-84f759be4a8e} default=false id=wasapi:{0.0.0.00000000}.{c1a1d098-7e04-4d13-b74b-b8f5123273e3}
+REAL_TARGET name=扬声器 (HECATE GM500) id=wasapi:{0.0.0.00000000}.{c1a1d098-7e04-4d13-b74b-b8f5123273e3}
+REAL_OUTPUT_RESULT default=扬声器 (USBAudio2.0) target=扬声器 (HECATE GM500) positionBefore=1172 positionAfterExplicit=1472 finalState=playing finalDevice=扬声器 (USBAudio2.0)
+09:36 +56: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_real_audio_test.dart: (tearDownAll)
+09:36 +56: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_real_default_switch_test.dart
+Building Windows application...                                    29.0s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+10:06 +56: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_real_default_switch_test.dart: (setUpAll)
+10:06 +56: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_real_default_switch_test.dart: S1-04 real Windows default change drives follow switch and COM revision
+10:06 +56 ~1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/output_real_default_switch_test.dart: (tearDownAll)
+10:06 +56 ~1: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_queue_modes_test.dart
+Building Windows application...                                    28.7s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+10:36 +56 ~1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_queue_modes_test.dart: S1-03 empty/single queue, mode menu, repeatOne and end stop
+10:39 +57 ~1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_queue_modes_test.dart: S1-03 full queue context, queue editing, transport, seek and volume
+10:40 +58 ~1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_queue_modes_test.dart: S1-03 multi-track mode switch, auto-advance and shuffle keeps queue
+10:42 +59 ~1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_queue_modes_test.dart: S1-03 restart restores queue/current/progress/mode/volume paused
+10:44 +60 ~1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_queue_modes_test.dart: S1-03 basic now-playing page: one mode button, transport, Esc focus
+10:46 +61 ~1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_queue_modes_test.dart: S1-03 missing queue rows are skipped with a toast
+10:47 +62 ~1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_queue_modes_test.dart: S1-03 no playable queue stops with the required message
+10:48 +63 ~1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_queue_modes_test.dart: S1-03 pending auto-end does not skip a queued manual next
+10:50 +64 ~1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_queue_modes_test.dart: S1-03 restore filters unknown ids and resets orphaned progress
+10:50 +65 ~1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_queue_modes_test.dart: (tearDownAll)
+10:50 +65 ~1: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_real_audio_test.dart
+Building Windows application...                                    28.7s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+11:19 +65 ~1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_real_audio_test.dart: (setUpAll)
+11:19 +65 ~1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_real_audio_test.dart: S1-03 real engine: queue, natural advance, pause/resume, next/prev
+11:25 +66 ~1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_real_audio_test.dart: S1-03 real engine restart restores paused queue/current/progress/mode
+11:28 +67 ~1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_real_audio_test.dart: (tearDownAll)
+11:28 +67 ~1: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_soak_test.dart
+Building Windows application...                                    28.6s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+11:58 +67 ~1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_soak_test.dart: (setUpAll)
+11:58 +67 ~1: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_soak_test.dart: S1-03 continuous queue playback soak (repeatAll, silent audio)
+11:58 +67 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playback_soak_test.dart: (tearDownAll)
+11:58 +67 ~2: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_edge_persistence_test.dart
+Building Windows application...                                    28.8s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+12:27 +67 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_edge_persistence_test.dart: S1-05 PC7 save form validates names/description and trims on success
+12:29 +68 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_edge_persistence_test.dart: S1-05 PC8 add songs 412 revalidates selection and retries
+12:31 +69 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_edge_persistence_test.dart: S1-05 empty playlist and missing track behavior
+12:32 +70 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_edge_persistence_test.dart: S1-05 playlist edits persist across store reopen/HomeShell rebuild
+12:34 +71 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_edge_persistence_test.dart: S1-05 write failure keeps edit input inline and retry succeeds
+12:35 +72 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_edge_persistence_test.dart: S1-05 external deletion in edit/add/delete dialogs stops invalid retries
+12:37 +73 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_edge_persistence_test.dart: S1-05 playlist load failure retries; sidebar re-click reloads and clears banner
+12:38 +74 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_edge_persistence_test.dart: (tearDownAll)
+12:38 +74 ~2: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_edit_add_test.dart
+Building Windows application...                                    28.8s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+13:07 +74 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_edit_add_test.dart: S1-05 PC8 playlist detail: play all, add songs search/order/already-added, selection order
+13:11 +75 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_edit_add_test.dart: S1-05 PC8 edit info: validation, dirty discard, save, 412 reload and retry
+13:13 +76 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_edit_add_test.dart: (tearDownAll)
+13:13 +76 ~2: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_queue_save_test.dart
+Building Windows application...                                    28.2s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+13:42 +76 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_queue_save_test.dart: S1-05 PC7 save queue as playlist: dedupe, cancel/Esc, view, preserve playback
+13:45 +77 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_queue_save_test.dart: S1-05 queue save default name takes next ordinal and barrier cancels without creating
+13:46 +78 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_queue_save_test.dart: S1-05 queue save failure retains input and retry creates once
+13:47 +79 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_queue_save_test.dart: (tearDownAll)
+13:47 +79 ~2: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_remove_delete_test.dart
+Building Windows application...                                    27.9s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+14:15 +79 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_remove_delete_test.dart: S1-05 PC8 single remove: immediate, undo at original position, undo conflict reload
+14:19 +80 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_remove_delete_test.dart: S1-05 PC8 batch remove: selection mode, confirm cancel, 412 revalidate and retry
+14:21 +81 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_remove_delete_test.dart: S1-05 PC8 delete: more menu, conflict error stays, retry removes only playlist and falls back
+14:22 +82 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_remove_delete_test.dart: S1-05 sidebar playlist menus: edit info from sidebar then delete selected
+14:25 +83 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_remove_delete_test.dart: S1-05 leaving the playlist dismisses the undo snackbar
+14:27 +84 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/playlist_remove_delete_test.dart: (tearDownAll)
+14:27 +84 ~2: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/tag_write_platform_frb_test.dart
+Building Windows application...                                    22.6s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+14:50 +84 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/tag_write_platform_frb_test.dart: (setUpAll)
+WB_FRB_TEST_DRIVES=D:true E:true
+14:50 +84 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/tag_write_platform_frb_test.dart: FRB capabilities: five writable formats and unsupported .ogg
+WB_FRB_TEST_TMP_ROOT=D:\toolchains\cache\pm9-frb-test-tmp\pm-wb-frb-caps-c5744bf
+14:50 +85 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/tag_write_platform_frb_test.dart: FRB capabilities: missing path mapping and GBK-suspected MP3 read-only gate
+14:51 +86 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/tag_write_platform_frb_test.dart: FRB writeTemp: Chinese text, clear and preserved fields across five formats
+14:51 +87 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/tag_write_platform_frb_test.dart: FRB writeTemp: cover keep/set/remove, readWrittenCover and error mapping
+14:51 +88 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/tag_write_platform_frb_test.dart: FRB replaceTarget and rollback: diagnostics, backup hashes, failure mapping
+14:51 +89 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/tag_write_platform_frb_test.dart: FRB fs helpers: sha256File, fileIdentity, freeBytes and probeDirectory parity
+14:51 +90 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/tag_write_platform_frb_test.dart: TagWriteService end-to-end with FrbTagWritePlatform: snapshot, apply, replay, 412, recover
+14:52 +91 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/tag_write_platform_frb_test.dart: (tearDownAll)
+14:52 +91 ~2: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_platform_frb_test.dart
+Building Windows application...                                    22.3s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+15:15 +91 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_platform_frb_test.dart: (setUpAll)
+FRB_TEST_DRIVES=D:true E:true
+15:15 +91 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_platform_frb_test.dart: FRB probeDirectory: fixed/canonical/free space and error mapping
+FRB_TEST_TMP_ROOT=D:\
+15:15 +92 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_platform_frb_test.dart: FRB fileIdentity + sha256File over real temporary files
+15:15 +93 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_platform_frb_test.dart: FRB moveNoReplace: move, existing target, failed, cross volume
+FRB_CROSS_VOLUME=executed D:->E: status=crossVolume
+15:15 +94 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_platform_frb_test.dart: FRB write-back primitives: replaceFileWithBackup and rollback
+15:15 +95 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_platform_frb_test.dart: FRB inspectUpload: five fixtures accepted, mismatch/garbage/.ogg rejected
+15:15 +96 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_platform_frb_test.dart: FRB knownMusicDirectory returns a safe absolute path or null
+FRB_KNOWN_MUSIC_DIRECTORY=set length=20
+15:15 +97 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_platform_frb_test.dart: (tearDownAll)
+15:15 +97 ~2: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart
+Building Windows application...                                    28.1s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+15:44 +97 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: PC9-D no platform: media section says unavailable and existing settings stay usable
+15:45 +98 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: PC9-D default upload dir without roots shows KnownFolder path as not created
+15:46 +99 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: PC9-D change flow: picker cancel, validation error dialog, insideRoot reuse and focus return
+15:48 +100 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: PC9-D newRoot: warnings, save, background rescan, and old task target stays unchanged
+15:49 +101 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: PC9-D save failure stays inline in the dialog and writes nothing
+15:50 +102 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: PC9-D startup recovery converges a crashed merging task before the settings task list
+15:51 +103 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: PC9-D real service: receiving abort, expired cleanup at startup, row cleanup
+15:52 +104 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: PC9-D real service: merging re-ingest success, duplicate, folder open and failure row
+15:54 +105 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: PC9-D startup recovery failure is visible, retryable and blocks the task list until retried
+15:55 +106 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: PC9-D task list waits for in-flight startup recovery before cleanup and rows
+15:56 +107 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: PC9-D default upload dir with an existing root is not created and disables open-folder
+15:56 +108 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: PC9-D newRoot background rescan failure is inline and keeps the saved directory
+15:57 +109 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: PC9-D abort failure keeps the row, disables while in flight, and a retry succeeds
+15:58 +110 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: PC9-D refresh rereads tasks added elsewhere and updates the count badge
+15:59 +111 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: PC9-D completed task open-folder failure shows a fallback error and keeps the row
+15:59 +112 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: PC9-D task whose library root disappeared shows the unavailable-target hint
+16:00 +113 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: PC9-D merging complete failure from a missing temp keeps the row with mapped error
+16:01 +114 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/upload_ui_test.dart: (tearDownAll)
+16:01 +114 ~2: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_crosslayer_test.dart
+Building Windows application...                                    22.8s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+16:25 +114 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_crosslayer_test.dart: (setUpAll)
+WB_C_TEST_DRIVES=D:true E:true
+16:25 +114 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_crosslayer_test.dart: WB-C five formats: mp3 text+cover set/keep/remove/clear, readback, DB keys, rescan unchanged
+16:26 +115 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_crosslayer_test.dart: WB-C five formats: flac text+cover set/keep/remove/clear, readback, DB keys, rescan unchanged
+16:26 +116 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_crosslayer_test.dart: WB-C five formats: wav text+cover set/keep/remove/clear, readback, DB keys, rescan unchanged
+16:27 +117 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_crosslayer_test.dart: WB-C five formats: ape text+cover set/keep/remove/clear, readback, DB keys, rescan unchanged
+16:28 +118 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_crosslayer_test.dart: WB-C five formats: opus text+cover set/keep/remove/clear, readback, DB keys, rescan unchanged
+16:28 +119 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_crosslayer_test.dart: WB-C 412 stale version has no side effects; completed replay and requestId conflict
+16:28 +120 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_crosslayer_test.dart: WB-C same-track concurrent applies: one succeeds, the other gets 412, single write
+16:28 +121 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_crosslayer_test.dart: WB-C external file change -> 409 TRACK_CHANGED_EXTERNALLY (size/mtime and FILE_ID_INFO), rescan heals version
+16:29 +122 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_crosslayer_test.dart: WB-C .ogg is read-only: NOT_WRITABLE/UNSUPPORTED_FORMAT, file and DB untouched
+16:29 +123 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_crosslayer_test.dart: WB-C GBK-suspicious MP3 is read-only: ENCODING_SUSPECTED gate blocks text and cover writes
+16:29 +124 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_crosslayer_test.dart: WB-C cover stage TTL with injected clock: valid before expiry, expired -> 410, recover cleans, new stage works
+16:29 +125 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_crosslayer_test.dart: WB-C scan/writeback mutex: rescan queued during apply runs after it and sees the new file (unchanged=5)
+16:30 +126 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_crosslayer_test.dart: WB-C scan/writeback mutex: gated scan holds the queue, queued apply with old version gets 412, no stale write
+16:30 +127 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_crosslayer_test.dart: WB-C limits: cross-volume, real process kill, real ACL and real disk-full are not_executed
+WB_C_NOT_EXECUTED cross_volume=not_executed reason=no_second_library_volume_used_by_the_service D_writable=true E_writable=true
+WB_C_NOT_EXECUTED real_process_terminate=not_executed reason=checkpoints_seeded_and_store_reopened_but_no_TerminateProcess substitute=replace_after_checkpoint_A_and_commit_before_cleanup_B
+WB_C_NOT_EXECUTED real_acl_readonly=not_executed reason=no_readonly_ACL_or_sharing_violation_constructed
+WB_C_NOT_EXECUTED real_disk_full=not_executed reason=freeBytes_small_is_injected_via_wrapper_not_a_filled_volume
+16:30 +128 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_crosslayer_test.dart: (tearDownAll)
+16:30 +128 ~2: loading D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_fault_recovery_test.dart
+Building Windows application...                                    22.6s
+√ Built build\windows\x64\runner\Debug\personal_music_pc.exe
+16:53 +128 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_fault_recovery_test.dart: (setUpAll)
+WB_C_TEST_DRIVES=D:true E:true
+16:53 +128 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_fault_recovery_test.dart: WB-C fault writeTemp: before/after real write keeps original+DB, releases stage, cleans temp; failed replay not retried
+16:54 +129 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_fault_recovery_test.dart: WB-C fault writeTemp result/readback tampering -> READBACK_MISMATCH, no replace, target/DB intact
+16:54 +130 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_fault_recovery_test.dart: WB-C fault replaceTarget: throw, no-op success, wrong content -> rollback; original/DB stay intact
+16:55 +131 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_fault_recovery_test.dart: WB-C fault replaceTarget perform-then-throw: target hash classifies as written and forward-rolls to success
+16:55 +132 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_fault_recovery_test.dart: WB-C fault freeBytes small: DISK_FULL before job/temp, no side effects, stage reusable
+16:55 +133 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_fault_recovery_test.dart: WB-C fault fileIdentity null: degraded hash/size path succeeds, records SHA, and a later apply backfills identity
+16:55 +134 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_fault_recovery_test.dart: WB-C fault rollback fails: job stays rolling_back ambiguous; recover after restart restores original and is idempotent
+16:56 +135 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_fault_recovery_test.dart: WB-C recovery checkpoint A (ReplaceFileW done, DB old): reopen+recover forward-rolls once, replay works, idempotent
+16:56 +136 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_fault_recovery_test.dart: WB-C recovery checkpoint B (DB committed, cleanup pending): reopen+recover completes without another version bump, idempotent
+16:56 +137 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_fault_recovery_test.dart: WB-C recovery: unknown target + missing backup stays replacing + RECOVERY_AMBIGUOUS, retains files
+16:56 +138 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_fault_recovery_test.dart: WB-C recovery: path-escaping journal row is ambiguous and never touches decoy/target files
+16:57 +139 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_fault_recovery_test.dart: WB-C recovery: unknown target + original backup -> rollback after reopen, idempotent, track writable again
+16:57 +140 ~2: D:/toolchains/cache/pm-final-20261228/apps/pc/integration_test/wb_c_fault_recovery_test.dart: (tearDownAll)
+16:57 +140 ~2: All tests passed!
