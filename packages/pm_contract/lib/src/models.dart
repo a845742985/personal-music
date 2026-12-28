@@ -87,6 +87,8 @@ class ServerCapabilities {
     this.bearerAuth = true,
     this.byteRanges = true,
     this.etag = true,
+    this.upload = false,
+    this.tagEdit = false,
   });
 
   final bool pairing;
@@ -94,18 +96,28 @@ class ServerCapabilities {
   final bool byteRanges;
   final bool etag;
 
+  /// The upload endpoints are mounted and usable. Absent in old servers, which
+  /// clients must treat as `false`.
+  final bool upload;
+
+  /// Tag editing endpoints are available. No write-back service is mounted in
+  /// this revision, so the server advertises `false`.
+  final bool tagEdit;
+
   Map<String, Object?> toJson() => <String, Object?>{
     'pairing': pairing,
     'bearerAuth': bearerAuth,
     'byteRanges': byteRanges,
     'etag': etag,
+    'upload': upload,
+    'tagEdit': tagEdit,
   };
 
   factory ServerCapabilities.fromJson(Object? json) {
     if (json is! Map<String, Object?>) {
       throw const FormatException('capabilities must be a JSON object.');
     }
-    bool read(String key) {
+    bool readRequired(String key) {
       final value = json[key];
       if (value is! bool) {
         throw FormatException('capabilities.$key must be a boolean.');
@@ -113,11 +125,22 @@ class ServerCapabilities {
       return value;
     }
 
+    bool readOptional(String key) {
+      final value = json[key];
+      if (value == null) return false;
+      if (value is! bool) {
+        throw FormatException('capabilities.$key must be a boolean.');
+      }
+      return value;
+    }
+
     return ServerCapabilities(
-      pairing: read('pairing'),
-      bearerAuth: read('bearerAuth'),
-      byteRanges: read('byteRanges'),
-      etag: read('etag'),
+      pairing: readRequired('pairing'),
+      bearerAuth: readRequired('bearerAuth'),
+      byteRanges: readRequired('byteRanges'),
+      etag: readRequired('etag'),
+      upload: readOptional('upload'),
+      tagEdit: readOptional('tagEdit'),
     );
   }
 }

@@ -1679,6 +1679,66 @@ class LibraryStore {
     });
   }
 
+  /// Lowers a receiving task's persisted offset to [offsetBytes] without
+  /// advancing it. Used only by upload recovery and chunk repair when the
+  /// `.part` file is shorter than the stored offset (or missing). The offset
+  /// may stay the same or decrease; advancing still goes through
+  /// [updateUploadTaskOffset] after bytes are flushed.
+  ///
+  /// Refreshes updated_at and expires_at (now + 24h) unless [expiresAt] is
+  /// given, matching [updateUploadTaskOffset]. Throws
+  /// [UploadErrorCode.uploadTaskNotFound] for unknown tasks,
+  /// [UploadErrorCode.uploadStateConflict] unless receiving, and
+  /// [UploadErrorCode.invalidUploadTask] when [offsetBytes] is negative,
+  /// greater than the stored offset or greater than sizeBytes.
+  Future<UploadTask> repairUploadTaskOffset(
+    String taskId, {
+    required int offsetBytes,
+    DateTime? now,
+    DateTime? expiresAt,
+  }) {
+    return _serialized(() async {
+      final nowUtc = _utcNowOr(now);
+      return _db.transaction(() async {
+        final row = await _getUploadTaskRow(taskId);
+        if (row == null) {
+          throw const UploadException(
+            'Upload task not found.',
+            code: UploadErrorCode.uploadTaskNotFound,
+          );
+        }
+        final state = _taskState(row.state);
+        if (state != UploadTaskState.receiving) {
+          throw const UploadException(
+            'Upload task is not receiving.',
+            code: UploadErrorCode.uploadStateConflict,
+          );
+        }
+        if (offsetBytes < 0 ||
+            offsetBytes > row.offsetBytes ||
+            offsetBytes > row.sizeBytes) {
+          throw const UploadException(
+            'Repaired offset must be between 0 and the stored offset.',
+            code: UploadErrorCode.invalidUploadTask,
+          );
+        }
+        final nextExpires = expiresAt == null
+            ? nowUtc.add(uploadReceivingTtl)
+            : _utcSecond(expiresAt);
+        await (_db.update(
+          _db.uploadTasks,
+        )..where((t) => t.id.equals(taskId))).write(
+          UploadTasksCompanion(
+            offsetBytes: Value(offsetBytes),
+            updatedAt: Value(nowUtc),
+            expiresAt: Value(nextExpires),
+          ),
+        );
+        return _mapUploadTask((await _getUploadTaskRow(taskId))!);
+      });
+    });
+  }
+
   /// Persists the final target name and transitions receiving -> merging in
   /// one transaction (the target must be persisted before any rename). The
   /// task must be fully received (offsetBytes == sizeBytes).
@@ -1741,6 +1801,73 @@ class LibraryStore {
         )..where((t) => t.id.equals(taskId))).write(
           UploadTasksCompanion(
             state: Value(UploadTaskState.merging.name),
+            targetRelPath: Value<String?>(targetRelPath),
+            errorCode: const Value<String?>(null),
+            errorMessage: const Value<String?>(null),
+            updatedAt: Value(nowUtc),
+            expiresAt: Value(nextExpires),
+          ),
+        );
+        return _mapUploadTask((await _getUploadTaskRow(taskId))!);
+      });
+    });
+  }
+
+  /// Updates the final target of a task that is already `merging` (rename
+  /// collision retry and crash recovery). Target validation matches
+  /// [setUploadTaskMerging]: a safe audio relative path directly inside the
+  /// task's destination directory. Clears retryable error fields and refreshes
+  /// expires_at to now + 7d. Other states throw
+  /// [UploadErrorCode.uploadStateConflict].
+  Future<UploadTask> updateUploadTaskMergingTarget(
+    String taskId, {
+    required String targetRelPath,
+    DateTime? now,
+  }) {
+    return _serialized(() async {
+      final nowUtc = _utcNowOr(now);
+      if (!isSafeUploadTargetRelPath(targetRelPath)) {
+        throw const UploadException(
+          'targetRelPath is not a safe audio path.',
+          code: UploadErrorCode.invalidUploadTask,
+        );
+      }
+      return _db.transaction(() async {
+        final row = await _getUploadTaskRow(taskId);
+        if (row == null) {
+          throw const UploadException(
+            'Upload task not found.',
+            code: UploadErrorCode.uploadTaskNotFound,
+          );
+        }
+        final state = _taskState(row.state);
+        if (state != UploadTaskState.merging) {
+          throw const UploadException(
+            'Upload task is not merging.',
+            code: UploadErrorCode.uploadStateConflict,
+          );
+        }
+        final expectedPrefix = row.destinationRelDir.isEmpty
+            ? ''
+            : '${row.destinationRelDir}/';
+        if (!targetRelPath.startsWith(expectedPrefix)) {
+          throw const UploadException(
+            'targetRelPath is outside the upload destination directory.',
+            code: UploadErrorCode.invalidUploadTask,
+          );
+        }
+        final leaf = targetRelPath.substring(expectedPrefix.length);
+        if (leaf.isEmpty || leaf.contains('/')) {
+          throw const UploadException(
+            'targetRelPath must name a file directly inside the upload directory.',
+            code: UploadErrorCode.invalidUploadTask,
+          );
+        }
+        final nextExpires = nowUtc.add(uploadTerminalRetention);
+        await (_db.update(
+          _db.uploadTasks,
+        )..where((t) => t.id.equals(taskId))).write(
+          UploadTasksCompanion(
             targetRelPath: Value<String?>(targetRelPath),
             errorCode: const Value<String?>(null),
             errorMessage: const Value<String?>(null),

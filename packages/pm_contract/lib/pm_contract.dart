@@ -7,3 +7,4 @@ library;
 export 'src/api.dart';
 export 'src/error_codes.dart';
 export 'src/models.dart';
+export 'src/upload.dart';

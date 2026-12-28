@@ -12,6 +12,23 @@ abstract final class ApiErrorCodes {
   static const String trackNotFound = 'TRACK_NOT_FOUND';
   static const String rangeNotSatisfiable = 'RANGE_NOT_SATISFIABLE';
   static const String internalError = 'INTERNAL_ERROR';
+
+  // Upload protocol (S2-05 / PC9).
+  static const String uploadInvalidFileName = 'UPLOAD_INVALID_FILE_NAME';
+  static const String uploadForbiddenRemote = 'UPLOAD_FORBIDDEN_REMOTE';
+  static const String uploadNotFound = 'UPLOAD_NOT_FOUND';
+  static const String uploadRequestConflict = 'UPLOAD_REQUEST_CONFLICT';
+  static const String uploadStateConflict = 'UPLOAD_STATE_CONFLICT';
+  static const String uploadDirUnavailable = 'UPLOAD_DIR_UNAVAILABLE';
+  static const String uploadIncomplete = 'UPLOAD_INCOMPLETE';
+  static const String uploadRequestInProgress = 'UPLOAD_REQUEST_IN_PROGRESS';
+  static const String uploadExpired = 'UPLOAD_EXPIRED';
+  static const String lengthRequired = 'LENGTH_REQUIRED';
+  static const String uploadUnsupportedMedia = 'UPLOAD_UNSUPPORTED_MEDIA';
+  static const String uploadOffsetMismatch = 'UPLOAD_OFFSET_MISMATCH';
+  static const String uploadChecksumMismatch = 'UPLOAD_CHECKSUM_MISMATCH';
+  static const String uploadIoError = 'UPLOAD_IO_ERROR';
+  static const String uploadInsufficientSpace = 'UPLOAD_INSUFFICIENT_SPACE';
 }
 
 /// Error envelope returned for every non-success JSON response.

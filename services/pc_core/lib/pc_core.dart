@@ -14,4 +14,5 @@ export 'src/server.dart';
 export 'src/upload/upload_dir_validation.dart';
 export 'src/upload/upload_models.dart';
 export 'src/upload/upload_platform.dart';
+export 'src/upload/upload_service.dart';
 export 'src/upload/upload_store.dart';

@@ -11,6 +11,8 @@ import 'config.dart';
 import 'media.dart';
 import 'pairing.dart';
 import 'range.dart';
+import 'upload/upload_models.dart';
+import 'upload/upload_service.dart';
 
 /// Shelf-based PC core service for the S0-06 pairing and Range probe.
 class PcCoreServer {
@@ -18,12 +20,19 @@ class PcCoreServer {
     required this.config,
     void Function(String line)? logSink,
     DateTime Function()? now,
+    UploadService? uploadService,
+    UploadRemoteAddressResolver? uploadRemoteAddressResolver,
   }) : _logSink = logSink ?? _defaultLogSink,
-       _now = now ?? DateTime.now;
+       _now = now ?? DateTime.now,
+       _uploadService = uploadService,
+       _uploadRemoteAddressResolver =
+           uploadRemoteAddressResolver ?? defaultUploadRemoteAddressResolver;
 
   final ServiceConfig config;
   final void Function(String line) _logSink;
   final DateTime Function() _now;
+  final UploadService? _uploadService;
+  final UploadRemoteAddressResolver _uploadRemoteAddressResolver;
 
   HttpServer? _httpServer;
   TrackRepository? _tracks;
@@ -54,6 +63,10 @@ class PcCoreServer {
       lockDuration: config.lockDuration,
       now: _now,
     );
+    final uploadService = _uploadService;
+    if (uploadService != null) {
+      await uploadService.recoverAndCleanup();
+    }
     final router = _buildRouter();
     final server = await shelf_io.serve(
       router.call,
@@ -77,55 +90,144 @@ class PcCoreServer {
   }
 
   Router _buildRouter() {
-    return Router(
-        notFoundHandler: (Request request) => _logged(
-          request,
-          _unmatchedTemplate,
-          () async =>
-              _errorResponse(404, ApiErrorCodes.notFound, 'No such endpoint.'),
-        ),
-      )
-      ..get(
-        ApiPaths.info,
-        (Request request) => _logged(request, ApiPaths.info, _handleInfo),
-      )
-      ..post(
-        ApiPaths.pair,
-        (Request request) =>
-            _logged(request, ApiPaths.pair, () => _handlePair(request)),
-      )
-      ..get(_streamTemplate, (Request request) {
-        final trackId = request.params['trackId']!;
-        return _logged(
-          request,
-          _streamTemplate,
-          () => _handleStream(request, trackId),
+    final router =
+        Router(
+            notFoundHandler: (Request request) => _logged(
+              request,
+              _unmatchedTemplate,
+              () async => _errorResponse(
+                404,
+                ApiErrorCodes.notFound,
+                'No such endpoint.',
+              ),
+            ),
+          )
+          ..get(
+            ApiPaths.info,
+            (Request request) => _logged(request, ApiPaths.info, _handleInfo),
+          )
+          ..post(
+            ApiPaths.pair,
+            (Request request) =>
+                _logged(request, ApiPaths.pair, () => _handlePair(request)),
+          )
+          ..get(_streamTemplate, (Request request) {
+            final trackId = request.params['trackId']!;
+            return _logged(
+              request,
+              _streamTemplate,
+              () => _handleStream(request, trackId),
+            );
+          })
+          ..all(
+            ApiPaths.info,
+            (Request request) => _logged(
+              request,
+              ApiPaths.info,
+              () async => _methodNotAllowed('GET'),
+            ),
+          )
+          ..all(
+            ApiPaths.pair,
+            (Request request) => _logged(
+              request,
+              ApiPaths.pair,
+              () async => _methodNotAllowed('POST'),
+            ),
+          )
+          ..all(
+            _streamTemplate,
+            (Request request) => _logged(
+              request,
+              _streamTemplate,
+              () async => _methodNotAllowed('GET'),
+            ),
+          );
+    if (_uploadService != null) {
+      const taskPrefix = ApiPaths.uploadPrefix;
+      router
+        ..post(
+          ApiPaths.uploadInit,
+          (Request request) => _loggedUpload(
+            request,
+            ApiPaths.uploadInitTemplate,
+            () => _handleUploadInit(request),
+          ),
+        )
+        ..put('$taskPrefix<taskId>/chunk', (Request request) {
+          final taskId = request.params['taskId']!;
+          return _loggedUpload(
+            request,
+            ApiPaths.uploadChunkTemplate,
+            () => _handleUploadChunk(request, taskId),
+          );
+        })
+        ..get('$taskPrefix<taskId>/status', (Request request) {
+          final taskId = request.params['taskId']!;
+          return _loggedUpload(
+            request,
+            ApiPaths.uploadStatusTemplate,
+            () => _handleUploadStatus(taskId),
+          );
+        })
+        ..post('$taskPrefix<taskId>/complete', (Request request) {
+          final taskId = request.params['taskId']!;
+          return _loggedUpload(
+            request,
+            ApiPaths.uploadCompleteTemplate,
+            () => _handleUploadComplete(request, taskId),
+          );
+        })
+        ..post('$taskPrefix<taskId>/abort', (Request request) {
+          final taskId = request.params['taskId']!;
+          return _loggedUpload(
+            request,
+            ApiPaths.uploadAbortTemplate,
+            () => _handleUploadAbort(request, taskId),
+          );
+        })
+        ..all(
+          ApiPaths.uploadInit,
+          (Request request) => _logged(
+            request,
+            ApiPaths.uploadInitTemplate,
+            () async => _methodNotAllowed('POST'),
+          ),
+        )
+        ..all(
+          '$taskPrefix<taskId>/chunk',
+          (Request request) => _logged(
+            request,
+            ApiPaths.uploadChunkTemplate,
+            () async => _methodNotAllowed('PUT'),
+          ),
+        )
+        ..all(
+          '$taskPrefix<taskId>/status',
+          (Request request) => _logged(
+            request,
+            ApiPaths.uploadStatusTemplate,
+            () async => _methodNotAllowed('GET'),
+          ),
+        )
+        ..all(
+          '$taskPrefix<taskId>/complete',
+          (Request request) => _logged(
+            request,
+            ApiPaths.uploadCompleteTemplate,
+            () async => _methodNotAllowed('POST'),
+          ),
+        )
+        ..all(
+          '$taskPrefix<taskId>/abort',
+          (Request request) => _logged(
+            request,
+            ApiPaths.uploadAbortTemplate,
+            () async => _methodNotAllowed('POST'),
+          ),
         );
-      })
-      ..all(
-        ApiPaths.info,
-        (Request request) => _logged(
-          request,
-          ApiPaths.info,
-          () async => _methodNotAllowed('GET'),
-        ),
-      )
-      ..all(
-        ApiPaths.pair,
-        (Request request) => _logged(
-          request,
-          ApiPaths.pair,
-          () async => _methodNotAllowed('POST'),
-        ),
-      )
-      ..all(
-        _streamTemplate,
-        (Request request) => _logged(
-          request,
-          _streamTemplate,
-          () async => _methodNotAllowed('GET'),
-        ),
-      );
+    }
+    return router;
   }
 
   /// Wraps one route handler so that request logs contain only the method,
@@ -140,6 +242,13 @@ class PcCoreServer {
     try {
       response = await handler();
     } on _RequestFailure catch (failure) {
+      response = _errorResponse(
+        failure.statusCode,
+        failure.code,
+        failure.message,
+        headers: failure.headers,
+      );
+    } on UploadServiceException catch (failure) {
       response = _errorResponse(
         failure.statusCode,
         failure.code,
@@ -176,7 +285,7 @@ class PcCoreServer {
       service: ApiMetadata.serviceName,
       version: ApiMetadata.serviceVersion,
       apiVersion: ApiMetadata.apiVersion,
-      capabilities: const ServerCapabilities(),
+      capabilities: ServerCapabilities(upload: _uploadService != null),
       trackCount: tracks.length,
     );
     return _jsonResponse(200, info.toJson());
@@ -185,7 +294,9 @@ class PcCoreServer {
   Future<Response> _handlePair(Request request) async {
     final PairRequest pairRequest;
     try {
-      pairRequest = PairRequest.fromJson(await _readJsonBody(request));
+      pairRequest = PairRequest.fromJson(
+        await _readJsonBody(request, maxBytes: _maxPairBodyBytes),
+      );
     } on FormatException {
       throw const _RequestFailure(
         400,
@@ -235,7 +346,10 @@ class PcCoreServer {
     }
   }
 
-  Future<Object?> _readJsonBody(Request request) async {
+  Future<Object?> _readJsonBody(
+    Request request, {
+    required int maxBytes,
+  }) async {
     final builder = BytesBuilder(copy: false);
     var tooLarge = false;
     await for (final chunk in request.read()) {
@@ -244,7 +358,7 @@ class PcCoreServer {
         // written cleanly and the connection stays reusable.
         continue;
       }
-      if (builder.length + chunk.length > _maxPairBodyBytes) {
+      if (builder.length + chunk.length > maxBytes) {
         tooLarge = true;
         builder.clear();
         continue;
@@ -375,6 +489,294 @@ class PcCoreServer {
     }
   }
 
+  // -----------------------------------------------------------------------
+  // Upload endpoints (PC9). Only mounted when an UploadService is injected.
+  // -----------------------------------------------------------------------
+
+  Future<Response> _loggedUpload(
+    Request request,
+    String template,
+    Future<Response> Function() handler,
+  ) {
+    return _logged(request, template, () async {
+      _authenticate(request);
+      _ensureUploadRemoteAllowed(request);
+      return handler();
+    });
+  }
+
+  void _ensureUploadRemoteAllowed(Request request) {
+    final address = _uploadRemoteAddressResolver(request);
+    if (address == null) {
+      // A loopback-only bind cannot receive remote connections; when the
+      // context has no connection info (custom hosts/tests) this is the only
+      // safe fallback. Non-loopback binds must resolve a LAN address.
+      if (_isLoopbackBindHost(config.host)) return;
+      throw _uploadForbiddenRemote;
+    }
+    if (!isAllowedUploadRemoteAddress(address)) {
+      throw _uploadForbiddenRemote;
+    }
+  }
+
+  static bool _isLoopbackBindHost(String host) {
+    var value = host.trim().toLowerCase();
+    if (value.startsWith('[') && value.endsWith(']')) {
+      value = value.substring(1, value.length - 1);
+    }
+    if (value.isEmpty) return false;
+    if (value == 'localhost' || value == '::1') return true;
+    return value.startsWith('127.');
+  }
+
+  Future<Response> _handleUploadInit(Request request) async {
+    final Object? decoded;
+    try {
+      decoded = await _readJsonBody(request, maxBytes: uploadMaxInitBodyBytes);
+    } on FormatException {
+      throw _invalidUploadRequest;
+    }
+    final UploadInitRequest initRequest;
+    try {
+      initRequest = UploadInitRequest.fromJson(decoded);
+    } on FormatException {
+      throw _invalidUploadRequest;
+    }
+    final result = await _uploadService!.init(initRequest);
+    if (result.isDuplicate) {
+      return _jsonResponse(200, <String, Object?>{
+        'status': 'duplicate',
+        'trackId': result.trackId,
+      });
+    }
+    final task = result.task!;
+    return _jsonResponse(result.created ? 201 : 200, _uploadInitSnapshot(task));
+  }
+
+  Future<Response> _handleUploadChunk(Request request, String taskId) async {
+    final contentLength = request.contentLength;
+    if (contentLength == null) {
+      await _drainBodyUpTo(request, 1024 * 1024);
+      throw const _RequestFailure(
+        411,
+        ApiErrorCodes.lengthRequired,
+        'Content-Length is required for upload chunks.',
+      );
+    }
+    if (contentLength < 1 || contentLength > uploadChunkSize) {
+      // Drain a bounded amount so clients that already sent a slightly
+      // oversized body can still read the response; never buffer it.
+      await _drainBodyUpTo(request, uploadChunkSize * 4);
+      throw const _RequestFailure(
+        413,
+        ApiErrorCodes.payloadTooLarge,
+        'Chunk size is out of range.',
+      );
+    }
+    final offset = _parseUploadOffset(request.url.queryParameters['offset']);
+    if (offset == null) {
+      await _drainBodyUpTo(request, 1024 * 1024);
+      throw const _RequestFailure(
+        400,
+        ApiErrorCodes.invalidRequest,
+        'offset must be a non-negative integer.',
+      );
+    }
+    await _uploadService!.prepareChunk(
+      taskId,
+      offset: offset,
+      length: contentLength,
+    );
+    final bytes = await _readChunkBody(request, contentLength);
+    final result = await _uploadService.appendChunk(taskId, offset, bytes);
+    return _jsonResponse(200, <String, Object?>{
+      'taskId': result.task.id,
+      'offsetBytes': result.offsetBytes,
+      'state': result.state.name,
+    });
+  }
+
+  Future<Response> _handleUploadStatus(String taskId) async {
+    final result = await _uploadService!.status(taskId);
+    return _jsonResponse(200, _uploadStatusSnapshot(result.task));
+  }
+
+  Future<Response> _handleUploadComplete(Request request, String taskId) async {
+    await _readOptionalJsonObject(request);
+    final result = await _uploadService!.complete(taskId);
+    if (result.isDuplicate) {
+      return _jsonResponse(200, <String, Object?>{
+        'status': 'duplicate',
+        'taskId': result.taskId,
+        'trackId': result.trackId,
+      });
+    }
+    return _jsonResponse(200, <String, Object?>{
+      'status': 'completed',
+      'taskId': result.taskId,
+      'trackId': result.trackId,
+      'fileName': result.fileName,
+      'finalName': result.finalName ?? result.fileName,
+    });
+  }
+
+  Future<Response> _handleUploadAbort(Request request, String taskId) async {
+    await _drainBodyUpTo(request, 64 * 1024);
+    final result = await _uploadService!.abort(taskId);
+    return _jsonResponse(200, <String, Object?>{
+      'taskId': result.taskId,
+      'state': result.state.name,
+    });
+  }
+
+  Map<String, Object?> _uploadInitSnapshot(UploadTask task) {
+    return <String, Object?>{
+      'status': task.state == UploadTaskState.duplicate
+          ? 'duplicate'
+          : 'upload',
+      'taskId': task.id,
+      'state': task.state.name,
+      'chunkSize': uploadChunkSize,
+      'offsetBytes': task.offsetBytes,
+      'sizeBytes': task.sizeBytes,
+      'sha256': task.sha256,
+      'fileName': task.fileName,
+      'expiresAt': formatUploadTimestamp(task.expiresAt),
+    };
+  }
+
+  Map<String, Object?> _uploadStatusSnapshot(UploadTask task) {
+    final map = <String, Object?>{
+      'status': task.state == UploadTaskState.duplicate
+          ? 'duplicate'
+          : 'upload',
+      'taskId': task.id,
+      'state': task.state.name,
+      'offsetBytes': task.offsetBytes,
+      'sizeBytes': task.sizeBytes,
+      'sha256': task.sha256,
+      'fileName': task.fileName,
+      'expiresAt': formatUploadTimestamp(task.expiresAt),
+      'recovered': task.recovered != 0,
+    };
+    final target = task.targetRelPath;
+    if (target != null) {
+      final slash = target.lastIndexOf('/');
+      map['finalName'] = slash >= 0 ? target.substring(slash + 1) : target;
+    }
+    final trackId = task.resultTrackId ?? task.duplicateOfTrackId;
+    if (trackId != null) map['trackId'] = trackId;
+    if (task.duplicateOfTrackId != null) {
+      map['duplicate'] = task.duplicateOfTrackId;
+    }
+    final errorCode = task.errorCode;
+    if (errorCode != null) {
+      final errorMessage = task.errorMessage;
+      map['error'] = <String, Object?>{
+        'code': errorCode,
+        'message': (errorMessage == null || errorMessage.isEmpty)
+            ? 'Upload failed.'
+            : errorMessage,
+      };
+    }
+    return map;
+  }
+
+  Future<List<int>> _readChunkBody(Request request, int length) async {
+    final builder = BytesBuilder(copy: false);
+    var total = 0;
+    var tooMany = false;
+    try {
+      await for (final chunk in request.read()) {
+        total += chunk.length;
+        if (total > length) {
+          tooMany = true;
+          continue;
+        }
+        builder.add(chunk);
+      }
+    } catch (_) {
+      throw const _RequestFailure(
+        400,
+        ApiErrorCodes.invalidRequest,
+        'The request body could not be read.',
+      );
+    }
+    if (tooMany || builder.length != length) {
+      throw const _RequestFailure(
+        400,
+        ApiErrorCodes.invalidRequest,
+        'The request body does not match Content-Length.',
+      );
+    }
+    return builder.takeBytes();
+  }
+
+  Future<void> _readOptionalJsonObject(Request request) async {
+    final builder = BytesBuilder(copy: false);
+    var total = 0;
+    var tooLarge = false;
+    try {
+      await for (final chunk in request.read()) {
+        total += chunk.length;
+        if (total > uploadMaxInitBodyBytes) {
+          tooLarge = true;
+          continue;
+        }
+        builder.add(chunk);
+      }
+    } catch (_) {
+      throw const _RequestFailure(
+        400,
+        ApiErrorCodes.invalidRequest,
+        'The request body could not be read.',
+      );
+    }
+    if (tooLarge) {
+      throw const _RequestFailure(
+        413,
+        ApiErrorCodes.payloadTooLarge,
+        'Request body is too large.',
+      );
+    }
+    final bytes = builder.takeBytes();
+    if (bytes.isEmpty) return;
+    final String text;
+    try {
+      text = utf8.decode(bytes);
+    } on FormatException {
+      throw _invalidUploadRequest;
+    }
+    if (text.trim().isEmpty) return;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(text);
+    } on FormatException {
+      throw _invalidUploadRequest;
+    }
+    if (decoded is! Map) throw _invalidUploadRequest;
+  }
+
+  Future<void> _drainBodyUpTo(Request request, int maxBytes) async {
+    var drained = 0;
+    try {
+      await for (final chunk in request.read()) {
+        drained += chunk.length;
+        if (drained >= maxBytes) break;
+      }
+    } catch (_) {
+      // The response is more important than consuming an oversized body.
+    }
+  }
+
+  static int? _parseUploadOffset(String? raw) {
+    if (raw == null || raw.isEmpty || raw.length > 19) return null;
+    for (final unit in raw.codeUnits) {
+      if (unit < 0x30 || unit > 0x39) return null;
+    }
+    return int.tryParse(raw);
+  }
+
   Response _methodNotAllowed(String allow) => _errorResponse(
     405,
     ApiErrorCodes.methodNotAllowed,
@@ -452,3 +854,72 @@ const _RequestFailure _trackUnavailable = _RequestFailure(
   ApiErrorCodes.trackNotFound,
   'Track file is no longer available.',
 );
+
+const _RequestFailure _invalidUploadRequest = _RequestFailure(
+  400,
+  ApiErrorCodes.invalidRequest,
+  'Request body must be a JSON object with requestId, fileName, size and '
+  'sha256 fields.',
+);
+
+const _RequestFailure _uploadForbiddenRemote = _RequestFailure(
+  403,
+  ApiErrorCodes.uploadForbiddenRemote,
+  'Uploads are only allowed from loopback or private networks.',
+);
+
+/// Resolves the remote peer address used by the upload allow-list. Tests can
+/// inject a resolver; the default reads shelf_io's connection info.
+typedef UploadRemoteAddressResolver =
+    InternetAddress? Function(Request request);
+
+InternetAddress? defaultUploadRemoteAddressResolver(Request request) {
+  final info = request.context['shelf.io.connection_info'];
+  if (info is HttpConnectionInfo) {
+    try {
+      return info.remoteAddress;
+    } catch (_) {
+      return null;
+    }
+  }
+  return null;
+}
+
+/// Whether [address] is loopback, private (RFC 1918 / fc00::/7) or link-local
+/// (169.254/16 / fe80::/10). IPv4-mapped IPv6 addresses are classified by
+/// their embedded IPv4 bytes. Everything else is rejected.
+bool isAllowedUploadRemoteAddress(InternetAddress address) {
+  final raw = address.rawAddress;
+  if (raw.length == 4) return _isAllowedIpv4(raw[0], raw[1], raw[2], raw[3]);
+  if (raw.length != 16) return false;
+  var mapped = true;
+  for (var i = 0; i < 10; i++) {
+    if (raw[i] != 0) {
+      mapped = false;
+      break;
+    }
+  }
+  if (mapped && raw[10] == 0xff && raw[11] == 0xff) {
+    return _isAllowedIpv4(raw[12], raw[13], raw[14], raw[15]);
+  }
+  var loopback = true;
+  for (var i = 0; i < 15; i++) {
+    if (raw[i] != 0) {
+      loopback = false;
+      break;
+    }
+  }
+  if (loopback && raw[15] == 1) return true;
+  if ((raw[0] & 0xfe) == 0xfc) return true;
+  if (raw[0] == 0xfe && (raw[1] & 0xc0) == 0x80) return true;
+  return false;
+}
+
+bool _isAllowedIpv4(int a, int b, int c, int d) {
+  if (a == 127) return true;
+  if (a == 10) return true;
+  if (a == 172 && b >= 16 && b <= 31) return true;
+  if (a == 192 && b == 168) return true;
+  if (a == 169 && b == 254) return true;
+  return false;
+}

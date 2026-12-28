@@ -25,6 +25,8 @@ void main() {
       expect(info.capabilities.bearerAuth, isTrue);
       expect(info.capabilities.byteRanges, isTrue);
       expect(info.capabilities.etag, isTrue);
+      expect(info.capabilities.upload, isFalse);
+      expect(info.capabilities.tagEdit, isFalse);
 
       final map = res.json! as Map<String, dynamic>;
       expect(map.keys.toSet(), <String>{
@@ -40,6 +42,8 @@ void main() {
         'bearerAuth',
         'byteRanges',
         'etag',
+        'upload',
+        'tagEdit',
       });
 
       expect(res.body, isNot(contains(testPin)));

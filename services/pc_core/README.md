@@ -1,8 +1,8 @@
 # pc_core
 
-personal-music 的 PC 端服务（Dart + shelf + drift）。当前包含：**S0-06 服务端探针**（手动 PIN 配对、Bearer token、带 Range 的字节流）、**S1-01 曲库存储/手动扫描/稳定 track ID**、**S1-02 曲库查询/排序/键集分页/定位/手动排序/专辑/路径查找**、**S1-03 离线播放状态持久化**（单行 `playback_state`），**S1-05 歌单持久层**（`playlists` / `playlist_items`，版本冲突与创建请求去重），**S1-06 PC 本地收藏**（`favorite_tracks`）与“曲目所属歌单”查询，以及 **S2-04 封面分级缓存/清理、最近播放（`recent_plays`）与 3000 首性能基线**（本包在 PC9-A 后为 drift/SQLite schema v7，见文末 PC9-A 章；此前各章记录的 v6 为当时状态）；**不含 UI、Android 客户端或音频解码**；队列/四模式/重启恢复的播放器实现在 `packages/pm_domain` 与 `apps/pc`（本包只提供 schema v6 的曲库/播放状态/歌单/本地收藏/最近播放持久化 API 与封面缓存，不含歌单 HTTP 路由、If-Match/412 映射、收藏/最近 UI、“添加到歌单”选择器或封面 HTTP 路由）。
+personal-music 的 PC 端服务（Dart + shelf + drift）。当前包含：**S0-06 服务端探针**（手动 PIN 配对、Bearer token、带 Range 的字节流）、**S1-01 曲库存储/手动扫描/稳定 track ID**、**S1-02 曲库查询/排序/键集分页/定位/手动排序/专辑/路径查找**、**S1-03 离线播放状态持久化**（单行 `playback_state`），**S1-05 歌单持久层**（`playlists` / `playlist_items`，版本冲突与创建请求去重），**S1-06 PC 本地收藏**（`favorite_tracks`）与“曲目所属歌单”查询，以及 **S2-04 封面分级缓存/清理、最近播放（`recent_plays`）与 3000 首性能基线**、**PC9-C 上传状态机/HTTP 五端点/恢复清理**（见文末 PC9-C 章；本包在 PC9-A 后为 drift/SQLite schema v7，见 PC9-A 章；此前各章记录的 v6 为当时状态）；**不含 UI、Android 客户端或音频解码**；队列/四模式/重启恢复的播放器实现在 `packages/pm_domain` 与 `apps/pc`（本包只提供 schema v6 的曲库/播放状态/歌单/本地收藏/最近播放持久化 API 与封面缓存，不含歌单 HTTP 路由、If-Match/412 映射、收藏/最近 UI、“添加到歌单”选择器或封面 HTTP 路由）。
 
-> 状态：S0-06 服务端探针与 S1-01 的 Dart 曲库模块已实现并通过本机测试。lead 已在本目录之外接入 `apps/pc`（FRB 元数据、SQLite/LibraryPage、120 文件派生测试库）并判定 **S1-01 功能通过（带素材/身份限制）**，详见 [PC 曲库 S1-01 验证](../../docs/evidence/2026-12-25-pc-library-s1-01.md)。**不代表 S0-06、真实个人曲库 100+ 首使用或 S0/S1 全部验收通过**；Android 真机播放、局域网/防火墙仍未验证，真实用户曲库与其余 S1 功能未完成。S1-02 的 Dart 侧 schema v2 与查询/排序/键集分页/定位/手动排序/专辑/路径查找已实现并通过本机测试（36 项新测试，当前共 153 tests，见下方 S1-02 章节）。lead 已在 `apps/pc` 接入 HomeShell/AllSongsPage/LibraryHomeView、排序偏好与真实单曲播放，并完成 5 项新 Windows 集成测试（整套 11 项通过）与 120 文件真实录音派生库查询验证，判定 **S1-02 功能通过（带范围限制）**，详见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。不代表真实用户曲库日常使用（S1-07）或 S1 全部通过；本轮 UI/FRB 集成后的验证状态以该证据为准。S1-03 的 schema v3/`playback_state` 已在 `apps/pc` 的 `PlaybackController` 中接入（队列/当前/进度/模式/音量持久化、暂停态重启恢复），lead 判定 **S1-03 功能通过（带范围限制）**，详见 [PC 播放队列 S1-03 验证](../../docs/evidence/2026-12-25-pc-playback-s1-03.md)。本包只负责持久化 API；队列/四模式/UI 的测试与范围限制以该证据为准。S1-05 的 Dart 侧歌单持久层已实现并通过本机测试（新增 28 项：26 个歌单行为测试 + 1 个 schema + 1 个迁移；当前共 196 tests，见下方 S1-05 章节）。本包不包含歌单 HTTP 路由/412 映射与 UI 接入；歌单功能的端到端验收与范围限制以 lead 后续的集成与证据为准，不能由本包测试推断 S1-05 已验收。lead 随后已在 `apps/pc` 接入 UI 并判定 **S1-05 功能通过（带范围限制）**，详见 [PC 歌单 S1-05 验证](../../docs/evidence/2026-12-25-pc-playlists-s1-05.md)。S1-06 的 Dart 侧 PC 本地收藏（`favorite_tracks`）与 `playlistIdsContainingTrack` 已实现并通过本机测试（新增 13 项：`favorites_test.dart` 11 + schema 1 + 迁移 1；当时共 **209 tests**，见下方 S1-06 章节）；本包不包含收藏 UI（心形按钮/收藏页）或“添加到歌单”选择器，S1-06 的端到端验收以 lead 后续的集成与证据为准，不能由本包测试推断 S1-06 已验收。lead 随后已在 `apps/pc` 接入 收藏控制器/心形（Now Playing、PlayerBar、AllSongs、Playlist 行同步）、正在播放页与“添加到歌单”弹层，并判定 **S1-06 功能通过（带范围限制）**，详见 [PC 播放页心形与＋号 S1-06 验证](../../docs/evidence/2026-12-25-pc-now-playing-s1-06.md)；本包测试仍不推断 UI/端到端已验收。**S2-04（本包部分）** 已实现封面 128/256/512 分级缓存与未引用清理、schema v6 最近播放 Store API、3000 首性能基线与证据 JSON（见下方 S2-04 章节；QA 修订后当前共 **228 tests**）；本包不包含 `apps/pc` 的收藏/最近页与封面 UI 接入，不单独声称 S2-04 或 S2 验收通过。（PC9-A 后当前为 schema v7、共 **275 tests**，见文末 PC9-A 章。）
+> 状态：S0-06 服务端探针与 S1-01 的 Dart 曲库模块已实现并通过本机测试。lead 已在本目录之外接入 `apps/pc`（FRB 元数据、SQLite/LibraryPage、120 文件派生测试库）并判定 **S1-01 功能通过（带素材/身份限制）**，详见 [PC 曲库 S1-01 验证](../../docs/evidence/2026-12-25-pc-library-s1-01.md)。**不代表 S0-06、真实个人曲库 100+ 首使用或 S0/S1 全部验收通过**；Android 真机播放、局域网/防火墙仍未验证，真实用户曲库与其余 S1 功能未完成。S1-02 的 Dart 侧 schema v2 与查询/排序/键集分页/定位/手动排序/专辑/路径查找已实现并通过本机测试（36 项新测试，当前共 153 tests，见下方 S1-02 章节）。lead 已在 `apps/pc` 接入 HomeShell/AllSongsPage/LibraryHomeView、排序偏好与真实单曲播放，并完成 5 项新 Windows 集成测试（整套 11 项通过）与 120 文件真实录音派生库查询验证，判定 **S1-02 功能通过（带范围限制）**，详见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。不代表真实用户曲库日常使用（S1-07）或 S1 全部通过；本轮 UI/FRB 集成后的验证状态以该证据为准。S1-03 的 schema v3/`playback_state` 已在 `apps/pc` 的 `PlaybackController` 中接入（队列/当前/进度/模式/音量持久化、暂停态重启恢复），lead 判定 **S1-03 功能通过（带范围限制）**，详见 [PC 播放队列 S1-03 验证](../../docs/evidence/2026-12-25-pc-playback-s1-03.md)。本包只负责持久化 API；队列/四模式/UI 的测试与范围限制以该证据为准。S1-05 的 Dart 侧歌单持久层已实现并通过本机测试（新增 28 项：26 个歌单行为测试 + 1 个 schema + 1 个迁移；当前共 196 tests，见下方 S1-05 章节）。本包不包含歌单 HTTP 路由/412 映射与 UI 接入；歌单功能的端到端验收与范围限制以 lead 后续的集成与证据为准，不能由本包测试推断 S1-05 已验收。lead 随后已在 `apps/pc` 接入 UI 并判定 **S1-05 功能通过（带范围限制）**，详见 [PC 歌单 S1-05 验证](../../docs/evidence/2026-12-25-pc-playlists-s1-05.md)。S1-06 的 Dart 侧 PC 本地收藏（`favorite_tracks`）与 `playlistIdsContainingTrack` 已实现并通过本机测试（新增 13 项：`favorites_test.dart` 11 + schema 1 + 迁移 1；当时共 **209 tests**，见下方 S1-06 章节）；本包不包含收藏 UI（心形按钮/收藏页）或“添加到歌单”选择器，S1-06 的端到端验收以 lead 后续的集成与证据为准，不能由本包测试推断 S1-06 已验收。lead 随后已在 `apps/pc` 接入 收藏控制器/心形（Now Playing、PlayerBar、AllSongs、Playlist 行同步）、正在播放页与“添加到歌单”弹层，并判定 **S1-06 功能通过（带范围限制）**，详见 [PC 播放页心形与＋号 S1-06 验证](../../docs/evidence/2026-12-25-pc-now-playing-s1-06.md)；本包测试仍不推断 UI/端到端已验收。**S2-04（本包部分）** 已实现封面 128/256/512 分级缓存与未引用清理、schema v6 最近播放 Store API、3000 首性能基线与证据 JSON（见下方 S2-04 章节；QA 修订后当前共 **228 tests**）；本包不包含 `apps/pc` 的收藏/最近页与封面 UI 接入，不单独声称 S2-04 或 S2 验收通过。（PC9-A 后当前为 schema v7、共 **275 tests**，见文末 PC9-A 章。**PC9-C 后当前共 359 tests**：新增 UploadService/HTTP/恢复清理 84 项，`apiVersion` 升为 `s2-05`，见文末 PC9-C 章。）
 
 ## 运行
 
@@ -51,13 +51,13 @@ dart run bin/pc_core_server.dart --host 0.0.0.0 --port 8765 --media E:\fixtures\
 {
   "service": "personal-music-pc-core",
   "version": "0.0.1-s0.6",
-  "apiVersion": "s0-06",
-  "capabilities": {"pairing": true, "bearerAuth": true, "byteRanges": true, "etag": true},
+  "apiVersion": "s2-05",
+  "capabilities": {"pairing": true, "bearerAuth": true, "byteRanges": true, "etag": true, "upload": false, "tagEdit": false},
   "trackCount": 2
 }
 ```
 
-`trackCount` 为启动时媒体快照中可流式访问的曲目数。
+`trackCount` 为启动时媒体快照中可流式访问的曲目数。`apiVersion` 在 PC9-C 按 S2-05 冻结口径从 `s0-06` 升为 `s2-05`；`capabilities.upload` 仅当 `PcCoreServer` 注入了 `UploadService` 时为 `true`（CLI 探针不注入），`capabilities.tagEdit` 当前恒为 `false`；旧客户端忽略未知键、新客户端对缺失键按 `false`。
 
 ### `POST /api/pair`
 
@@ -137,7 +137,7 @@ PIN 与锁定规则（状态全部在内存中、单 isolate 同步更新）：
 
 - 启动行仅含绑定地址、实际端口和曲目数：`pc_core listening on http://127.0.0.1:<port> (tracks: <n>)`。
 - 每个请求只记录一行：`<METHOD> <路径模板> <HTTP 状态码> <耗时>ms`，例如 `GET /api/stream/<trackId> 206 3ms`。
-- 路径模板只可能是 `/api/info`、`/api/pair`、`/api/stream/<trackId>`、`<unmatched>`。
+- S0 探针路径模板只可能是 `/api/info`、`/api/pair`、`/api/stream/<trackId>`、`<unmatched>`；注入上传服务后额外出现 `/api/upload/init`、`/api/upload/<taskId>/chunk`、`/api/upload/<taskId>/status`、`/api/upload/<taskId>/complete`、`/api/upload/<taskId>/abort`（仍不含真实 taskId、文件名、查询值）。
 - 不记录 PIN、token、Authorization 头、deviceName、查询串、原始未知路径、trackId 的真实值/文件名、媒体目录或完整文件路径、请求头、响应体、异常文本或栈。
 - 测试用错误 PIN、成功配对、Range 206、401、416、404、405 和带秘密查询串的请求验证：所有日志行严格为四段格式，且不含 PIN、token、Bearer/Authorization、设备名、临时目录路径、文件名和查询秘密。
 
@@ -179,7 +179,7 @@ dart test -r expanded
 - **非真实音频**：测试全部使用合成字节，不证明 MP3/FLAC/WAV 等实际解码或播放器兼容；Content-Type 仅按扩展名映射。
 - **安全边界**：LAN 明文 HTTP + Bearer，无 TLS；只适用于受信局域网。`--pin` 通过命令行传入，本机进程列表可见；PIN/锁定状态仅在内存，重启后重新开始。服务没有通用速率限制/审计日志，只有配对错误锁定。
 - **配对/设备管理缺口**：token 无过期、无单独撤销接口、无设备列表/解除配对/持久化；重启后全部失效。重复配对同一设备会得到多个有效 token（在各自进程生命周期内）。
-- **未实现的端点/能力**：曲库、专辑、搜索、歌单、上传、标签写回、封面、SSE、mDNS、QR 码、CORS、转码、多段 Range、条件请求、上传续传等均不在本探针内。
+- **未实现的端点/能力**：曲库、专辑、搜索、歌单、标签写回、封面、SSE、mDNS、QR 码、CORS、转码、多段 Range、条件请求等均不在本探针内（上传五端点在 PC9-C 通过注入 `UploadService` 挂载到 `PcCoreServer`；S0 CLI 探针不注入，故能力位为 `false`、路由 404）。
 - **未验证/已知限制（S0 探针可接受，V1 前处理）**：大文件、高并发、慢客户端、客户端中途断开、运行中同名替换媒体文件（需重启）、Windows 非本机网卡/防火墙；未做内存与背压压测。`_readJsonBody` 对超限请求体只丢弃不设总上限/读取超时；`close()` 默认非 force，流式连接可能拖慢退出；单一内存 PIN 的全局 60s 锁定可被未认证请求用于 DoS；多段/非 `bytes` Range 统一按本探针契约返回 416（不是完整 RFC 行为）。
 - **独立 QA 复核（2026-12-25）**：首轮发现“启动后删除文件时响应流异步异常把完整路径/栈写到 stderr”的 P1，已改为先打开 `RandomAccessFile` 再发响应、流内异常只结束流并始终关闭句柄，新增 1 个 HTTP 测试并用真实 CLI 删除文件复核 JSON 404 + stderr 0 字节。聚焦复评确认 3 个 P1 关闭、无新 P0/P1，并发现 HEAD 残留文件句柄的 P2；已修复并新增 `head_http_test.dart`（3 个用例，总计 92）。其余 P2 仍记录为 S0 探针限制，V1 前处理。
 
@@ -199,11 +199,13 @@ services/pc_core/
   lib/src/media.dart            启动时媒体快照、扩展名/Content-Type、非泄露错误
   lib/src/range.dart            单一 bytes Range 解析
   lib/src/server.dart           shelf_router 路由、JSON envelope、Range 流、脱敏日志
+  lib/src/upload/               UploadPlatform 合同、目录校验/默认目录、任务存储封装、UploadService（状态机/去重/改名/入库/恢复清理）
   lib/src/library/               drift AppDatabase、LibraryStore、模型（含歌单）、封面缓存、ID、排序键
   lib/src/library/sort_keys.dart   S1-02：NFC/全半角/大小写/拼音/自然数字/搜索键归一化
   lib/src/library/app_database.g.dart   drift 生成物（勿手改）
   test/                         package:test 单元与真实 HTTP 测试
   test/library/                 S1-01/S1-02/S1-03/S1-05/S1-06/S2-04 行为测试（扫描/身份/封面及变体/DB/查询排序分页/定位专辑/手动排序/迁移/路径/播放状态/歌单/收藏/最近播放）
+  test/upload/                  PC9-A 目录/设置/任务存储/入库/扫描排除 + PC9-C UploadService/HTTP 五端点/恢复清理测试
   test/support/harness.dart     临时夹具与 HTTP 测试辅助
   test/support/sqlite_test_setup.dart  Windows SQLite DLL override 测试辅助
 ```
@@ -927,4 +929,132 @@ dart test -r compact
 - **PC9-C**：init 读取 `getUploadSettings()`；无设置时调用 `ensureDefaultUploadDir()`（唯一允许自动创建默认目录的位置；返回 error plan → 409 UPLOAD_DIR_UNAVAILABLE/507 按设计），之后用返回 plan 的 `rootId/relativeDir/canonicalPath` 建任务；已知内容快查 `findPresentTrackByContentHash`；懒查重 `listContentCandidatesBySize(size)` + 平台 `sha256File(root/rel)` + `setTrackContentSha256`；`createUploadTask` 的同 requestId 幂等与冲突已原子处理；chunk 落盘 flush 后 `updateUploadTaskOffset`；complete 校验/选名后 `setUploadTaskMerging(targetRelPath)` 先落库再改名，入库用 `ingestUploadedFile(uploadTaskId: taskId)`（同事务置 completed；失败回滚仍需保留 merging + 最终文件，由恢复重试）；duplicate 用 `setUploadTaskDuplicate`，校验失败 `setUploadTaskFailed`，改名 IO 等可重试错误 `setUploadTaskError`（保持 merging）；启动恢复用 `listUploadTasks()`（limit null 全量）读取状态机，再用 `markUploadTaskRecovered`；过期/终态清理用 `expireAndPurgeUploadTasks(now)` 并按返回删除 `.part`。任务表的临时/目标路径已由 store 校验形状，但根解析、重解析点、边界检查、重名后缀与真实文件操作仍由 C 完成。
 - **PC9-D**：设置页显示优先 `resolveUploadDirPath()`（不 probe/不创建；null 时按“未创建/不可用”处理；默认目录未创建时可用返回路径判断/直接显示“首次上传时自动创建”）；更改流程 `validateUploadDir(path)` → 弹层展示 `canonicalPath`、`kind`/`rootId`、`warnings`（removable/unc/cloud）与固定文案 → 确认后 `saveUploadDir(path)`；若返回 `kind == newRoot` 可用 `rootId` 后台 `rescanRoot`；错误按 `plan.error` 映射中文（不落库）。任务列表用 `listUploadTasks(limit: 100)` + `listRoots()/getRoot` 拼目标路径，`UploadTaskState` 映射状态中文，`offsetBytes/sizeBytes` 仅 receiving 有进度含义，`errorCode` 映射失败原因，`completedAt` 作终态时间；动作走 `abortUploadTask`（receiving）、`ingestUploadedFile`/恢复（merging 重新入库由 C 的恢复方法提供）、`deleteUploadTask`（终态清理）；store 没有根删除/重命名 API。
 - **WB（S4-03）**：`cover_stage`/`tag_write_jobs` 已按设计建表（含部分唯一索引），无业务 API；`getTrackFileState(trackId)` 提供 `metadata_version`、`content_sha256`、`volume_serial_hex/file_id_hex`；`getTrack/getRoot` 可读普通字段/根路径；扫描已按偏离 7 维护版本/清空哈希与身份；写回成功时需在写回事务中 `metadata_version = base_version + 1`（设计只允许 +1）、更新 `content_sha256` 与 after 身份、必要时更新 `updated_at`，并自行新增 store 方法（`library_store.dart` 在 PC9-A 后仅 WB 任务再改）。
+
+
+## PC9-C 上传状态机、HTTP 五端点与恢复清理（2026-12-28）
+
+> 状态：Dart/pc_core 侧 PC9-C 已实现并通过本机测试（新增 84 项，当前共 **359 tests** 全绿；pm_contract 18 tests；dart format 0 changed、dart analyze 无 issue）。本包交付 **UploadService**（init/appendChunk/prepareChunk/status/complete/abort/recoverAndCleanup/cleanup）、**PcCoreServer 可注入的上传五端点**（Bearer + 远端私网限制 + 统一错误封套 + 模板日志 + capabilities.upload）、**LibraryStore 两个最小补充方法**、**pm_contract 上传契约/错误码/能力位/限制常量/DTO**。**不包含** Rust/FRB 适配（PC9-B/FRB 任务）、PC 设置与任务列表 UI（PC9-D）、标签写回 HTTP（WB/S4-03）、S3 库/歌单 HTTP 或 App 上传 UI。完整交付/验证/故障结果/偏离见 [PC9-C 证据](../../docs/evidence/2026-12-28-pc9-c-upload-service.md)。
+
+### 交付文件
+
+- 新增：`lib/src/upload/upload_service.dart`（`UploadService`、DTO、文件名净化、异常、锁、恢复/清理）、`test/upload/upload_service_test_utils.dart`（真实临时目录 + 真实文件平台 `RealFsUploadPlatform`）、`test/upload/upload_service_test.dart`、`upload_service_flow_test.dart`、`upload_recovery_test.dart`、`upload_store_repair_test.dart`、`upload_http_test_utils.dart`、`upload_http_test.dart`；本证据文件。
+- 修改：`lib/src/server.dart`（注入 UploadService、上传路由、远端地址、错误映射、`/api/info` capabilities）、`lib/src/library/library_store.dart`（`repairUploadTaskOffset`、`updateUploadTaskMergingTarget`，不改 A 方法语义）、`lib/pc_core.dart`（导出 `upload_service.dart`）、`test/info_pair_http_test.dart`（能力位/键集）、`packages/pm_contract/lib/src/{api.dart,error_codes.dart,models.dart,upload.dart}` 与 `pm_contract.dart`、`packages/pm_contract/test/pm_contract_test.dart`、`packages/pm_contract/README.md`、本 README。
+- 未改：`apps/pc/**`、`native/rust_core/**`、`scripts/**`、开发记录/开发计划/根 README；未提交 git；未访问真实曲库。
+
+### 核心决定与设计偏离（务必先读）
+
+1. **API 版本与能力位**：按 S2-05 冻结口径（G6）把 `ApiMetadata.apiVersion` 从 `s0-06` 升为 `s2-05`（本次是首个 wire 可见变更）；`ServerCapabilities` 新增可选 `upload`、`tagEdit`（默认 false，`toJson` 始终输出，旧 JSON 缺键按 false 解析）。`PcCoreServer` 仅在注入 `UploadService` 时挂载上传路由并把 `capabilities.upload` 设为 true；未注入时路由 404 NOT_FOUND、upload=false；`tagEdit` 当前恒 false。包版本/serviceVersion 仍为 `0.0.1-s0.6`（发布合规材料未改）。
+2. **内容探测与 `.part` 的兼容（重要偏离，lead 已同意）**：PC9-B Rust `inspect_upload(path)` 先按**路径扩展名**做白名单/匹配（`expected_format`），而 FRB `AudioUploadInspection` 不暴露 `reason`；任务临时文件是 `<taskId>.part`，真实适配器下对 temp 调用 `inspectUpload` 会一律返回“扩展名不支持”，服务无法区分扩展名伪影与真实不支持内容。兼容方案（不改 B/FRB）：
+   - 仍然先对 `.part` 调用 `inspectUpload(temp)` 并读取 metadata；**只有大小与流式 SHA 已核对通过**且 temp 探测返回结构化的未接受结果（不是抛异常/IO）时才允许继续到 merging；temp 探测抛 IO/notFound 时保持 receiving（500/422）可重试。
+   - 若 temp 探测被拒，服务在**目标目录锁**内先选名并 `setUploadTaskMerging(targetRelPath)` 落库、flush 源文件，然后把 `.part` 改名到 **扫描排除的上传临时区** `<incoming>/<taskId>.<最终扩展名>`（不再直接进入音乐目录），对该路径再次 `inspectUpload`；通过后再去重、再 `moveNoReplace` 到最终路径并入库。失败则 `failed` + 删除这个自有检查文件 + 415，**不会产生最终目录里的半成品**。
+   - 崩溃窗口（已改名为 `<taskId>.<ext>`、未复检）由 `recoverAndCleanup` 识别同一路径并复检；最终路径已存在但未入库时按最终路径复检，拒绝则不 ingest 并清理自有最终文件（见恢复章）。
+   - 因此最终文件只在内容复检通过后才可见；与 LibraryStore 扫描的互斥不依赖 store 队列（扫描跳过 `.personal-music-incoming` 任意段；`.part` 与自检文件均在临时区）。**残留风险**：最终路径复检与入库之间仍有短暂窗口（与设计原顺序相同：先改名后 ingest），并发手动扫描理论上可看到已通过 SHA/大小与内容复检的合法文件；不宣称与扫描事务级互斥。后续若 Rust/FRB 支持扩展名 override/内容 override，可去掉该 fallback，直接按原设计在 temp 上完成探测。
+   - 若平台的内容探测本来就接受 `.part`（例如返回内容匹配结果），走**原设计顺序**：temp 探测+metadata → 去重 → 选名/merging → 改名 → 入库；测试覆盖两条路径。
+3. **状态/错误语义**：`expired` 任务在 status/chunk/complete/abort 统一返回 **410 UPLOAD_EXPIRED**；`failed` / `aborted` 的 complete、chunk 返回 409 UPLOAD_STATE_CONFLICT（abort 对已 aborted 幂等 200，其他终态 409）；completed/duplicate 的 complete 幂等 200。`UPLOAD_REQUEST_IN_PROGRESS` 已进契约但当前实现用串行锁等待而非返回该码，未发出。
+4. **metadata 读取失败**：在 inspect 通过后（或 temp 探测被扩展名伪影拒绝但 metadata 可读）读取 `AudioMetadataReader(temp/target, includeCover:true)` 失败 → `failed`(`UPLOAD_UNSUPPORTED_MEDIA`)+删除临时/自有最终文件+415（不进入媒体库）。`inspectUpload` 抛异常/IO 则保持 receiving（或 merging）并返回 500 UPLOAD_IO_ERROR，可重试。`inspection` 结构化未接受 → 走上面的兼容/失败路径。
+5. **外部占用**：目标路径已存在且内容匹配但**我们的 temp/检查文件仍存在**时，视为外部文件，不删除/不占用，改为重选后缀（`stem (1).ext`…`stem (99).ext`）并入库；只有“目标存在、内容匹配且我们的源文件已不存在”才视为此前改名成功，直接 completed/duplicate/ingest（已有 track 行→completed；命中其他未缺失 track 内容→删除该自有最终文件后 duplicate；否则 ingest）。目标存在但内容不符/为链接或目录时从不覆盖/删除外部文件。
+6. **目标路径长度**：展示名 ≤120（UTF-16 码元）；最终绝对路径（canonical 目标目录 + 1 + 文件名）上限 **259** 字符（Windows MAX_PATH 去掉终止 NUL，不截断；`UploadLimits.maxFinalPathLength`）。超限 init 返回 400 UPLOAD_INVALID_FILE_NAME，后缀追加时超限视为无可用目标名（failed）。
+7. **锁/并发**：UploadService 内按 taskId 与目标目录（rootId + 小写 relDir）使用异步键控互斥（`_KeyedMutex`）。所有路径先取 task 锁再取目录锁（complete/merging 恢复/合并写）；chunk/status/abort 仅 task 锁；init 不取锁（store 的 requestId 唯一事务兜底）；recoverAndCleanup/cleanup 串行使用 recovery 锁，再逐任务取锁。目录锁覆盖选名、去重（惰性哈希/回填）、改名、入库；不同任务同目录串行，不同目录可并行。锁只在进程内有效；store 自身另有串行写队列，服务不在持锁时反向等待别的 service 锁。`beforeIngest` 等测试钩子只由测试注入，不在生产使用。
+8. **去重顺序**：在 temp 探测通过的原设计路径中按 §6.1：已知 hash 查询 → 同 size 未缺失候选惰性流式 SHA + 回填 → 再选名/改名；temp 被扩展名伪影拒绝的兼容路径中，在检查文件内容复检通过后、最终改名之前做同样去重，因此不会产生重复最终文件。
+9. **`status` 线字段**：`status`（upload/duplicate）、`taskId/state/offsetBytes/sizeBytes/sha256/fileName/expiresAt/recovered` 必有；`finalName` 有 `targetRelPath` 时给出；`trackId` = `resultTrackId ?? duplicateOfTrackId`；`duplicate` 为 `duplicateOfTrackId` 字符串（与 `trackId` 对 duplicate 任务相同，兼容“duplicate 任务返回 trackId”）；`error` 为 `{code,message}`（message 为安全固定文案）。`expiresAt` 输出无毫秒 UTC ISO8601；`recovered` 为布尔。init 201/重放 200 固定 10 字段形状（status/taskId/state/chunkSize/offsetBytes/sizeBytes/sha256/fileName/expiresAt）。
+10. **init 顺序**：校验 requestId/size/sha/fileName → 读 upload_settings（无设置调用 `ensureDefaultUploadDir`；唯一自动创建默认目录处；root 缺失/relDir 不安全 → 409）→ requestId 幂等（同 fileName 净化值/size/sha 返回现状 200；不同负载 409 UPLOAD_REQUEST_CONFLICT；不新建）→ 已知内容快查（200 duplicate，不建任务/临时目录）→ 解析并校验目标根/目录（逐段 probe、canonical 相等、非重解析点；显式设置目录被删/被替换 → 409 UPLOAD_DIR_UNAVAILABLE，不回退默认）→ 最终路径长度 → 空间预检（`freeBytes >= size + 64 MiB` → 否则 507，不消耗 requestId）→ 确保 `.personal-music-incoming` 为普通目录（缺失用 dart:io 创建；文件/重解析点/canonical 不符 → 409）→ `createUploadTask`（state receiving/offset 0/temp_rel_path/expires=now+24h）→ 201。重放/已知重复时不做目标目录探测；显式设置 root 缺失会在幂等检查前失败（按 lead 指定顺序）。
+11. **chunk 顺序与修复**：认证 → Content-Length 缺失 411 → 长度 0/>4 MiB 413 → offset 解析失败 400 → `prepareChunk`（任务 404、过期 410、非 receiving 409、offset 不符 416 带 `Upload-Offset`/`Upload-Expires`、越界 413）→ 读取有界 body（实际字节必须等于 Content-Length，否则 400）→ `appendChunk` 在 task 锁内重验、检查根/目录/incoming/临时路径安全、空间（`freeBytes >= size-offset + 64 MiB`，否则 507 不推进）→ 打开 `.part`（append；长度 < DB offset 时先 `repairUploadTaskOffset` 回退并返回 416；长度 > DB offset 时先截断到 DB offset）→ 写入、flush、关闭 → `updateUploadTaskOffset(expectedOffset, newOffset)`。写后 DB 失败返回 500，文件可能超前，恢复按 DB offset 截断。
+12. **恢复/清理补充**：`recoverAndCleanup` 先 `expireAndPurgeUploadTasks`（删除过期 receiving 与到期终态行的自有 `.part`/自检文件）→ 逐 receiving/merging 任务收敛（见下）→ 清理终态残留自有文件与孤儿文件。`cleanup` 只做过期/终态文件与孤儿清理，不收敛 merging。孤儿识别仅限已知任务/设置/根目录下的 incoming 目录中，名字严格匹配小写 UUIDv4 + `.part` 或 UUIDv4 + 允许音频扩展名的自检文件，且无对应非终态任务、mtime 超过 24h；不递归、不跟随链接/重解析点、不删除其他文件。已知 incoming 目录由所有任务目标、当前 upload_settings 与每个根目录的 root 级 incoming 推导（旧任务行/设置都被清理后，无法再发现未知子目录中的遗留文件，属已知限制）。
+13. **恢复 receiving**：文件长于 DB offset → 截断（不再推进 offset）；短于 → `repairUploadTaskOffset(offsetBytes:file长度, expiresAt: 保留原值)`；文件不存在 → offset 归 0；临时路径无效/根缺失/重解析点 → 不改文件、记录 error（UPLOAD_DIR_UNAVAILABLE 或 UPLOAD_IO_ERROR）并跳过，下次恢复可重试。文件截断/读取失败记录错误并保留任务（非终态）。
+14. **恢复 merging**：源可以是 `.part` 或兼容检查文件 `<taskId>.<ext>`（二者同时存在视为不一致、保留并报错）。目标不存在 + 源有效 → 校验大小/SHA/内容/标签后选名/改名/入库；目标存在且内容匹配 + 源不存在 → 已有 track 行则 completed，命中其他未缺失内容则删除自有最终文件并 duplicate，否则复检/读标签后 ingest（已有 row 时不重复插入）；目标存在（内容不符或源仍存在）→ 校验源、重选后缀、更新 merging 目标、改名/入库；目标存在不符且来源不存在 → failed（保留外部文件）；目标与来源都不存在 → failed；内容/SHA/探测/标签失败 → failed + 清理自有来源文件；IO/改名拒绝 → 保持 merging + error 可重试；跨卷 → failed + 清理来源。终态任务不被恢复改写（仅清理其残留自有文件）；merging 永不自动过期/删除。
+15. **新 store API**：
+    - `Future<UploadTask> LibraryStore.repairUploadTaskOffset(String taskId, {required int offsetBytes, DateTime? now, DateTime? expiresAt})`：仅 receiving；0 ≤ offsetBytes ≤ 当前 offset 且 ≤ size（只降不升）；刷新 updated_at/expires_at（默认 now+24h；恢复传原 expiresAt 保持 TTL）。
+    - `Future<UploadTask> LibraryStore.updateUploadTaskMergingTarget(String taskId, {required String targetRelPath, DateTime? now})`：仅 merging；目标必须是 destination 目录直接子文件名、安全音频路径；更新 target_rel_path、清 error、expires=now+7d。
+    - A 既有方法语义不变；恢复/重试所需的 merging 目标更新与 offset 回退由以上最小补充承担。
+
+### UploadService 公共 API（`package:pc_core/pc_core.dart`）
+
+````dart
+class UploadService {
+  UploadService({
+    required LibraryStore store,
+    required UploadPlatform platform,
+    required AudioMetadataReader metadataReader,
+    UploadWriteProbe? writeProbe,        // 默认 defaultUploadWriteProbe
+    DateTime Function()? clock,          // 可注入时钟
+    UploadServiceHooks? hooks,           // 仅测试故障注入
+    void Function(String message)? logSink,
+  });
+  Future<UploadInitResult> init(UploadInitRequest request);
+  Future<UploadChunkTicket> prepareChunk(String taskId, {required int offset, required int length});
+  Future<UploadChunkResult> appendChunk(String taskId, int offset, List<int> bytes);
+  Future<UploadStatusResult> status(String taskId);
+  Future<UploadCompleteResult> complete(String taskId);
+  Future<UploadAbortResult> abort(String taskId);
+  Future<UploadCleanupSummary> recoverAndCleanup();
+  Future<UploadCleanupSummary> cleanup();
+}
+````
+
+- `UploadInitResult`：`status` upload/duplicate、`task?`、`trackId?`、`created`（201/200）。
+- `UploadChunkTicket`：taskId/offset/length；`UploadChunkResult` 暴露 task/offsetBytes/state/expiresAt。
+- `UploadCompleteResult`：`status` completed/duplicate、`taskId`、`trackId`、`fileName`、`finalName?`。
+- `UploadAbortResult`：taskId/state。
+- `UploadCleanupSummary`：`expiredReceiving`、`deletedTerminalTasks`、`recoveredReceiving`、`recoveredMerging`、`failedTasks`、`skippedTasks`、`deletedTempFiles`、`deletedOrphanParts`、`issues`（`UploadCleanupIssue{operation, code, message, taskId?}`，无路径）。重复调用不改文件/终态行；receiving/merging 仍会被再次核对（计数为处理数）。
+- 异常：`UploadServiceException(statusCode, code, message, {headers})`（`statusCode` 直接映射 HTTP；`headers` 用于 416 的 `upload-offset/upload-expires`）；服务内部把 store 的 `UploadException` 映射为 404/409/416/400 等；消息不含完整路径、token、原始标签；未知异常统一 500。
+- 导出辅助：`sanitizeUploadFileName(String)` → `SanitizedUploadFileName{name?, stem?, extension?, error?}`（`invalidName` / `unsupportedMedia`）、`formatUploadTimestamp(DateTime)`、`uploadChunkSize`、`uploadMaxInitBodyBytes`、`uploadSpaceSafetyMarginBytes`、`uploadMaxSuffixAttempts`、`uploadMaxFinalPathLength`；`UploadServiceHooks{beforeChunkOffsetUpdate, beforeIngest}`（测试故障注入）、`UploadCleanupSummary/Issue`。
+
+### 文件名校验（§5.4）
+
+NFC → 在 `/` 与 `\` 上取最后一段（basename；空/`.`/`..` 拒绝）→ Windows 非法字符 `<>:"|?*`（以及路径分隔符）与控制字符替换 `_` → 反复去掉末尾点/空格 → 对（首个点前的）保留设备名 CON/PRN/AUX/NUL/COM1–9/LPT1–9（大小写不敏感、带扩展名/多点形式）前缀 `_` → 扩展名转小写且必须在 mp3/flac/wav/ape/opus（`.ogg` 及其他 415）→ 展示名长度 ≤120（否则 400）→ 最终绝对路径 ≤259（否则 400）。不截断。路径穿越原材料取 basename 后合法化；最终路径由 root canonical + destination_rel_dir + NFC 文件名构成，写前再次验证父目录仍是任务目标目录、路径在根内、临时区非重解析点。
+
+### HTTP 契约（PcCoreServer 集成）
+
+构造：`PcCoreServer({required config, logSink, now, UploadService? uploadService, UploadRemoteAddressResolver? uploadRemoteAddressResolver})`。`start()` 在监听前调用注入服务的 `recoverAndCleanup()`。未注入时上传路由不注册（404 NOT_FOUND，模板 `<unmatched>`）。
+
+| 方法/路径 | 鉴权 | 成功响应 |
+| --- | --- | --- |
+| `POST /api/upload/init` | Bearer + 远端允许表 | 201 `{status:"upload",taskId,state:"receiving",chunkSize:4194304,offsetBytes:0,sizeBytes,sha256,fileName,expiresAt}`；请求重放 200 同形（当前 offset/state）；已知内容 200 `{status:"duplicate",trackId}` |
+| `PUT /api/upload/<taskId>/chunk?offset=N` | Bearer + 远端允许表 | 原始字节，必须 Content-Length，长度 1..4194304，offset 必须等于当前 offsetBytes；200 `{taskId,offsetBytes,state:"receiving"}` |
+| `GET /api/upload/<taskId>/status` | Bearer + 远端允许表 | 200 `{status,taskId,state,offsetBytes,sizeBytes,sha256,fileName,finalName?,trackId?,duplicate?,error?{code,message},expiresAt,recovered}` |
+| `POST /api/upload/<taskId>/complete` | Bearer + 远端允许表 | 空 body 或 `{}`；200 `{status:"completed",taskId,trackId,fileName,finalName}` 或 `{status:"duplicate",taskId,trackId}`；同步完成校验/去重/改名/入库；completed/duplicate 幂等 |
+| `POST /api/upload/<taskId>/abort` | Bearer + 远端允许表 | 仅 receiving 可中止；200 `{taskId,state:"aborted"}`；已 aborted 幂等 |
+
+- **鉴权**：先验证 Bearer（缺失/非法/未知 → 401 UNAUTHORIZED + `WWW-Authenticate: Bearer`，不泄露任务存在）；POST `/api/pair` 与 GET `/api/info` 仍免鉴权。
+- **远端限制**：默认取 shelf_io 的 `connection_info.remoteAddress`；仅回环/私网/链路本地 IPv4（127/8、10/8、172.16/12、192.168/16、169.254/16）与 IPv6（::1、fc00::/7、fe80::/10、IPv4-mapped 按内嵌 IPv4）允许，否则 403 UPLOAD_FORBIDDEN_REMOTE。context 无地址时若 bind host 是 loopback（默认 127.0.0.1/localhost/::1/127.*）允许，否则拒绝；可用构造参数 `UploadRemoteAddressResolver` 在测试/自定义宿主注入地址（`isAllowedUploadRemoteAddress(InternetAddress)` 公开可测）。
+- **请求体限制**：init JSON ≤16 KiB（超限 413，读完丢弃有界内容）；chunk 必须 Content-Length（缺失 411；长度 0 或 >4 MiB 413，响应前只丢弃有界内容，不缓冲无界 body）；complete body ≤16 KiB 且须为空或 JSON 对象（否则 400）；abort 丢弃少量 body。
+- **错误封套/状态码**：400 INVALID_REQUEST / UPLOAD_INVALID_FILE_NAME；401 UNAUTHORIZED；403 UPLOAD_FORBIDDEN_REMOTE；404 UPLOAD_NOT_FOUND；409 UPLOAD_REQUEST_CONFLICT / UPLOAD_STATE_CONFLICT / UPLOAD_DIR_UNAVAILABLE / UPLOAD_INCOMPLETE（/ UPLOAD_REQUEST_IN_PROGRESS 未发出）；410 UPLOAD_EXPIRED；411 LENGTH_REQUIRED；413 PAYLOAD_TOO_LARGE；415 UPLOAD_UNSUPPORTED_MEDIA；416 UPLOAD_OFFSET_MISMATCH（+ `Upload-Offset`、`Upload-Expires` 响应头）；422 UPLOAD_CHECKSUM_MISMATCH；500 UPLOAD_IO_ERROR / INTERNAL_ERROR；507 UPLOAD_INSUFFICIENT_SPACE；错误方法 405 METHOD_NOT_ALLOWED + `Allow`。
+- **日志**：仅 `method + 路由模板 + status + ms`；模板为 `/api/upload/init`、`/api/upload/<taskId>/chunk`、`/api/upload/<taskId>/status`、`/api/upload/<taskId>/complete`、`/api/upload/<taskId>/abort`；不记录真实 taskId、文件名、offset 查询值、请求体、token、路径或异常文本。上传错误响应不含路径/token/原始标签；`error.message` 为固定安全文案。
+- **`GET /api/info`**：`capabilities` 增加 `upload`（注入上传服务才 true）与 `tagEdit`（false）；`apiVersion=s2-05`；`trackCount` 仍为启动时探针媒体快照数（库/歌单 HTTP 由 S3-02 负责）。未注入时响应键集也含 `upload:false,tagEdit:false`（旧客户端忽略未知键）。
+
+### 测试与命令（PC9-C）
+
+````powershell
+$env:PUB_CACHE = 'D:\toolchains\cache\pub'
+Set-Location services\pc_core
+dart format lib test
+dart analyze
+dart test -r compact
+Set-Location ..\..\packages\pm_contract
+dart format lib test; dart analyze; dart test -r compact
+````
+
+2026-12-28（Windows x64 + Dart 3.14.4；最终复跑默认 TEMP，夹具使用包内 `.dart_tool/pm_test_tmp`）：
+
+- `dart format lib test`：0 changed；`dart analyze`：**No issues found!**；`dart test -r compact`：**+359: All tests passed!**（既有 275 项全部通过 + 新增 84 项；本机约 7 秒测试执行）。
+- 新增：`test/upload/upload_service_test.dart`（13 项：init/默认目录/文件名净化与拒绝/requestId 大小写与冲突/主流程入库字段/封面/身份/manual_rank/重复幂等/不完整/校验和不符与大小缺失/不支持内容与 metadata 失败/inspect IO 可重试/内容探测接受 temp 的设计顺序去重）；`upload_service_flow_test.dart`（30 项：chunk 416 头/413/404/409/410/507/写后 DB 失败截断/文件短修复/并发同任务与不同任务/incoming 或 root 被文件替换；去重（已知内容、两个任务同内容、惰性候选匹配/不同内容/不可读/仅缺失行）；目标命名（base+(1)→(2)、大小写与 NFC/NFD、99 耗尽、外部抢占 183 重试、denied 保持 merging 并恢复、跨卷 failed、改名后入库失败恢复、并发同内容/同名）；abort/status（幂等、合并态与完成态冲突、过期 410+清理、字段、root 消失 status 仍返回）；`upload_recovery_test.dart`（22 项：receiving 长短/缺失/过期/root 不可用/reparse 跳过与恢复；merging 目标缺失+temp、目标已匹配、已有 track、外部占用+temp 或 temp 缺失、目标/临时都缺、duplicate 内容、崩溃在自检文件阶段、自检拒绝、merging 不过期；清理终态自有文件、7d 行清理、孤儿 .part/自检文件 24h、活跃/非 UUID/大写/目录保留、reparse 跳过）；`upload_store_repair_test.dart`（2 项：两个新增 store API 的成功/边界/状态与错误）；`upload_http_test.dart`（17 项：五端点 401 与 WWW-Authenticate、远端 403/私网允许/地址分类、不同 server token 隔离、info capabilities（注入/未注入、404）、真实 HTTP init→chunk→status→complete→stream/info、重放与冲突、已知重复、init 校验/413/507、411/413/416 头/400/404、409/410、abort 幂等与冲突、422/415/failed 态、400 JSON/目录失效、405 Allow 与日志模板脱敏、start() 启动恢复）。
+- 更新：`test/info_pair_http_test.dart`（新增 capabilities `upload:false/tagEdit:false` 与键集）；`packages/pm_contract/test/pm_contract_test.dart`（18 项：原有 14 项更新 + ApiPaths 上传路径/编码、上传错误码、capabilities 新键/旧 JSON 缺省/非法类型、apiVersion s2-05、UploadLimits 数值、UploadInitRequest 解析/拒绝，新增 4 项）。
+- 测试使用真实临时 SQLite（内存或临时文件）、真实临时目录与真实文件 `RealFsUploadPlatform`（真实 probe/sha256/move/inspect 但 .part 扩展名语义仿 Rust；`moveOverride`、`inspectOverride`、故障钩子注入异常/抢占/跨卷）；测试夹具在 `test/upload/upload_service_test_utils.dart`、`upload_http_test_utils.dart`；不依赖 Rust/FRB/Flutter，不访问真实曲库，目录校验/测试临时目录沿用 PC9-A 的 `safeTestTempBase()`（默认 `.dart_tool/pm_test_tmp`；可设 `PM_TEST_TMP`）。
+
+### 未验证 / 限制
+
+- **无真实 Rust/FRB**：测试平台仿制 `.part` 扩展名拒绝与真实文件操作；未用 PC9-B 的 `FrbUploadPlatform` 跑真实完整上传/探测；`AudioUploadInspection` 的 reason 丢弃是兼容方案存在的原因，若后续 FRB 适配器变更，需要复核本 fallback 是否触发/是否可移除。真实 Rust `inspect_upload` 对真实音频的内容/容器/标签判断由 PC9-B 单测覆盖，本任务未集成复跑。
+- **无真实手机/网络**：未验证 App 上传 UI、断点重传、真机 LAN、防火墙、慢客户端/大文件 2 GiB；chunk 4 MiB 上界以实际 HTTP 大块（4 MiB+1）测试，未做长时间/多 GB 压测；未验证超大 JSON/请求体连接复用。
+- **未真实杀进程**：崩溃恢复用小段/完整文件、构造 DB+磁盘现场与测试钩子模拟；未在 Windows 进程被强杀后重启复跑；数据库磁盘满/损坏、并发多进程访问未注入（仅单进程 store 队列 + 内存/临时 SQLite）；真实 ACL/只读/共享冲突未实测（平台故障用注入/异常模拟）。
+- **并发扫描互斥**：如偏离 2 所述，最终文件可见后到 ingest 之间没有与手动 rescan 的事务级互斥（设计原顺序同样存在）；利用扫描排除临时区保证复核前不可见。`recoverAndCleanup` 在服务 start 与手动调用时执行，未新增常驻定时器；清理触发仅在 start、显式 cleanup、终态时由服务自身执行（没有“任务列表打开”通知，PC9-D 可在打开列表时调用 `cleanup()`）。
+- **HTTP 宿主**：上传仅通过 `PcCoreServer` 可注入方式集成；`apps/pc` 尚未启动 HTTP（S3-02）；`trackCount` 未切到曲库行数；未新增库/歌单/封面端点；目标根/目录由设置决定，未提供 HTTP 目录修改接口。
+- **已知边界**：`UploadPlatform.moveNoReplace` 无法避免 TOCTOU；写入/读取临时文件用 dart:io 路径操作，不是 OpenReparsePoint 级防重解析（用 probe/canonical/逐段校验 + 不跟随链接的清理）；目标根若本身是 junction，PC9-B probe 会报 `isReparsePoint` 并被拒（fail-closed）；`upload_settings` 显式目录失效不回退默认；`cleanup` 只发现由任务/设置/根推导的 incoming 目录，无法清理完全失去引用且无任务行的旧子目录孤儿；自检文件名 `<uuid>.<ext>` 是本任务新增的自有临时命名（仍在扫描排除区），与设计 `.part` 命名并列；`uploadMaxFinalPathLength=259` 为本实现冻结值（`UploadLimits` 同步），未在超长路径真机验证。
+- **未跑**：S2-04 3000 首性能基线工具未复跑（上传新增路径未量化）；真实 Windows ACL/共享冲突/跨卷/云同步目录上传未验证。
+
+### 交接（PC9-D / FRB / S3-02 / WB）
+
+- **PC9-D**：任务/设置读取仍用 PC9-A store API；状态显示建议映射 `listUploadTasks` 的 `UploadTask`（错误码用本 README/契约表）；仅 receiving 可 `abort`；merging 任务“重新入库”可调用注入的 `UploadService.complete(taskId)`（会按恢复流程收敛，或调用 `recoverAndCleanup()` 收敛全部后重读）；终态清理可调用 `cleanup()` 后刷新列表（`deleteUploadTask` 只允许终态）；能力位显示以 `/api/info` 的 `capabilities.upload` 为准；设置页不需要知道自检文件。
+- **FRB**：`inspectUpload` 目前按路径扩展名；本兼容方案不需要改 FRB 即可工作。若未来给 Rust `inspect_upload` 增加显式期望扩展名/忽略扩展名参数或让适配器支持 `.part` 内容探测，请同步通知 pc_core 收紧 fallback（例如仅在 temp 探测接受时走原设计，或直接比较 `detectedFormat` 与 task 扩展名）；`FileIdentity` 必须 16/32 小写 hex 或 null；`sha256File` 必须流式。
+- **S3-02**：在 `apps/pc` 内嵌 `PcCoreServer` 时注入已组装好的 `UploadService`（`LibraryStore.open(..., uploadPlatform: FrbUploadPlatform(), ...)` + `AudioMetadataReader` + `UploadWriteProbe`）；`start()` 会自动 `recoverAndCleanup()`（重复调用幂等）；上传路由与现有 info/pair/stream 共用同一 server/端口；远端地址策略用默认 shelf_io `connection_info`（绑定 0.0.0.0 时仅私网/链路本地可上传）；恢复顺序建议 `LibraryStore.open` → `UploadService.recoverAndCleanup` → 允许 HTTP/扫描；token 仍仅内存，PC 重启后需重新配对，任务/临时文件保留。
+- **WB（S4-03）**：写回成功后更新 `content_sha256`/身份/版本，与上传懒查重/回填共享同一列；`cleanup` 不删除任何 tracks/媒体文件。
 
