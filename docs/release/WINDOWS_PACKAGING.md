@@ -1,6 +1,6 @@
 # Windows 发布打包与安装器运行说明（S5-03，准备稿）
 
-> 状态（2026-12-28）：**打包工具、干跑与真实验证记录已准备（lead 已在干净 worktree @a9f8e61 完成真实 Release 构建、安装器产出与静默安装/卸载验证，未签名、非正式发布，详见 [安装验证](../evidence/2026-12-28-windows-install-validation.md)）；带 tag 的正式发布打包尚未执行，S5 发布门禁仍未通过，不得把本文件当作放行结论。**
+> 状态（2026-12-28）：**打包工具、干跑与真实验证记录已准备（lead 已在干净 worktree @a9f8e61 完成 0.4.0+4 真实 Release 构建、安装器产出与静默安装/卸载验证；R2 已在干净树 @68ff4a0 完成候选 0.5.0+5 构建、未签名安装器打包、0.4.0+4→0.5.0+5 覆盖升级、旧/新已安装 exe 启动与数据保留演练，均未签名、非正式发布，详见 [安装验证](../evidence/2026-12-28-windows-install-validation.md)、[候选安装演练](../evidence/2026-12-28-pc-install-drill.md)）；带 tag 的正式发布打包尚未执行，S5 发布门禁仍未通过，不得把本文件当作放行结论。**
 > 实际发布由 lead 在 PC2 UI、PC9-A/PC9-B、S4-03 合并及 S5-02 阻塞关闭后执行；执行步骤见 §11，验证证据见 [docs/evidence/2026-12-28-windows-packaging.md](../../docs/evidence/2026-12-28-windows-packaging.md)。
 
 ## 1. 交付物与角色
@@ -137,7 +137,7 @@ if ($expected -ne $actual) { throw 'SHA-256 mismatch' } else { 'SHA-256 OK' }
   - 上传保存目录中的文件；
   - 标签写回的同目录备份/临时文件（`*.pm-writeback-*` 等，具体名以 S4-03 落地实现为准）。
 - 安装目录（`%LOCALAPPDATA%\Programs\personal-music`）与数据目录（`%LOCALAPPDATA%\personal-music`）是不同目录，卸载/覆盖不会递归删除数据目录。若用户把媒体文件手动放在安装目录内，Inno 只移除其安装清单中的文件，不删除用户自建文件；但仍不建议把个人文件放入安装目录。
-- 已知限制：升级覆盖后，旧版本独有、且不在新版本清单中的文件可能残留在安装目录（Inno 追加卸载日志的常见行为）；如需完全干净可用新目录重装。干净安装/升级/卸载必须在 Windows 11 x64 干净账户/VM 上实测（尚未执行，见 §12）。
+- 已知限制：升级覆盖后，旧版本独有、且不在新版本清单中的文件可能残留在安装目录（Inno 追加卸载日志的常见行为）；如需完全干净可用新目录重装。本机测试目录的候选 0.5.0+5 覆盖升级/数据保留/卸载演练已记录在 [候选安装演练](../evidence/2026-12-28-pc-install-drill.md)；干净 Windows 11 x64 账户/VM 上的安装/升级/卸载仍必须在正式发布前实测（尚未执行，见 §12）。
 - 隐私/日志：安装器不收集遥测；`install-notes.txt` 说明更新只查询固定 GitHub Releases API、不自动下载/安装。
 
 ### 6.3 随包文件清单（安装到 `{app}`）
@@ -179,14 +179,14 @@ if ($expected -ne $actual) { throw 'SHA-256 mismatch' } else { 'SHA-256 OK' }
 
 ## 9. 限制与未验证（准备阶段记录；后续真实验证见 [安装验证](../evidence/2026-12-28-windows-install-validation.md)）
 
-> 说明：以下第 1–5 条为打包脚本准备阶段（合成 Runner 干跑）的限制记录；lead 后续已另行完成真实 Release 构建、安装器产出与静默安装/卸载验证（仍非正式发布、未签名）。仍适用的缺口以 [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) 与 [README.md](README.md) §7 为准。
+> 说明：以下第 1–5 条为打包脚本准备阶段（合成 Runner 干跑）的限制记录；lead 后续已另行完成 0.4.0+4 真实 Release 构建、安装器产出与静默安装/卸载验证，R2 又在测试目录完成候选 0.5.0+5 构建、打包、覆盖升级、已安装 exe 启动与数据保留/卸载演练（仍非正式发布、未签名；见 [候选安装演练](../evidence/2026-12-28-pc-install-drill.md)）。仍适用的缺口以 [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) 与 [README.md](README.md) §7 为准。
 
 - 未运行真实 Release 构建、真实打包或安装/升级/卸载；证据中的 dry-run 使用**合成 Runner**（复制现有 Debug exe 以满足 0.4.0.4 版本资源检查，其余文件为占位符，仅用于验证打包/编译/文件结构），**不是可发布应用**。
 - 未应用 Runner.rc 补丁；未验证补丁与真实 `flutter build windows --release` 的组合（零补丁路径同样未在真实 Release 构建中验证，但依据 Flutter 工具源码与现有 FLUTTER_VERSION 行为）。
 - 干跑用 `-Compression lzma2/fast` 控制耗时（合成包约 77 MB）；默认 `lzma2/max` 的真实 Release 包体积与编译耗时未测（预计明显更大、更久，需 lead 最终预留时间）。
 - 未安装到系统（按要求只验证编译与结构）；所以快捷方式、卸载器实际行为、CloseApplications、升级覆盖、数据保留均为设计/脚本文本层面的约定，必须由 lead 在干净 Windows 11 x64 环境实测。
 - 签名接口未测试（无证书）；未签名路径已验证输出 `AuthenticodeStatus=NotSigned`。
-- S5-02 阻塞（Android 依赖/Media3 FFmpeg 扩展、A5 每组件许可证原文、C-05 正式下载页/Android 发布资产、Android 端离线文档入口等）未由本任务关闭；PC 端关于页离线法律文档已接入（内容仍需法务复核），S3-02 合规材料已于 2026-12-28 重生成，固定 1.5 schema 已由 R1b 复跑通过（327 组件版，`validation_errors=0`）；脚本告警不替代门禁，最终发布前必须逐项关闭。
+- S5-02 阻塞（Android 依赖/Media3 FFmpeg 扩展、A5 每组件许可证原文、C-05 正式下载页/Android 发布资产、Android 端离线文档入口等）未由本任务关闭；PC 端关于页离线法律文档已接入（内容仍需法务复核），S3-02/候选合规材料已重生成，固定 1.5 schema 已由 R1b 复跑通过（327 组件版，`validation_errors=0`；候选 0.5.0+5 SBOM 复核亦 0 错误）；R2 候选 0.5.0+5 已在独立测试目录完成覆盖升级/已安装 exe 启动/数据保留（仍非正式发布）；脚本告警不替代门禁，最终发布前必须逐项关闭。
 
 ## 10. 关键风险
 
@@ -204,7 +204,7 @@ if ($expected -ne $actual) { throw 'SHA-256 mismatch' } else { 'SHA-256 OK' }
 
 ## 11. 最终发布执行步骤（lead，待 PC2/PC9/S4-03 合并后）
 
-1. **关闭发布前缺口**：S5-02 P1（Android Gradle/Maven 依赖、Android Media3 FFmpeg 扩展或所有者裁定的替代方案）、A5 每组件许可证原文包（建议落到 `docs/release/license-texts/`）、C-05 正式下载页/Android 发布资产、Android 端离线文档入口、U-02 等；重新运行 `scripts/generate-release-compliance.py ... --strict` 与固定 1.5 schema 校验（S3-02 重生成后本轮未复跑 schema）；取得所有者/法务对许可证、FFmpeg、隐私和通知的复核。PC 端关于页离线法律文档已接入（内容仍需法务复核）。
+1. **关闭发布前缺口**：S5-02 P1（Android Gradle/Maven 依赖、Android Media3 FFmpeg 扩展或所有者裁定的替代方案）、A5 每组件许可证原文包（建议落到 `docs/release/license-texts/`）、C-05 正式下载页/Android 发布资产、Android 端离线文档入口、U-02 等；重新运行 `scripts/generate-release-compliance.py ... --strict` 与固定 1.5 schema 校验（R1b 对 327 组件版 schema 已复跑通过 0 错误；发布版本变更后仍须重新校验）；取得所有者/法务对许可证、FFmpeg、隐私和通知的复核。PC 端关于页离线法律文档已接入（内容仍需法务复核）。
 2. **版本与构建号**：选定稳定版本 `X.Y.Z` 与单调递增的 `N`；把 `apps/pc/pubspec.yaml` 的 `version` 改为 `X.Y.Z+N`；重新生成 `docs/release` 并确认 SBOM 根版本为 `X.Y.Z+N`；提交（不要提交 dist/、密钥、构建产物）。
 3. **可选补丁**：如决定采用 `windows-version-resource.patch`，在 PC2 合并后应用、提交，并做一次 clean Release 构建验证版本资源；否则保持零补丁（pc-build 已传 `--build-name/--build-number`）。
 4. **打 tag**：在干净提交上创建稳定 tag `vX.Y.Z`；确认 `git status` 干净、tag 指向 HEAD；确认 `D:\toolchains\ffmpeg-sidecar` 材料完整且与 pinned 哈希一致；确认 Inno 7.1.1 在 `D:\toolchains\inno-setup\ISCC.exe`。
