@@ -27,6 +27,16 @@ class $LibraryRootsTable extends LibraryRoots
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('music'),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -50,7 +60,7 @@ class $LibraryRootsTable extends LibraryRoots
     requiredDuringInsert: false,
   );
   @override
-  List<GeneratedColumn> get $columns => [id, path, createdAt, lastScanAt];
+  List<GeneratedColumn> get $columns => [id, path, kind, createdAt, lastScanAt];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -75,6 +85,12 @@ class $LibraryRootsTable extends LibraryRoots
       );
     } else if (isInserting) {
       context.missing(_pathMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
     }
     if (data.containsKey('created_at')) {
       context.handle(
@@ -110,6 +126,10 @@ class $LibraryRootsTable extends LibraryRoots
         DriftSqlType.string,
         data['${effectivePrefix}path'],
       )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -130,11 +150,17 @@ class $LibraryRootsTable extends LibraryRoots
 class LibraryRootRow extends DataClass implements Insertable<LibraryRootRow> {
   final String id;
   final String path;
+
+  /// `music` (default, manually added library root) or `upload` (a root
+  /// created only because the user picked an upload directory outside every
+  /// existing root).
+  final String kind;
   final DateTime createdAt;
   final DateTime? lastScanAt;
   const LibraryRootRow({
     required this.id,
     required this.path,
+    required this.kind,
     required this.createdAt,
     this.lastScanAt,
   });
@@ -143,6 +169,7 @@ class LibraryRootRow extends DataClass implements Insertable<LibraryRootRow> {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['path'] = Variable<String>(path);
+    map['kind'] = Variable<String>(kind);
     map['created_at'] = Variable<DateTime>(createdAt);
     if (!nullToAbsent || lastScanAt != null) {
       map['last_scan_at'] = Variable<DateTime>(lastScanAt);
@@ -154,6 +181,7 @@ class LibraryRootRow extends DataClass implements Insertable<LibraryRootRow> {
     return LibraryRootsCompanion(
       id: Value(id),
       path: Value(path),
+      kind: Value(kind),
       createdAt: Value(createdAt),
       lastScanAt: lastScanAt == null && nullToAbsent
           ? const Value.absent()
@@ -169,6 +197,7 @@ class LibraryRootRow extends DataClass implements Insertable<LibraryRootRow> {
     return LibraryRootRow(
       id: serializer.fromJson<String>(json['id']),
       path: serializer.fromJson<String>(json['path']),
+      kind: serializer.fromJson<String>(json['kind']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       lastScanAt: serializer.fromJson<DateTime?>(json['lastScanAt']),
     );
@@ -179,6 +208,7 @@ class LibraryRootRow extends DataClass implements Insertable<LibraryRootRow> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'path': serializer.toJson<String>(path),
+      'kind': serializer.toJson<String>(kind),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'lastScanAt': serializer.toJson<DateTime?>(lastScanAt),
     };
@@ -187,11 +217,13 @@ class LibraryRootRow extends DataClass implements Insertable<LibraryRootRow> {
   LibraryRootRow copyWith({
     String? id,
     String? path,
+    String? kind,
     DateTime? createdAt,
     Value<DateTime?> lastScanAt = const Value.absent(),
   }) => LibraryRootRow(
     id: id ?? this.id,
     path: path ?? this.path,
+    kind: kind ?? this.kind,
     createdAt: createdAt ?? this.createdAt,
     lastScanAt: lastScanAt.present ? lastScanAt.value : this.lastScanAt,
   );
@@ -199,6 +231,7 @@ class LibraryRootRow extends DataClass implements Insertable<LibraryRootRow> {
     return LibraryRootRow(
       id: data.id.present ? data.id.value : this.id,
       path: data.path.present ? data.path.value : this.path,
+      kind: data.kind.present ? data.kind.value : this.kind,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       lastScanAt: data.lastScanAt.present
           ? data.lastScanAt.value
@@ -211,6 +244,7 @@ class LibraryRootRow extends DataClass implements Insertable<LibraryRootRow> {
     return (StringBuffer('LibraryRootRow(')
           ..write('id: $id, ')
           ..write('path: $path, ')
+          ..write('kind: $kind, ')
           ..write('createdAt: $createdAt, ')
           ..write('lastScanAt: $lastScanAt')
           ..write(')'))
@@ -218,13 +252,14 @@ class LibraryRootRow extends DataClass implements Insertable<LibraryRootRow> {
   }
 
   @override
-  int get hashCode => Object.hash(id, path, createdAt, lastScanAt);
+  int get hashCode => Object.hash(id, path, kind, createdAt, lastScanAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is LibraryRootRow &&
           other.id == this.id &&
           other.path == this.path &&
+          other.kind == this.kind &&
           other.createdAt == this.createdAt &&
           other.lastScanAt == this.lastScanAt);
 }
@@ -232,12 +267,14 @@ class LibraryRootRow extends DataClass implements Insertable<LibraryRootRow> {
 class LibraryRootsCompanion extends UpdateCompanion<LibraryRootRow> {
   final Value<String> id;
   final Value<String> path;
+  final Value<String> kind;
   final Value<DateTime> createdAt;
   final Value<DateTime?> lastScanAt;
   final Value<int> rowid;
   const LibraryRootsCompanion({
     this.id = const Value.absent(),
     this.path = const Value.absent(),
+    this.kind = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.lastScanAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -245,6 +282,7 @@ class LibraryRootsCompanion extends UpdateCompanion<LibraryRootRow> {
   LibraryRootsCompanion.insert({
     required String id,
     required String path,
+    this.kind = const Value.absent(),
     required DateTime createdAt,
     this.lastScanAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -254,6 +292,7 @@ class LibraryRootsCompanion extends UpdateCompanion<LibraryRootRow> {
   static Insertable<LibraryRootRow> custom({
     Expression<String>? id,
     Expression<String>? path,
+    Expression<String>? kind,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? lastScanAt,
     Expression<int>? rowid,
@@ -261,6 +300,7 @@ class LibraryRootsCompanion extends UpdateCompanion<LibraryRootRow> {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (path != null) 'path': path,
+      if (kind != null) 'kind': kind,
       if (createdAt != null) 'created_at': createdAt,
       if (lastScanAt != null) 'last_scan_at': lastScanAt,
       if (rowid != null) 'rowid': rowid,
@@ -270,6 +310,7 @@ class LibraryRootsCompanion extends UpdateCompanion<LibraryRootRow> {
   LibraryRootsCompanion copyWith({
     Value<String>? id,
     Value<String>? path,
+    Value<String>? kind,
     Value<DateTime>? createdAt,
     Value<DateTime?>? lastScanAt,
     Value<int>? rowid,
@@ -277,6 +318,7 @@ class LibraryRootsCompanion extends UpdateCompanion<LibraryRootRow> {
     return LibraryRootsCompanion(
       id: id ?? this.id,
       path: path ?? this.path,
+      kind: kind ?? this.kind,
       createdAt: createdAt ?? this.createdAt,
       lastScanAt: lastScanAt ?? this.lastScanAt,
       rowid: rowid ?? this.rowid,
@@ -291,6 +333,9 @@ class LibraryRootsCompanion extends UpdateCompanion<LibraryRootRow> {
     }
     if (path.present) {
       map['path'] = Variable<String>(path.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
     }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
@@ -309,6 +354,7 @@ class LibraryRootsCompanion extends UpdateCompanion<LibraryRootRow> {
     return (StringBuffer('LibraryRootsCompanion(')
           ..write('id: $id, ')
           ..write('path: $path, ')
+          ..write('kind: $kind, ')
           ..write('createdAt: $createdAt, ')
           ..write('lastScanAt: $lastScanAt, ')
           ..write('rowid: $rowid')
@@ -658,6 +704,51 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
     requiredDuringInsert: false,
     defaultValue: const Constant(''),
   );
+  static const VerificationMeta _contentSha256Meta = const VerificationMeta(
+    'contentSha256',
+  );
+  @override
+  late final GeneratedColumn<String> contentSha256 = GeneratedColumn<String>(
+    'content_sha256',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _metadataVersionMeta = const VerificationMeta(
+    'metadataVersion',
+  );
+  @override
+  late final GeneratedColumn<int> metadataVersion = GeneratedColumn<int>(
+    'metadata_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _volumeSerialHexMeta = const VerificationMeta(
+    'volumeSerialHex',
+  );
+  @override
+  late final GeneratedColumn<String> volumeSerialHex = GeneratedColumn<String>(
+    'volume_serial_hex',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fileIdHexMeta = const VerificationMeta(
+    'fileIdHex',
+  );
+  @override
+  late final GeneratedColumn<String> fileIdHex = GeneratedColumn<String>(
+    'file_id_hex',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -691,6 +782,10 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
     sortArtist,
     sortAlbum,
     searchText,
+    contentSha256,
+    metadataVersion,
+    volumeSerialHex,
+    fileIdHex,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -928,6 +1023,39 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
         searchText.isAcceptableOrUnknown(data['search_text']!, _searchTextMeta),
       );
     }
+    if (data.containsKey('content_sha256')) {
+      context.handle(
+        _contentSha256Meta,
+        contentSha256.isAcceptableOrUnknown(
+          data['content_sha256']!,
+          _contentSha256Meta,
+        ),
+      );
+    }
+    if (data.containsKey('metadata_version')) {
+      context.handle(
+        _metadataVersionMeta,
+        metadataVersion.isAcceptableOrUnknown(
+          data['metadata_version']!,
+          _metadataVersionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('volume_serial_hex')) {
+      context.handle(
+        _volumeSerialHexMeta,
+        volumeSerialHex.isAcceptableOrUnknown(
+          data['volume_serial_hex']!,
+          _volumeSerialHexMeta,
+        ),
+      );
+    }
+    if (data.containsKey('file_id_hex')) {
+      context.handle(
+        _fileIdHexMeta,
+        fileIdHex.isAcceptableOrUnknown(data['file_id_hex']!, _fileIdHexMeta),
+      );
+    }
     return context;
   }
 
@@ -1065,6 +1193,22 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
         DriftSqlType.string,
         data['${effectivePrefix}search_text'],
       )!,
+      contentSha256: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content_sha256'],
+      ),
+      metadataVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}metadata_version'],
+      )!,
+      volumeSerialHex: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}volume_serial_hex'],
+      ),
+      fileIdHex: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}file_id_hex'],
+      ),
     );
   }
 
@@ -1113,6 +1257,20 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
 
   /// Stored normalized search haystack (title, artist, album, album artist).
   final String searchText;
+
+  /// Lowercase 64-hex SHA-256 of the file content; NULL means unknown or
+  /// stale (for example after a scan re-read the file).
+  final String? contentSha256;
+
+  /// Starts at 1. Incremented when stored tags or cover change so that
+  /// optimistic tag-edit drafts can be invalidated.
+  final int metadataVersion;
+
+  /// `FILE_ID_INFO.VolumeSerialNumber`, lowercase 16 hex; NULL = unknown.
+  final String? volumeSerialHex;
+
+  /// `FILE_ID_INFO.FileId`, lowercase 32 hex; NULL = unknown.
+  final String? fileIdHex;
   const TrackRow({
     required this.id,
     required this.rootId,
@@ -1145,6 +1303,10 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     required this.sortArtist,
     required this.sortAlbum,
     required this.searchText,
+    this.contentSha256,
+    required this.metadataVersion,
+    this.volumeSerialHex,
+    this.fileIdHex,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1210,6 +1372,16 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     map['sort_artist'] = Variable<String>(sortArtist);
     map['sort_album'] = Variable<String>(sortAlbum);
     map['search_text'] = Variable<String>(searchText);
+    if (!nullToAbsent || contentSha256 != null) {
+      map['content_sha256'] = Variable<String>(contentSha256);
+    }
+    map['metadata_version'] = Variable<int>(metadataVersion);
+    if (!nullToAbsent || volumeSerialHex != null) {
+      map['volume_serial_hex'] = Variable<String>(volumeSerialHex);
+    }
+    if (!nullToAbsent || fileIdHex != null) {
+      map['file_id_hex'] = Variable<String>(fileIdHex);
+    }
     return map;
   }
 
@@ -1274,6 +1446,16 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       sortArtist: Value(sortArtist),
       sortAlbum: Value(sortAlbum),
       searchText: Value(searchText),
+      contentSha256: contentSha256 == null && nullToAbsent
+          ? const Value.absent()
+          : Value(contentSha256),
+      metadataVersion: Value(metadataVersion),
+      volumeSerialHex: volumeSerialHex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(volumeSerialHex),
+      fileIdHex: fileIdHex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fileIdHex),
     );
   }
 
@@ -1314,6 +1496,10 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       sortArtist: serializer.fromJson<String>(json['sortArtist']),
       sortAlbum: serializer.fromJson<String>(json['sortAlbum']),
       searchText: serializer.fromJson<String>(json['searchText']),
+      contentSha256: serializer.fromJson<String?>(json['contentSha256']),
+      metadataVersion: serializer.fromJson<int>(json['metadataVersion']),
+      volumeSerialHex: serializer.fromJson<String?>(json['volumeSerialHex']),
+      fileIdHex: serializer.fromJson<String?>(json['fileIdHex']),
     );
   }
   @override
@@ -1351,6 +1537,10 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       'sortArtist': serializer.toJson<String>(sortArtist),
       'sortAlbum': serializer.toJson<String>(sortAlbum),
       'searchText': serializer.toJson<String>(searchText),
+      'contentSha256': serializer.toJson<String?>(contentSha256),
+      'metadataVersion': serializer.toJson<int>(metadataVersion),
+      'volumeSerialHex': serializer.toJson<String?>(volumeSerialHex),
+      'fileIdHex': serializer.toJson<String?>(fileIdHex),
     };
   }
 
@@ -1386,6 +1576,10 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     String? sortArtist,
     String? sortAlbum,
     String? searchText,
+    Value<String?> contentSha256 = const Value.absent(),
+    int? metadataVersion,
+    Value<String?> volumeSerialHex = const Value.absent(),
+    Value<String?> fileIdHex = const Value.absent(),
   }) => TrackRow(
     id: id ?? this.id,
     rootId: rootId ?? this.rootId,
@@ -1418,6 +1612,14 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     sortArtist: sortArtist ?? this.sortArtist,
     sortAlbum: sortAlbum ?? this.sortAlbum,
     searchText: searchText ?? this.searchText,
+    contentSha256: contentSha256.present
+        ? contentSha256.value
+        : this.contentSha256,
+    metadataVersion: metadataVersion ?? this.metadataVersion,
+    volumeSerialHex: volumeSerialHex.present
+        ? volumeSerialHex.value
+        : this.volumeSerialHex,
+    fileIdHex: fileIdHex.present ? fileIdHex.value : this.fileIdHex,
   );
   TrackRow copyWithCompanion(TracksCompanion data) {
     return TrackRow(
@@ -1478,6 +1680,16 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       searchText: data.searchText.present
           ? data.searchText.value
           : this.searchText,
+      contentSha256: data.contentSha256.present
+          ? data.contentSha256.value
+          : this.contentSha256,
+      metadataVersion: data.metadataVersion.present
+          ? data.metadataVersion.value
+          : this.metadataVersion,
+      volumeSerialHex: data.volumeSerialHex.present
+          ? data.volumeSerialHex.value
+          : this.volumeSerialHex,
+      fileIdHex: data.fileIdHex.present ? data.fileIdHex.value : this.fileIdHex,
     );
   }
 
@@ -1514,7 +1726,11 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
           ..write('sortTitle: $sortTitle, ')
           ..write('sortArtist: $sortArtist, ')
           ..write('sortAlbum: $sortAlbum, ')
-          ..write('searchText: $searchText')
+          ..write('searchText: $searchText, ')
+          ..write('contentSha256: $contentSha256, ')
+          ..write('metadataVersion: $metadataVersion, ')
+          ..write('volumeSerialHex: $volumeSerialHex, ')
+          ..write('fileIdHex: $fileIdHex')
           ..write(')'))
         .toString();
   }
@@ -1552,6 +1768,10 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     sortArtist,
     sortAlbum,
     searchText,
+    contentSha256,
+    metadataVersion,
+    volumeSerialHex,
+    fileIdHex,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -1587,7 +1807,11 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
           other.sortTitle == this.sortTitle &&
           other.sortArtist == this.sortArtist &&
           other.sortAlbum == this.sortAlbum &&
-          other.searchText == this.searchText);
+          other.searchText == this.searchText &&
+          other.contentSha256 == this.contentSha256 &&
+          other.metadataVersion == this.metadataVersion &&
+          other.volumeSerialHex == this.volumeSerialHex &&
+          other.fileIdHex == this.fileIdHex);
 }
 
 class TracksCompanion extends UpdateCompanion<TrackRow> {
@@ -1622,6 +1846,10 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
   final Value<String> sortArtist;
   final Value<String> sortAlbum;
   final Value<String> searchText;
+  final Value<String?> contentSha256;
+  final Value<int> metadataVersion;
+  final Value<String?> volumeSerialHex;
+  final Value<String?> fileIdHex;
   final Value<int> rowid;
   const TracksCompanion({
     this.id = const Value.absent(),
@@ -1655,6 +1883,10 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     this.sortArtist = const Value.absent(),
     this.sortAlbum = const Value.absent(),
     this.searchText = const Value.absent(),
+    this.contentSha256 = const Value.absent(),
+    this.metadataVersion = const Value.absent(),
+    this.volumeSerialHex = const Value.absent(),
+    this.fileIdHex = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   TracksCompanion.insert({
@@ -1689,6 +1921,10 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     this.sortArtist = const Value.absent(),
     this.sortAlbum = const Value.absent(),
     this.searchText = const Value.absent(),
+    this.contentSha256 = const Value.absent(),
+    this.metadataVersion = const Value.absent(),
+    this.volumeSerialHex = const Value.absent(),
+    this.fileIdHex = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        rootId = Value(rootId),
@@ -1732,6 +1968,10 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     Expression<String>? sortArtist,
     Expression<String>? sortAlbum,
     Expression<String>? searchText,
+    Expression<String>? contentSha256,
+    Expression<int>? metadataVersion,
+    Expression<String>? volumeSerialHex,
+    Expression<String>? fileIdHex,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1766,6 +2006,10 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
       if (sortArtist != null) 'sort_artist': sortArtist,
       if (sortAlbum != null) 'sort_album': sortAlbum,
       if (searchText != null) 'search_text': searchText,
+      if (contentSha256 != null) 'content_sha256': contentSha256,
+      if (metadataVersion != null) 'metadata_version': metadataVersion,
+      if (volumeSerialHex != null) 'volume_serial_hex': volumeSerialHex,
+      if (fileIdHex != null) 'file_id_hex': fileIdHex,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1802,6 +2046,10 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     Value<String>? sortArtist,
     Value<String>? sortAlbum,
     Value<String>? searchText,
+    Value<String?>? contentSha256,
+    Value<int>? metadataVersion,
+    Value<String?>? volumeSerialHex,
+    Value<String?>? fileIdHex,
     Value<int>? rowid,
   }) {
     return TracksCompanion(
@@ -1836,6 +2084,10 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
       sortArtist: sortArtist ?? this.sortArtist,
       sortAlbum: sortAlbum ?? this.sortAlbum,
       searchText: searchText ?? this.searchText,
+      contentSha256: contentSha256 ?? this.contentSha256,
+      metadataVersion: metadataVersion ?? this.metadataVersion,
+      volumeSerialHex: volumeSerialHex ?? this.volumeSerialHex,
+      fileIdHex: fileIdHex ?? this.fileIdHex,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1936,6 +2188,18 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     if (searchText.present) {
       map['search_text'] = Variable<String>(searchText.value);
     }
+    if (contentSha256.present) {
+      map['content_sha256'] = Variable<String>(contentSha256.value);
+    }
+    if (metadataVersion.present) {
+      map['metadata_version'] = Variable<int>(metadataVersion.value);
+    }
+    if (volumeSerialHex.present) {
+      map['volume_serial_hex'] = Variable<String>(volumeSerialHex.value);
+    }
+    if (fileIdHex.present) {
+      map['file_id_hex'] = Variable<String>(fileIdHex.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1976,6 +2240,10 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
           ..write('sortArtist: $sortArtist, ')
           ..write('sortAlbum: $sortAlbum, ')
           ..write('searchText: $searchText, ')
+          ..write('contentSha256: $contentSha256, ')
+          ..write('metadataVersion: $metadataVersion, ')
+          ..write('volumeSerialHex: $volumeSerialHex, ')
+          ..write('fileIdHex: $fileIdHex, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4482,6 +4750,3604 @@ class RecentPlaysCompanion extends UpdateCompanion<RecentPlayRow> {
   }
 }
 
+class $UploadSettingsTable extends UploadSettings
+    with TableInfo<$UploadSettingsTable, UploadSettingRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $UploadSettingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rootIdMeta = const VerificationMeta('rootId');
+  @override
+  late final GeneratedColumn<String> rootId = GeneratedColumn<String>(
+    'root_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _relDirMeta = const VerificationMeta('relDir');
+  @override
+  late final GeneratedColumn<String> relDir = GeneratedColumn<String>(
+    'rel_dir',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    rootId,
+    relDir,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'upload_settings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<UploadSettingRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('root_id')) {
+      context.handle(
+        _rootIdMeta,
+        rootId.isAcceptableOrUnknown(data['root_id']!, _rootIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_rootIdMeta);
+    }
+    if (data.containsKey('rel_dir')) {
+      context.handle(
+        _relDirMeta,
+        relDir.isAcceptableOrUnknown(data['rel_dir']!, _relDirMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_relDirMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  UploadSettingRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return UploadSettingRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      rootId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}root_id'],
+      )!,
+      relDir: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rel_dir'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $UploadSettingsTable createAlias(String alias) {
+    return $UploadSettingsTable(attachedDatabase, alias);
+  }
+}
+
+class UploadSettingRow extends DataClass
+    implements Insertable<UploadSettingRow> {
+  final int id;
+  final String rootId;
+
+  /// Posix-style directory relative to the root; `''` is the root itself.
+  final String relDir;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const UploadSettingRow({
+    required this.id,
+    required this.rootId,
+    required this.relDir,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['root_id'] = Variable<String>(rootId);
+    map['rel_dir'] = Variable<String>(relDir);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  UploadSettingsCompanion toCompanion(bool nullToAbsent) {
+    return UploadSettingsCompanion(
+      id: Value(id),
+      rootId: Value(rootId),
+      relDir: Value(relDir),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory UploadSettingRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return UploadSettingRow(
+      id: serializer.fromJson<int>(json['id']),
+      rootId: serializer.fromJson<String>(json['rootId']),
+      relDir: serializer.fromJson<String>(json['relDir']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'rootId': serializer.toJson<String>(rootId),
+      'relDir': serializer.toJson<String>(relDir),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  UploadSettingRow copyWith({
+    int? id,
+    String? rootId,
+    String? relDir,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => UploadSettingRow(
+    id: id ?? this.id,
+    rootId: rootId ?? this.rootId,
+    relDir: relDir ?? this.relDir,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  UploadSettingRow copyWithCompanion(UploadSettingsCompanion data) {
+    return UploadSettingRow(
+      id: data.id.present ? data.id.value : this.id,
+      rootId: data.rootId.present ? data.rootId.value : this.rootId,
+      relDir: data.relDir.present ? data.relDir.value : this.relDir,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UploadSettingRow(')
+          ..write('id: $id, ')
+          ..write('rootId: $rootId, ')
+          ..write('relDir: $relDir, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, rootId, relDir, createdAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is UploadSettingRow &&
+          other.id == this.id &&
+          other.rootId == this.rootId &&
+          other.relDir == this.relDir &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class UploadSettingsCompanion extends UpdateCompanion<UploadSettingRow> {
+  final Value<int> id;
+  final Value<String> rootId;
+  final Value<String> relDir;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  const UploadSettingsCompanion({
+    this.id = const Value.absent(),
+    this.rootId = const Value.absent(),
+    this.relDir = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  UploadSettingsCompanion.insert({
+    this.id = const Value.absent(),
+    required String rootId,
+    required String relDir,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+  }) : rootId = Value(rootId),
+       relDir = Value(relDir),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<UploadSettingRow> custom({
+    Expression<int>? id,
+    Expression<String>? rootId,
+    Expression<String>? relDir,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (rootId != null) 'root_id': rootId,
+      if (relDir != null) 'rel_dir': relDir,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  UploadSettingsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? rootId,
+    Value<String>? relDir,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+  }) {
+    return UploadSettingsCompanion(
+      id: id ?? this.id,
+      rootId: rootId ?? this.rootId,
+      relDir: relDir ?? this.relDir,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (rootId.present) {
+      map['root_id'] = Variable<String>(rootId.value);
+    }
+    if (relDir.present) {
+      map['rel_dir'] = Variable<String>(relDir.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UploadSettingsCompanion(')
+          ..write('id: $id, ')
+          ..write('rootId: $rootId, ')
+          ..write('relDir: $relDir, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $UploadTasksTable extends UploadTasks
+    with TableInfo<$UploadTasksTable, UploadTaskRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $UploadTasksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _requestIdMeta = const VerificationMeta(
+    'requestId',
+  );
+  @override
+  late final GeneratedColumn<String> requestId = GeneratedColumn<String>(
+    'request_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _stateMeta = const VerificationMeta('state');
+  @override
+  late final GeneratedColumn<String> state = GeneratedColumn<String>(
+    'state',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fileNameMeta = const VerificationMeta(
+    'fileName',
+  );
+  @override
+  late final GeneratedColumn<String> fileName = GeneratedColumn<String>(
+    'file_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sizeBytesMeta = const VerificationMeta(
+    'sizeBytes',
+  );
+  @override
+  late final GeneratedColumn<int> sizeBytes = GeneratedColumn<int>(
+    'size_bytes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sha256Meta = const VerificationMeta('sha256');
+  @override
+  late final GeneratedColumn<String> sha256 = GeneratedColumn<String>(
+    'sha256',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _offsetBytesMeta = const VerificationMeta(
+    'offsetBytes',
+  );
+  @override
+  late final GeneratedColumn<int> offsetBytes = GeneratedColumn<int>(
+    'offset_bytes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _destinationRootIdMeta = const VerificationMeta(
+    'destinationRootId',
+  );
+  @override
+  late final GeneratedColumn<String> destinationRootId =
+      GeneratedColumn<String>(
+        'destination_root_id',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _destinationRelDirMeta = const VerificationMeta(
+    'destinationRelDir',
+  );
+  @override
+  late final GeneratedColumn<String> destinationRelDir =
+      GeneratedColumn<String>(
+        'destination_rel_dir',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _tempRelPathMeta = const VerificationMeta(
+    'tempRelPath',
+  );
+  @override
+  late final GeneratedColumn<String> tempRelPath = GeneratedColumn<String>(
+    'temp_rel_path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _targetRelPathMeta = const VerificationMeta(
+    'targetRelPath',
+  );
+  @override
+  late final GeneratedColumn<String> targetRelPath = GeneratedColumn<String>(
+    'target_rel_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _resultTrackIdMeta = const VerificationMeta(
+    'resultTrackId',
+  );
+  @override
+  late final GeneratedColumn<String> resultTrackId = GeneratedColumn<String>(
+    'result_track_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _duplicateOfTrackIdMeta =
+      const VerificationMeta('duplicateOfTrackId');
+  @override
+  late final GeneratedColumn<String> duplicateOfTrackId =
+      GeneratedColumn<String>(
+        'duplicate_of_track_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _deviceNameMeta = const VerificationMeta(
+    'deviceName',
+  );
+  @override
+  late final GeneratedColumn<String> deviceName = GeneratedColumn<String>(
+    'device_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _errorCodeMeta = const VerificationMeta(
+    'errorCode',
+  );
+  @override
+  late final GeneratedColumn<String> errorCode = GeneratedColumn<String>(
+    'error_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _errorMessageMeta = const VerificationMeta(
+    'errorMessage',
+  );
+  @override
+  late final GeneratedColumn<String> errorMessage = GeneratedColumn<String>(
+    'error_message',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _recoveredMeta = const VerificationMeta(
+    'recovered',
+  );
+  @override
+  late final GeneratedColumn<int> recovered = GeneratedColumn<int>(
+    'recovered',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _expiresAtMeta = const VerificationMeta(
+    'expiresAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> expiresAt = GeneratedColumn<DateTime>(
+    'expires_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _completedAtMeta = const VerificationMeta(
+    'completedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> completedAt = GeneratedColumn<DateTime>(
+    'completed_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    requestId,
+    state,
+    fileName,
+    sizeBytes,
+    sha256,
+    offsetBytes,
+    destinationRootId,
+    destinationRelDir,
+    tempRelPath,
+    targetRelPath,
+    resultTrackId,
+    duplicateOfTrackId,
+    deviceName,
+    errorCode,
+    errorMessage,
+    recovered,
+    createdAt,
+    updatedAt,
+    expiresAt,
+    completedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'upload_tasks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<UploadTaskRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('request_id')) {
+      context.handle(
+        _requestIdMeta,
+        requestId.isAcceptableOrUnknown(data['request_id']!, _requestIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_requestIdMeta);
+    }
+    if (data.containsKey('state')) {
+      context.handle(
+        _stateMeta,
+        state.isAcceptableOrUnknown(data['state']!, _stateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_stateMeta);
+    }
+    if (data.containsKey('file_name')) {
+      context.handle(
+        _fileNameMeta,
+        fileName.isAcceptableOrUnknown(data['file_name']!, _fileNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fileNameMeta);
+    }
+    if (data.containsKey('size_bytes')) {
+      context.handle(
+        _sizeBytesMeta,
+        sizeBytes.isAcceptableOrUnknown(data['size_bytes']!, _sizeBytesMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sizeBytesMeta);
+    }
+    if (data.containsKey('sha256')) {
+      context.handle(
+        _sha256Meta,
+        sha256.isAcceptableOrUnknown(data['sha256']!, _sha256Meta),
+      );
+    } else if (isInserting) {
+      context.missing(_sha256Meta);
+    }
+    if (data.containsKey('offset_bytes')) {
+      context.handle(
+        _offsetBytesMeta,
+        offsetBytes.isAcceptableOrUnknown(
+          data['offset_bytes']!,
+          _offsetBytesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('destination_root_id')) {
+      context.handle(
+        _destinationRootIdMeta,
+        destinationRootId.isAcceptableOrUnknown(
+          data['destination_root_id']!,
+          _destinationRootIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_destinationRootIdMeta);
+    }
+    if (data.containsKey('destination_rel_dir')) {
+      context.handle(
+        _destinationRelDirMeta,
+        destinationRelDir.isAcceptableOrUnknown(
+          data['destination_rel_dir']!,
+          _destinationRelDirMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_destinationRelDirMeta);
+    }
+    if (data.containsKey('temp_rel_path')) {
+      context.handle(
+        _tempRelPathMeta,
+        tempRelPath.isAcceptableOrUnknown(
+          data['temp_rel_path']!,
+          _tempRelPathMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_tempRelPathMeta);
+    }
+    if (data.containsKey('target_rel_path')) {
+      context.handle(
+        _targetRelPathMeta,
+        targetRelPath.isAcceptableOrUnknown(
+          data['target_rel_path']!,
+          _targetRelPathMeta,
+        ),
+      );
+    }
+    if (data.containsKey('result_track_id')) {
+      context.handle(
+        _resultTrackIdMeta,
+        resultTrackId.isAcceptableOrUnknown(
+          data['result_track_id']!,
+          _resultTrackIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('duplicate_of_track_id')) {
+      context.handle(
+        _duplicateOfTrackIdMeta,
+        duplicateOfTrackId.isAcceptableOrUnknown(
+          data['duplicate_of_track_id']!,
+          _duplicateOfTrackIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('device_name')) {
+      context.handle(
+        _deviceNameMeta,
+        deviceName.isAcceptableOrUnknown(data['device_name']!, _deviceNameMeta),
+      );
+    }
+    if (data.containsKey('error_code')) {
+      context.handle(
+        _errorCodeMeta,
+        errorCode.isAcceptableOrUnknown(data['error_code']!, _errorCodeMeta),
+      );
+    }
+    if (data.containsKey('error_message')) {
+      context.handle(
+        _errorMessageMeta,
+        errorMessage.isAcceptableOrUnknown(
+          data['error_message']!,
+          _errorMessageMeta,
+        ),
+      );
+    }
+    if (data.containsKey('recovered')) {
+      context.handle(
+        _recoveredMeta,
+        recovered.isAcceptableOrUnknown(data['recovered']!, _recoveredMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('expires_at')) {
+      context.handle(
+        _expiresAtMeta,
+        expiresAt.isAcceptableOrUnknown(data['expires_at']!, _expiresAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_expiresAtMeta);
+    }
+    if (data.containsKey('completed_at')) {
+      context.handle(
+        _completedAtMeta,
+        completedAt.isAcceptableOrUnknown(
+          data['completed_at']!,
+          _completedAtMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {requestId},
+  ];
+  @override
+  UploadTaskRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return UploadTaskRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      requestId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}request_id'],
+      )!,
+      state: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}state'],
+      )!,
+      fileName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}file_name'],
+      )!,
+      sizeBytes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}size_bytes'],
+      )!,
+      sha256: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sha256'],
+      )!,
+      offsetBytes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}offset_bytes'],
+      )!,
+      destinationRootId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}destination_root_id'],
+      )!,
+      destinationRelDir: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}destination_rel_dir'],
+      )!,
+      tempRelPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}temp_rel_path'],
+      )!,
+      targetRelPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target_rel_path'],
+      ),
+      resultTrackId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}result_track_id'],
+      ),
+      duplicateOfTrackId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}duplicate_of_track_id'],
+      ),
+      deviceName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_name'],
+      ),
+      errorCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}error_code'],
+      ),
+      errorMessage: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}error_message'],
+      ),
+      recovered: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}recovered'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      expiresAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}expires_at'],
+      )!,
+      completedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}completed_at'],
+      ),
+    );
+  }
+
+  @override
+  $UploadTasksTable createAlias(String alias) {
+    return $UploadTasksTable(attachedDatabase, alias);
+  }
+}
+
+class UploadTaskRow extends DataClass implements Insertable<UploadTaskRow> {
+  final String id;
+  final String requestId;
+  final String state;
+  final String fileName;
+  final int sizeBytes;
+  final String sha256;
+  final int offsetBytes;
+  final String destinationRootId;
+  final String destinationRelDir;
+  final String tempRelPath;
+  final String? targetRelPath;
+  final String? resultTrackId;
+  final String? duplicateOfTrackId;
+  final String? deviceName;
+  final String? errorCode;
+  final String? errorMessage;
+  final int recovered;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final DateTime expiresAt;
+  final DateTime? completedAt;
+  const UploadTaskRow({
+    required this.id,
+    required this.requestId,
+    required this.state,
+    required this.fileName,
+    required this.sizeBytes,
+    required this.sha256,
+    required this.offsetBytes,
+    required this.destinationRootId,
+    required this.destinationRelDir,
+    required this.tempRelPath,
+    this.targetRelPath,
+    this.resultTrackId,
+    this.duplicateOfTrackId,
+    this.deviceName,
+    this.errorCode,
+    this.errorMessage,
+    required this.recovered,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.expiresAt,
+    this.completedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['request_id'] = Variable<String>(requestId);
+    map['state'] = Variable<String>(state);
+    map['file_name'] = Variable<String>(fileName);
+    map['size_bytes'] = Variable<int>(sizeBytes);
+    map['sha256'] = Variable<String>(sha256);
+    map['offset_bytes'] = Variable<int>(offsetBytes);
+    map['destination_root_id'] = Variable<String>(destinationRootId);
+    map['destination_rel_dir'] = Variable<String>(destinationRelDir);
+    map['temp_rel_path'] = Variable<String>(tempRelPath);
+    if (!nullToAbsent || targetRelPath != null) {
+      map['target_rel_path'] = Variable<String>(targetRelPath);
+    }
+    if (!nullToAbsent || resultTrackId != null) {
+      map['result_track_id'] = Variable<String>(resultTrackId);
+    }
+    if (!nullToAbsent || duplicateOfTrackId != null) {
+      map['duplicate_of_track_id'] = Variable<String>(duplicateOfTrackId);
+    }
+    if (!nullToAbsent || deviceName != null) {
+      map['device_name'] = Variable<String>(deviceName);
+    }
+    if (!nullToAbsent || errorCode != null) {
+      map['error_code'] = Variable<String>(errorCode);
+    }
+    if (!nullToAbsent || errorMessage != null) {
+      map['error_message'] = Variable<String>(errorMessage);
+    }
+    map['recovered'] = Variable<int>(recovered);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    map['expires_at'] = Variable<DateTime>(expiresAt);
+    if (!nullToAbsent || completedAt != null) {
+      map['completed_at'] = Variable<DateTime>(completedAt);
+    }
+    return map;
+  }
+
+  UploadTasksCompanion toCompanion(bool nullToAbsent) {
+    return UploadTasksCompanion(
+      id: Value(id),
+      requestId: Value(requestId),
+      state: Value(state),
+      fileName: Value(fileName),
+      sizeBytes: Value(sizeBytes),
+      sha256: Value(sha256),
+      offsetBytes: Value(offsetBytes),
+      destinationRootId: Value(destinationRootId),
+      destinationRelDir: Value(destinationRelDir),
+      tempRelPath: Value(tempRelPath),
+      targetRelPath: targetRelPath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(targetRelPath),
+      resultTrackId: resultTrackId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(resultTrackId),
+      duplicateOfTrackId: duplicateOfTrackId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(duplicateOfTrackId),
+      deviceName: deviceName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deviceName),
+      errorCode: errorCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(errorCode),
+      errorMessage: errorMessage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(errorMessage),
+      recovered: Value(recovered),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      expiresAt: Value(expiresAt),
+      completedAt: completedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(completedAt),
+    );
+  }
+
+  factory UploadTaskRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return UploadTaskRow(
+      id: serializer.fromJson<String>(json['id']),
+      requestId: serializer.fromJson<String>(json['requestId']),
+      state: serializer.fromJson<String>(json['state']),
+      fileName: serializer.fromJson<String>(json['fileName']),
+      sizeBytes: serializer.fromJson<int>(json['sizeBytes']),
+      sha256: serializer.fromJson<String>(json['sha256']),
+      offsetBytes: serializer.fromJson<int>(json['offsetBytes']),
+      destinationRootId: serializer.fromJson<String>(json['destinationRootId']),
+      destinationRelDir: serializer.fromJson<String>(json['destinationRelDir']),
+      tempRelPath: serializer.fromJson<String>(json['tempRelPath']),
+      targetRelPath: serializer.fromJson<String?>(json['targetRelPath']),
+      resultTrackId: serializer.fromJson<String?>(json['resultTrackId']),
+      duplicateOfTrackId: serializer.fromJson<String?>(
+        json['duplicateOfTrackId'],
+      ),
+      deviceName: serializer.fromJson<String?>(json['deviceName']),
+      errorCode: serializer.fromJson<String?>(json['errorCode']),
+      errorMessage: serializer.fromJson<String?>(json['errorMessage']),
+      recovered: serializer.fromJson<int>(json['recovered']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      expiresAt: serializer.fromJson<DateTime>(json['expiresAt']),
+      completedAt: serializer.fromJson<DateTime?>(json['completedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'requestId': serializer.toJson<String>(requestId),
+      'state': serializer.toJson<String>(state),
+      'fileName': serializer.toJson<String>(fileName),
+      'sizeBytes': serializer.toJson<int>(sizeBytes),
+      'sha256': serializer.toJson<String>(sha256),
+      'offsetBytes': serializer.toJson<int>(offsetBytes),
+      'destinationRootId': serializer.toJson<String>(destinationRootId),
+      'destinationRelDir': serializer.toJson<String>(destinationRelDir),
+      'tempRelPath': serializer.toJson<String>(tempRelPath),
+      'targetRelPath': serializer.toJson<String?>(targetRelPath),
+      'resultTrackId': serializer.toJson<String?>(resultTrackId),
+      'duplicateOfTrackId': serializer.toJson<String?>(duplicateOfTrackId),
+      'deviceName': serializer.toJson<String?>(deviceName),
+      'errorCode': serializer.toJson<String?>(errorCode),
+      'errorMessage': serializer.toJson<String?>(errorMessage),
+      'recovered': serializer.toJson<int>(recovered),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'expiresAt': serializer.toJson<DateTime>(expiresAt),
+      'completedAt': serializer.toJson<DateTime?>(completedAt),
+    };
+  }
+
+  UploadTaskRow copyWith({
+    String? id,
+    String? requestId,
+    String? state,
+    String? fileName,
+    int? sizeBytes,
+    String? sha256,
+    int? offsetBytes,
+    String? destinationRootId,
+    String? destinationRelDir,
+    String? tempRelPath,
+    Value<String?> targetRelPath = const Value.absent(),
+    Value<String?> resultTrackId = const Value.absent(),
+    Value<String?> duplicateOfTrackId = const Value.absent(),
+    Value<String?> deviceName = const Value.absent(),
+    Value<String?> errorCode = const Value.absent(),
+    Value<String?> errorMessage = const Value.absent(),
+    int? recovered,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    DateTime? expiresAt,
+    Value<DateTime?> completedAt = const Value.absent(),
+  }) => UploadTaskRow(
+    id: id ?? this.id,
+    requestId: requestId ?? this.requestId,
+    state: state ?? this.state,
+    fileName: fileName ?? this.fileName,
+    sizeBytes: sizeBytes ?? this.sizeBytes,
+    sha256: sha256 ?? this.sha256,
+    offsetBytes: offsetBytes ?? this.offsetBytes,
+    destinationRootId: destinationRootId ?? this.destinationRootId,
+    destinationRelDir: destinationRelDir ?? this.destinationRelDir,
+    tempRelPath: tempRelPath ?? this.tempRelPath,
+    targetRelPath: targetRelPath.present
+        ? targetRelPath.value
+        : this.targetRelPath,
+    resultTrackId: resultTrackId.present
+        ? resultTrackId.value
+        : this.resultTrackId,
+    duplicateOfTrackId: duplicateOfTrackId.present
+        ? duplicateOfTrackId.value
+        : this.duplicateOfTrackId,
+    deviceName: deviceName.present ? deviceName.value : this.deviceName,
+    errorCode: errorCode.present ? errorCode.value : this.errorCode,
+    errorMessage: errorMessage.present ? errorMessage.value : this.errorMessage,
+    recovered: recovered ?? this.recovered,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    expiresAt: expiresAt ?? this.expiresAt,
+    completedAt: completedAt.present ? completedAt.value : this.completedAt,
+  );
+  UploadTaskRow copyWithCompanion(UploadTasksCompanion data) {
+    return UploadTaskRow(
+      id: data.id.present ? data.id.value : this.id,
+      requestId: data.requestId.present ? data.requestId.value : this.requestId,
+      state: data.state.present ? data.state.value : this.state,
+      fileName: data.fileName.present ? data.fileName.value : this.fileName,
+      sizeBytes: data.sizeBytes.present ? data.sizeBytes.value : this.sizeBytes,
+      sha256: data.sha256.present ? data.sha256.value : this.sha256,
+      offsetBytes: data.offsetBytes.present
+          ? data.offsetBytes.value
+          : this.offsetBytes,
+      destinationRootId: data.destinationRootId.present
+          ? data.destinationRootId.value
+          : this.destinationRootId,
+      destinationRelDir: data.destinationRelDir.present
+          ? data.destinationRelDir.value
+          : this.destinationRelDir,
+      tempRelPath: data.tempRelPath.present
+          ? data.tempRelPath.value
+          : this.tempRelPath,
+      targetRelPath: data.targetRelPath.present
+          ? data.targetRelPath.value
+          : this.targetRelPath,
+      resultTrackId: data.resultTrackId.present
+          ? data.resultTrackId.value
+          : this.resultTrackId,
+      duplicateOfTrackId: data.duplicateOfTrackId.present
+          ? data.duplicateOfTrackId.value
+          : this.duplicateOfTrackId,
+      deviceName: data.deviceName.present
+          ? data.deviceName.value
+          : this.deviceName,
+      errorCode: data.errorCode.present ? data.errorCode.value : this.errorCode,
+      errorMessage: data.errorMessage.present
+          ? data.errorMessage.value
+          : this.errorMessage,
+      recovered: data.recovered.present ? data.recovered.value : this.recovered,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      expiresAt: data.expiresAt.present ? data.expiresAt.value : this.expiresAt,
+      completedAt: data.completedAt.present
+          ? data.completedAt.value
+          : this.completedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UploadTaskRow(')
+          ..write('id: $id, ')
+          ..write('requestId: $requestId, ')
+          ..write('state: $state, ')
+          ..write('fileName: $fileName, ')
+          ..write('sizeBytes: $sizeBytes, ')
+          ..write('sha256: $sha256, ')
+          ..write('offsetBytes: $offsetBytes, ')
+          ..write('destinationRootId: $destinationRootId, ')
+          ..write('destinationRelDir: $destinationRelDir, ')
+          ..write('tempRelPath: $tempRelPath, ')
+          ..write('targetRelPath: $targetRelPath, ')
+          ..write('resultTrackId: $resultTrackId, ')
+          ..write('duplicateOfTrackId: $duplicateOfTrackId, ')
+          ..write('deviceName: $deviceName, ')
+          ..write('errorCode: $errorCode, ')
+          ..write('errorMessage: $errorMessage, ')
+          ..write('recovered: $recovered, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('completedAt: $completedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    id,
+    requestId,
+    state,
+    fileName,
+    sizeBytes,
+    sha256,
+    offsetBytes,
+    destinationRootId,
+    destinationRelDir,
+    tempRelPath,
+    targetRelPath,
+    resultTrackId,
+    duplicateOfTrackId,
+    deviceName,
+    errorCode,
+    errorMessage,
+    recovered,
+    createdAt,
+    updatedAt,
+    expiresAt,
+    completedAt,
+  ]);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is UploadTaskRow &&
+          other.id == this.id &&
+          other.requestId == this.requestId &&
+          other.state == this.state &&
+          other.fileName == this.fileName &&
+          other.sizeBytes == this.sizeBytes &&
+          other.sha256 == this.sha256 &&
+          other.offsetBytes == this.offsetBytes &&
+          other.destinationRootId == this.destinationRootId &&
+          other.destinationRelDir == this.destinationRelDir &&
+          other.tempRelPath == this.tempRelPath &&
+          other.targetRelPath == this.targetRelPath &&
+          other.resultTrackId == this.resultTrackId &&
+          other.duplicateOfTrackId == this.duplicateOfTrackId &&
+          other.deviceName == this.deviceName &&
+          other.errorCode == this.errorCode &&
+          other.errorMessage == this.errorMessage &&
+          other.recovered == this.recovered &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.expiresAt == this.expiresAt &&
+          other.completedAt == this.completedAt);
+}
+
+class UploadTasksCompanion extends UpdateCompanion<UploadTaskRow> {
+  final Value<String> id;
+  final Value<String> requestId;
+  final Value<String> state;
+  final Value<String> fileName;
+  final Value<int> sizeBytes;
+  final Value<String> sha256;
+  final Value<int> offsetBytes;
+  final Value<String> destinationRootId;
+  final Value<String> destinationRelDir;
+  final Value<String> tempRelPath;
+  final Value<String?> targetRelPath;
+  final Value<String?> resultTrackId;
+  final Value<String?> duplicateOfTrackId;
+  final Value<String?> deviceName;
+  final Value<String?> errorCode;
+  final Value<String?> errorMessage;
+  final Value<int> recovered;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<DateTime> expiresAt;
+  final Value<DateTime?> completedAt;
+  final Value<int> rowid;
+  const UploadTasksCompanion({
+    this.id = const Value.absent(),
+    this.requestId = const Value.absent(),
+    this.state = const Value.absent(),
+    this.fileName = const Value.absent(),
+    this.sizeBytes = const Value.absent(),
+    this.sha256 = const Value.absent(),
+    this.offsetBytes = const Value.absent(),
+    this.destinationRootId = const Value.absent(),
+    this.destinationRelDir = const Value.absent(),
+    this.tempRelPath = const Value.absent(),
+    this.targetRelPath = const Value.absent(),
+    this.resultTrackId = const Value.absent(),
+    this.duplicateOfTrackId = const Value.absent(),
+    this.deviceName = const Value.absent(),
+    this.errorCode = const Value.absent(),
+    this.errorMessage = const Value.absent(),
+    this.recovered = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.expiresAt = const Value.absent(),
+    this.completedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  UploadTasksCompanion.insert({
+    required String id,
+    required String requestId,
+    required String state,
+    required String fileName,
+    required int sizeBytes,
+    required String sha256,
+    this.offsetBytes = const Value.absent(),
+    required String destinationRootId,
+    required String destinationRelDir,
+    required String tempRelPath,
+    this.targetRelPath = const Value.absent(),
+    this.resultTrackId = const Value.absent(),
+    this.duplicateOfTrackId = const Value.absent(),
+    this.deviceName = const Value.absent(),
+    this.errorCode = const Value.absent(),
+    this.errorMessage = const Value.absent(),
+    this.recovered = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    required DateTime expiresAt,
+    this.completedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       requestId = Value(requestId),
+       state = Value(state),
+       fileName = Value(fileName),
+       sizeBytes = Value(sizeBytes),
+       sha256 = Value(sha256),
+       destinationRootId = Value(destinationRootId),
+       destinationRelDir = Value(destinationRelDir),
+       tempRelPath = Value(tempRelPath),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt),
+       expiresAt = Value(expiresAt);
+  static Insertable<UploadTaskRow> custom({
+    Expression<String>? id,
+    Expression<String>? requestId,
+    Expression<String>? state,
+    Expression<String>? fileName,
+    Expression<int>? sizeBytes,
+    Expression<String>? sha256,
+    Expression<int>? offsetBytes,
+    Expression<String>? destinationRootId,
+    Expression<String>? destinationRelDir,
+    Expression<String>? tempRelPath,
+    Expression<String>? targetRelPath,
+    Expression<String>? resultTrackId,
+    Expression<String>? duplicateOfTrackId,
+    Expression<String>? deviceName,
+    Expression<String>? errorCode,
+    Expression<String>? errorMessage,
+    Expression<int>? recovered,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<DateTime>? expiresAt,
+    Expression<DateTime>? completedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (requestId != null) 'request_id': requestId,
+      if (state != null) 'state': state,
+      if (fileName != null) 'file_name': fileName,
+      if (sizeBytes != null) 'size_bytes': sizeBytes,
+      if (sha256 != null) 'sha256': sha256,
+      if (offsetBytes != null) 'offset_bytes': offsetBytes,
+      if (destinationRootId != null) 'destination_root_id': destinationRootId,
+      if (destinationRelDir != null) 'destination_rel_dir': destinationRelDir,
+      if (tempRelPath != null) 'temp_rel_path': tempRelPath,
+      if (targetRelPath != null) 'target_rel_path': targetRelPath,
+      if (resultTrackId != null) 'result_track_id': resultTrackId,
+      if (duplicateOfTrackId != null)
+        'duplicate_of_track_id': duplicateOfTrackId,
+      if (deviceName != null) 'device_name': deviceName,
+      if (errorCode != null) 'error_code': errorCode,
+      if (errorMessage != null) 'error_message': errorMessage,
+      if (recovered != null) 'recovered': recovered,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (expiresAt != null) 'expires_at': expiresAt,
+      if (completedAt != null) 'completed_at': completedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  UploadTasksCompanion copyWith({
+    Value<String>? id,
+    Value<String>? requestId,
+    Value<String>? state,
+    Value<String>? fileName,
+    Value<int>? sizeBytes,
+    Value<String>? sha256,
+    Value<int>? offsetBytes,
+    Value<String>? destinationRootId,
+    Value<String>? destinationRelDir,
+    Value<String>? tempRelPath,
+    Value<String?>? targetRelPath,
+    Value<String?>? resultTrackId,
+    Value<String?>? duplicateOfTrackId,
+    Value<String?>? deviceName,
+    Value<String?>? errorCode,
+    Value<String?>? errorMessage,
+    Value<int>? recovered,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<DateTime>? expiresAt,
+    Value<DateTime?>? completedAt,
+    Value<int>? rowid,
+  }) {
+    return UploadTasksCompanion(
+      id: id ?? this.id,
+      requestId: requestId ?? this.requestId,
+      state: state ?? this.state,
+      fileName: fileName ?? this.fileName,
+      sizeBytes: sizeBytes ?? this.sizeBytes,
+      sha256: sha256 ?? this.sha256,
+      offsetBytes: offsetBytes ?? this.offsetBytes,
+      destinationRootId: destinationRootId ?? this.destinationRootId,
+      destinationRelDir: destinationRelDir ?? this.destinationRelDir,
+      tempRelPath: tempRelPath ?? this.tempRelPath,
+      targetRelPath: targetRelPath ?? this.targetRelPath,
+      resultTrackId: resultTrackId ?? this.resultTrackId,
+      duplicateOfTrackId: duplicateOfTrackId ?? this.duplicateOfTrackId,
+      deviceName: deviceName ?? this.deviceName,
+      errorCode: errorCode ?? this.errorCode,
+      errorMessage: errorMessage ?? this.errorMessage,
+      recovered: recovered ?? this.recovered,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      expiresAt: expiresAt ?? this.expiresAt,
+      completedAt: completedAt ?? this.completedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (requestId.present) {
+      map['request_id'] = Variable<String>(requestId.value);
+    }
+    if (state.present) {
+      map['state'] = Variable<String>(state.value);
+    }
+    if (fileName.present) {
+      map['file_name'] = Variable<String>(fileName.value);
+    }
+    if (sizeBytes.present) {
+      map['size_bytes'] = Variable<int>(sizeBytes.value);
+    }
+    if (sha256.present) {
+      map['sha256'] = Variable<String>(sha256.value);
+    }
+    if (offsetBytes.present) {
+      map['offset_bytes'] = Variable<int>(offsetBytes.value);
+    }
+    if (destinationRootId.present) {
+      map['destination_root_id'] = Variable<String>(destinationRootId.value);
+    }
+    if (destinationRelDir.present) {
+      map['destination_rel_dir'] = Variable<String>(destinationRelDir.value);
+    }
+    if (tempRelPath.present) {
+      map['temp_rel_path'] = Variable<String>(tempRelPath.value);
+    }
+    if (targetRelPath.present) {
+      map['target_rel_path'] = Variable<String>(targetRelPath.value);
+    }
+    if (resultTrackId.present) {
+      map['result_track_id'] = Variable<String>(resultTrackId.value);
+    }
+    if (duplicateOfTrackId.present) {
+      map['duplicate_of_track_id'] = Variable<String>(duplicateOfTrackId.value);
+    }
+    if (deviceName.present) {
+      map['device_name'] = Variable<String>(deviceName.value);
+    }
+    if (errorCode.present) {
+      map['error_code'] = Variable<String>(errorCode.value);
+    }
+    if (errorMessage.present) {
+      map['error_message'] = Variable<String>(errorMessage.value);
+    }
+    if (recovered.present) {
+      map['recovered'] = Variable<int>(recovered.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (expiresAt.present) {
+      map['expires_at'] = Variable<DateTime>(expiresAt.value);
+    }
+    if (completedAt.present) {
+      map['completed_at'] = Variable<DateTime>(completedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UploadTasksCompanion(')
+          ..write('id: $id, ')
+          ..write('requestId: $requestId, ')
+          ..write('state: $state, ')
+          ..write('fileName: $fileName, ')
+          ..write('sizeBytes: $sizeBytes, ')
+          ..write('sha256: $sha256, ')
+          ..write('offsetBytes: $offsetBytes, ')
+          ..write('destinationRootId: $destinationRootId, ')
+          ..write('destinationRelDir: $destinationRelDir, ')
+          ..write('tempRelPath: $tempRelPath, ')
+          ..write('targetRelPath: $targetRelPath, ')
+          ..write('resultTrackId: $resultTrackId, ')
+          ..write('duplicateOfTrackId: $duplicateOfTrackId, ')
+          ..write('deviceName: $deviceName, ')
+          ..write('errorCode: $errorCode, ')
+          ..write('errorMessage: $errorMessage, ')
+          ..write('recovered: $recovered, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('completedAt: $completedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CoverStagesTable extends CoverStages
+    with TableInfo<$CoverStagesTable, CoverStageRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CoverStagesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sha256Meta = const VerificationMeta('sha256');
+  @override
+  late final GeneratedColumn<String> sha256 = GeneratedColumn<String>(
+    'sha256',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _mimeMeta = const VerificationMeta('mime');
+  @override
+  late final GeneratedColumn<String> mime = GeneratedColumn<String>(
+    'mime',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sizeBytesMeta = const VerificationMeta(
+    'sizeBytes',
+  );
+  @override
+  late final GeneratedColumn<int> sizeBytes = GeneratedColumn<int>(
+    'size_bytes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _relPathMeta = const VerificationMeta(
+    'relPath',
+  );
+  @override
+  late final GeneratedColumn<String> relPath = GeneratedColumn<String>(
+    'rel_path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _expiresAtMeta = const VerificationMeta(
+    'expiresAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> expiresAt = GeneratedColumn<DateTime>(
+    'expires_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _claimedByJobIdMeta = const VerificationMeta(
+    'claimedByJobId',
+  );
+  @override
+  late final GeneratedColumn<String> claimedByJobId = GeneratedColumn<String>(
+    'claimed_by_job_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    sha256,
+    mime,
+    sizeBytes,
+    relPath,
+    createdAt,
+    expiresAt,
+    claimedByJobId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'cover_stage';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CoverStageRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('sha256')) {
+      context.handle(
+        _sha256Meta,
+        sha256.isAcceptableOrUnknown(data['sha256']!, _sha256Meta),
+      );
+    } else if (isInserting) {
+      context.missing(_sha256Meta);
+    }
+    if (data.containsKey('mime')) {
+      context.handle(
+        _mimeMeta,
+        mime.isAcceptableOrUnknown(data['mime']!, _mimeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_mimeMeta);
+    }
+    if (data.containsKey('size_bytes')) {
+      context.handle(
+        _sizeBytesMeta,
+        sizeBytes.isAcceptableOrUnknown(data['size_bytes']!, _sizeBytesMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sizeBytesMeta);
+    }
+    if (data.containsKey('rel_path')) {
+      context.handle(
+        _relPathMeta,
+        relPath.isAcceptableOrUnknown(data['rel_path']!, _relPathMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_relPathMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('expires_at')) {
+      context.handle(
+        _expiresAtMeta,
+        expiresAt.isAcceptableOrUnknown(data['expires_at']!, _expiresAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_expiresAtMeta);
+    }
+    if (data.containsKey('claimed_by_job_id')) {
+      context.handle(
+        _claimedByJobIdMeta,
+        claimedByJobId.isAcceptableOrUnknown(
+          data['claimed_by_job_id']!,
+          _claimedByJobIdMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CoverStageRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CoverStageRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      sha256: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sha256'],
+      )!,
+      mime: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}mime'],
+      )!,
+      sizeBytes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}size_bytes'],
+      )!,
+      relPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rel_path'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      expiresAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}expires_at'],
+      )!,
+      claimedByJobId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}claimed_by_job_id'],
+      ),
+    );
+  }
+
+  @override
+  $CoverStagesTable createAlias(String alias) {
+    return $CoverStagesTable(attachedDatabase, alias);
+  }
+}
+
+class CoverStageRow extends DataClass implements Insertable<CoverStageRow> {
+  final String id;
+  final String sha256;
+  final String mime;
+  final int sizeBytes;
+  final String relPath;
+  final DateTime createdAt;
+  final DateTime expiresAt;
+  final String? claimedByJobId;
+  const CoverStageRow({
+    required this.id,
+    required this.sha256,
+    required this.mime,
+    required this.sizeBytes,
+    required this.relPath,
+    required this.createdAt,
+    required this.expiresAt,
+    this.claimedByJobId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['sha256'] = Variable<String>(sha256);
+    map['mime'] = Variable<String>(mime);
+    map['size_bytes'] = Variable<int>(sizeBytes);
+    map['rel_path'] = Variable<String>(relPath);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['expires_at'] = Variable<DateTime>(expiresAt);
+    if (!nullToAbsent || claimedByJobId != null) {
+      map['claimed_by_job_id'] = Variable<String>(claimedByJobId);
+    }
+    return map;
+  }
+
+  CoverStagesCompanion toCompanion(bool nullToAbsent) {
+    return CoverStagesCompanion(
+      id: Value(id),
+      sha256: Value(sha256),
+      mime: Value(mime),
+      sizeBytes: Value(sizeBytes),
+      relPath: Value(relPath),
+      createdAt: Value(createdAt),
+      expiresAt: Value(expiresAt),
+      claimedByJobId: claimedByJobId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(claimedByJobId),
+    );
+  }
+
+  factory CoverStageRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CoverStageRow(
+      id: serializer.fromJson<String>(json['id']),
+      sha256: serializer.fromJson<String>(json['sha256']),
+      mime: serializer.fromJson<String>(json['mime']),
+      sizeBytes: serializer.fromJson<int>(json['sizeBytes']),
+      relPath: serializer.fromJson<String>(json['relPath']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      expiresAt: serializer.fromJson<DateTime>(json['expiresAt']),
+      claimedByJobId: serializer.fromJson<String?>(json['claimedByJobId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'sha256': serializer.toJson<String>(sha256),
+      'mime': serializer.toJson<String>(mime),
+      'sizeBytes': serializer.toJson<int>(sizeBytes),
+      'relPath': serializer.toJson<String>(relPath),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'expiresAt': serializer.toJson<DateTime>(expiresAt),
+      'claimedByJobId': serializer.toJson<String?>(claimedByJobId),
+    };
+  }
+
+  CoverStageRow copyWith({
+    String? id,
+    String? sha256,
+    String? mime,
+    int? sizeBytes,
+    String? relPath,
+    DateTime? createdAt,
+    DateTime? expiresAt,
+    Value<String?> claimedByJobId = const Value.absent(),
+  }) => CoverStageRow(
+    id: id ?? this.id,
+    sha256: sha256 ?? this.sha256,
+    mime: mime ?? this.mime,
+    sizeBytes: sizeBytes ?? this.sizeBytes,
+    relPath: relPath ?? this.relPath,
+    createdAt: createdAt ?? this.createdAt,
+    expiresAt: expiresAt ?? this.expiresAt,
+    claimedByJobId: claimedByJobId.present
+        ? claimedByJobId.value
+        : this.claimedByJobId,
+  );
+  CoverStageRow copyWithCompanion(CoverStagesCompanion data) {
+    return CoverStageRow(
+      id: data.id.present ? data.id.value : this.id,
+      sha256: data.sha256.present ? data.sha256.value : this.sha256,
+      mime: data.mime.present ? data.mime.value : this.mime,
+      sizeBytes: data.sizeBytes.present ? data.sizeBytes.value : this.sizeBytes,
+      relPath: data.relPath.present ? data.relPath.value : this.relPath,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      expiresAt: data.expiresAt.present ? data.expiresAt.value : this.expiresAt,
+      claimedByJobId: data.claimedByJobId.present
+          ? data.claimedByJobId.value
+          : this.claimedByJobId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CoverStageRow(')
+          ..write('id: $id, ')
+          ..write('sha256: $sha256, ')
+          ..write('mime: $mime, ')
+          ..write('sizeBytes: $sizeBytes, ')
+          ..write('relPath: $relPath, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('claimedByJobId: $claimedByJobId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    sha256,
+    mime,
+    sizeBytes,
+    relPath,
+    createdAt,
+    expiresAt,
+    claimedByJobId,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CoverStageRow &&
+          other.id == this.id &&
+          other.sha256 == this.sha256 &&
+          other.mime == this.mime &&
+          other.sizeBytes == this.sizeBytes &&
+          other.relPath == this.relPath &&
+          other.createdAt == this.createdAt &&
+          other.expiresAt == this.expiresAt &&
+          other.claimedByJobId == this.claimedByJobId);
+}
+
+class CoverStagesCompanion extends UpdateCompanion<CoverStageRow> {
+  final Value<String> id;
+  final Value<String> sha256;
+  final Value<String> mime;
+  final Value<int> sizeBytes;
+  final Value<String> relPath;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> expiresAt;
+  final Value<String?> claimedByJobId;
+  final Value<int> rowid;
+  const CoverStagesCompanion({
+    this.id = const Value.absent(),
+    this.sha256 = const Value.absent(),
+    this.mime = const Value.absent(),
+    this.sizeBytes = const Value.absent(),
+    this.relPath = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.expiresAt = const Value.absent(),
+    this.claimedByJobId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CoverStagesCompanion.insert({
+    required String id,
+    required String sha256,
+    required String mime,
+    required int sizeBytes,
+    required String relPath,
+    required DateTime createdAt,
+    required DateTime expiresAt,
+    this.claimedByJobId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       sha256 = Value(sha256),
+       mime = Value(mime),
+       sizeBytes = Value(sizeBytes),
+       relPath = Value(relPath),
+       createdAt = Value(createdAt),
+       expiresAt = Value(expiresAt);
+  static Insertable<CoverStageRow> custom({
+    Expression<String>? id,
+    Expression<String>? sha256,
+    Expression<String>? mime,
+    Expression<int>? sizeBytes,
+    Expression<String>? relPath,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? expiresAt,
+    Expression<String>? claimedByJobId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (sha256 != null) 'sha256': sha256,
+      if (mime != null) 'mime': mime,
+      if (sizeBytes != null) 'size_bytes': sizeBytes,
+      if (relPath != null) 'rel_path': relPath,
+      if (createdAt != null) 'created_at': createdAt,
+      if (expiresAt != null) 'expires_at': expiresAt,
+      if (claimedByJobId != null) 'claimed_by_job_id': claimedByJobId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CoverStagesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? sha256,
+    Value<String>? mime,
+    Value<int>? sizeBytes,
+    Value<String>? relPath,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? expiresAt,
+    Value<String?>? claimedByJobId,
+    Value<int>? rowid,
+  }) {
+    return CoverStagesCompanion(
+      id: id ?? this.id,
+      sha256: sha256 ?? this.sha256,
+      mime: mime ?? this.mime,
+      sizeBytes: sizeBytes ?? this.sizeBytes,
+      relPath: relPath ?? this.relPath,
+      createdAt: createdAt ?? this.createdAt,
+      expiresAt: expiresAt ?? this.expiresAt,
+      claimedByJobId: claimedByJobId ?? this.claimedByJobId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (sha256.present) {
+      map['sha256'] = Variable<String>(sha256.value);
+    }
+    if (mime.present) {
+      map['mime'] = Variable<String>(mime.value);
+    }
+    if (sizeBytes.present) {
+      map['size_bytes'] = Variable<int>(sizeBytes.value);
+    }
+    if (relPath.present) {
+      map['rel_path'] = Variable<String>(relPath.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (expiresAt.present) {
+      map['expires_at'] = Variable<DateTime>(expiresAt.value);
+    }
+    if (claimedByJobId.present) {
+      map['claimed_by_job_id'] = Variable<String>(claimedByJobId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CoverStagesCompanion(')
+          ..write('id: $id, ')
+          ..write('sha256: $sha256, ')
+          ..write('mime: $mime, ')
+          ..write('sizeBytes: $sizeBytes, ')
+          ..write('relPath: $relPath, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('claimedByJobId: $claimedByJobId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $TagWriteJobsTable extends TagWriteJobs
+    with TableInfo<$TagWriteJobsTable, TagWriteJobRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TagWriteJobsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _trackIdMeta = const VerificationMeta(
+    'trackId',
+  );
+  @override
+  late final GeneratedColumn<String> trackId = GeneratedColumn<String>(
+    'track_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _requestIdMeta = const VerificationMeta(
+    'requestId',
+  );
+  @override
+  late final GeneratedColumn<String> requestId = GeneratedColumn<String>(
+    'request_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _requestFingerprintMeta =
+      const VerificationMeta('requestFingerprint');
+  @override
+  late final GeneratedColumn<String> requestFingerprint =
+      GeneratedColumn<String>(
+        'request_fingerprint',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _stateMeta = const VerificationMeta('state');
+  @override
+  late final GeneratedColumn<String> state = GeneratedColumn<String>(
+    'state',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _baseVersionMeta = const VerificationMeta(
+    'baseVersion',
+  );
+  @override
+  late final GeneratedColumn<int> baseVersion = GeneratedColumn<int>(
+    'base_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _targetVersionMeta = const VerificationMeta(
+    'targetVersion',
+  );
+  @override
+  late final GeneratedColumn<int> targetVersion = GeneratedColumn<int>(
+    'target_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fieldsJsonMeta = const VerificationMeta(
+    'fieldsJson',
+  );
+  @override
+  late final GeneratedColumn<String> fieldsJson = GeneratedColumn<String>(
+    'fields_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _coverActionMeta = const VerificationMeta(
+    'coverAction',
+  );
+  @override
+  late final GeneratedColumn<String> coverAction = GeneratedColumn<String>(
+    'cover_action',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _coverStageIdMeta = const VerificationMeta(
+    'coverStageId',
+  );
+  @override
+  late final GeneratedColumn<String> coverStageId = GeneratedColumn<String>(
+    'cover_stage_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _coverSha256Meta = const VerificationMeta(
+    'coverSha256',
+  );
+  @override
+  late final GeneratedColumn<String> coverSha256 = GeneratedColumn<String>(
+    'cover_sha256',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rootIdMeta = const VerificationMeta('rootId');
+  @override
+  late final GeneratedColumn<String> rootId = GeneratedColumn<String>(
+    'root_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _relativePathMeta = const VerificationMeta(
+    'relativePath',
+  );
+  @override
+  late final GeneratedColumn<String> relativePath = GeneratedColumn<String>(
+    'relative_path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _tempNameMeta = const VerificationMeta(
+    'tempName',
+  );
+  @override
+  late final GeneratedColumn<String> tempName = GeneratedColumn<String>(
+    'temp_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _backupNameMeta = const VerificationMeta(
+    'backupName',
+  );
+  @override
+  late final GeneratedColumn<String> backupName = GeneratedColumn<String>(
+    'backup_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _originalSha256Meta = const VerificationMeta(
+    'originalSha256',
+  );
+  @override
+  late final GeneratedColumn<String> originalSha256 = GeneratedColumn<String>(
+    'original_sha256',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _writtenSha256Meta = const VerificationMeta(
+    'writtenSha256',
+  );
+  @override
+  late final GeneratedColumn<String> writtenSha256 = GeneratedColumn<String>(
+    'written_sha256',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _originalVolumeSerialHexMeta =
+      const VerificationMeta('originalVolumeSerialHex');
+  @override
+  late final GeneratedColumn<String> originalVolumeSerialHex =
+      GeneratedColumn<String>(
+        'original_volume_serial_hex',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _originalFileIdHexMeta = const VerificationMeta(
+    'originalFileIdHex',
+  );
+  @override
+  late final GeneratedColumn<String> originalFileIdHex =
+      GeneratedColumn<String>(
+        'original_file_id_hex',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _finalVolumeSerialHexMeta =
+      const VerificationMeta('finalVolumeSerialHex');
+  @override
+  late final GeneratedColumn<String> finalVolumeSerialHex =
+      GeneratedColumn<String>(
+        'final_volume_serial_hex',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _finalFileIdHexMeta = const VerificationMeta(
+    'finalFileIdHex',
+  );
+  @override
+  late final GeneratedColumn<String> finalFileIdHex = GeneratedColumn<String>(
+    'final_file_id_hex',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _errorCodeMeta = const VerificationMeta(
+    'errorCode',
+  );
+  @override
+  late final GeneratedColumn<String> errorCode = GeneratedColumn<String>(
+    'error_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _errorMessageMeta = const VerificationMeta(
+    'errorMessage',
+  );
+  @override
+  late final GeneratedColumn<String> errorMessage = GeneratedColumn<String>(
+    'error_message',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _recoveredMeta = const VerificationMeta(
+    'recovered',
+  );
+  @override
+  late final GeneratedColumn<int> recovered = GeneratedColumn<int>(
+    'recovered',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _terminalAtMeta = const VerificationMeta(
+    'terminalAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> terminalAt = GeneratedColumn<DateTime>(
+    'terminal_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    trackId,
+    requestId,
+    requestFingerprint,
+    state,
+    baseVersion,
+    targetVersion,
+    fieldsJson,
+    coverAction,
+    coverStageId,
+    coverSha256,
+    rootId,
+    relativePath,
+    tempName,
+    backupName,
+    originalSha256,
+    writtenSha256,
+    originalVolumeSerialHex,
+    originalFileIdHex,
+    finalVolumeSerialHex,
+    finalFileIdHex,
+    errorCode,
+    errorMessage,
+    recovered,
+    createdAt,
+    updatedAt,
+    terminalAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'tag_write_jobs';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TagWriteJobRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('track_id')) {
+      context.handle(
+        _trackIdMeta,
+        trackId.isAcceptableOrUnknown(data['track_id']!, _trackIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_trackIdMeta);
+    }
+    if (data.containsKey('request_id')) {
+      context.handle(
+        _requestIdMeta,
+        requestId.isAcceptableOrUnknown(data['request_id']!, _requestIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_requestIdMeta);
+    }
+    if (data.containsKey('request_fingerprint')) {
+      context.handle(
+        _requestFingerprintMeta,
+        requestFingerprint.isAcceptableOrUnknown(
+          data['request_fingerprint']!,
+          _requestFingerprintMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_requestFingerprintMeta);
+    }
+    if (data.containsKey('state')) {
+      context.handle(
+        _stateMeta,
+        state.isAcceptableOrUnknown(data['state']!, _stateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_stateMeta);
+    }
+    if (data.containsKey('base_version')) {
+      context.handle(
+        _baseVersionMeta,
+        baseVersion.isAcceptableOrUnknown(
+          data['base_version']!,
+          _baseVersionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_baseVersionMeta);
+    }
+    if (data.containsKey('target_version')) {
+      context.handle(
+        _targetVersionMeta,
+        targetVersion.isAcceptableOrUnknown(
+          data['target_version']!,
+          _targetVersionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_targetVersionMeta);
+    }
+    if (data.containsKey('fields_json')) {
+      context.handle(
+        _fieldsJsonMeta,
+        fieldsJson.isAcceptableOrUnknown(data['fields_json']!, _fieldsJsonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fieldsJsonMeta);
+    }
+    if (data.containsKey('cover_action')) {
+      context.handle(
+        _coverActionMeta,
+        coverAction.isAcceptableOrUnknown(
+          data['cover_action']!,
+          _coverActionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_coverActionMeta);
+    }
+    if (data.containsKey('cover_stage_id')) {
+      context.handle(
+        _coverStageIdMeta,
+        coverStageId.isAcceptableOrUnknown(
+          data['cover_stage_id']!,
+          _coverStageIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cover_sha256')) {
+      context.handle(
+        _coverSha256Meta,
+        coverSha256.isAcceptableOrUnknown(
+          data['cover_sha256']!,
+          _coverSha256Meta,
+        ),
+      );
+    }
+    if (data.containsKey('root_id')) {
+      context.handle(
+        _rootIdMeta,
+        rootId.isAcceptableOrUnknown(data['root_id']!, _rootIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_rootIdMeta);
+    }
+    if (data.containsKey('relative_path')) {
+      context.handle(
+        _relativePathMeta,
+        relativePath.isAcceptableOrUnknown(
+          data['relative_path']!,
+          _relativePathMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_relativePathMeta);
+    }
+    if (data.containsKey('temp_name')) {
+      context.handle(
+        _tempNameMeta,
+        tempName.isAcceptableOrUnknown(data['temp_name']!, _tempNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_tempNameMeta);
+    }
+    if (data.containsKey('backup_name')) {
+      context.handle(
+        _backupNameMeta,
+        backupName.isAcceptableOrUnknown(data['backup_name']!, _backupNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_backupNameMeta);
+    }
+    if (data.containsKey('original_sha256')) {
+      context.handle(
+        _originalSha256Meta,
+        originalSha256.isAcceptableOrUnknown(
+          data['original_sha256']!,
+          _originalSha256Meta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_originalSha256Meta);
+    }
+    if (data.containsKey('written_sha256')) {
+      context.handle(
+        _writtenSha256Meta,
+        writtenSha256.isAcceptableOrUnknown(
+          data['written_sha256']!,
+          _writtenSha256Meta,
+        ),
+      );
+    }
+    if (data.containsKey('original_volume_serial_hex')) {
+      context.handle(
+        _originalVolumeSerialHexMeta,
+        originalVolumeSerialHex.isAcceptableOrUnknown(
+          data['original_volume_serial_hex']!,
+          _originalVolumeSerialHexMeta,
+        ),
+      );
+    }
+    if (data.containsKey('original_file_id_hex')) {
+      context.handle(
+        _originalFileIdHexMeta,
+        originalFileIdHex.isAcceptableOrUnknown(
+          data['original_file_id_hex']!,
+          _originalFileIdHexMeta,
+        ),
+      );
+    }
+    if (data.containsKey('final_volume_serial_hex')) {
+      context.handle(
+        _finalVolumeSerialHexMeta,
+        finalVolumeSerialHex.isAcceptableOrUnknown(
+          data['final_volume_serial_hex']!,
+          _finalVolumeSerialHexMeta,
+        ),
+      );
+    }
+    if (data.containsKey('final_file_id_hex')) {
+      context.handle(
+        _finalFileIdHexMeta,
+        finalFileIdHex.isAcceptableOrUnknown(
+          data['final_file_id_hex']!,
+          _finalFileIdHexMeta,
+        ),
+      );
+    }
+    if (data.containsKey('error_code')) {
+      context.handle(
+        _errorCodeMeta,
+        errorCode.isAcceptableOrUnknown(data['error_code']!, _errorCodeMeta),
+      );
+    }
+    if (data.containsKey('error_message')) {
+      context.handle(
+        _errorMessageMeta,
+        errorMessage.isAcceptableOrUnknown(
+          data['error_message']!,
+          _errorMessageMeta,
+        ),
+      );
+    }
+    if (data.containsKey('recovered')) {
+      context.handle(
+        _recoveredMeta,
+        recovered.isAcceptableOrUnknown(data['recovered']!, _recoveredMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('terminal_at')) {
+      context.handle(
+        _terminalAtMeta,
+        terminalAt.isAcceptableOrUnknown(data['terminal_at']!, _terminalAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {requestId},
+  ];
+  @override
+  TagWriteJobRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TagWriteJobRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      trackId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}track_id'],
+      )!,
+      requestId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}request_id'],
+      )!,
+      requestFingerprint: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}request_fingerprint'],
+      )!,
+      state: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}state'],
+      )!,
+      baseVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}base_version'],
+      )!,
+      targetVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}target_version'],
+      )!,
+      fieldsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}fields_json'],
+      )!,
+      coverAction: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cover_action'],
+      )!,
+      coverStageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cover_stage_id'],
+      ),
+      coverSha256: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cover_sha256'],
+      ),
+      rootId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}root_id'],
+      )!,
+      relativePath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}relative_path'],
+      )!,
+      tempName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}temp_name'],
+      )!,
+      backupName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}backup_name'],
+      )!,
+      originalSha256: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}original_sha256'],
+      )!,
+      writtenSha256: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}written_sha256'],
+      ),
+      originalVolumeSerialHex: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}original_volume_serial_hex'],
+      ),
+      originalFileIdHex: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}original_file_id_hex'],
+      ),
+      finalVolumeSerialHex: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}final_volume_serial_hex'],
+      ),
+      finalFileIdHex: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}final_file_id_hex'],
+      ),
+      errorCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}error_code'],
+      ),
+      errorMessage: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}error_message'],
+      ),
+      recovered: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}recovered'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      terminalAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}terminal_at'],
+      ),
+    );
+  }
+
+  @override
+  $TagWriteJobsTable createAlias(String alias) {
+    return $TagWriteJobsTable(attachedDatabase, alias);
+  }
+}
+
+class TagWriteJobRow extends DataClass implements Insertable<TagWriteJobRow> {
+  final String id;
+  final String trackId;
+  final String requestId;
+  final String requestFingerprint;
+  final String state;
+  final int baseVersion;
+  final int targetVersion;
+  final String fieldsJson;
+  final String coverAction;
+  final String? coverStageId;
+  final String? coverSha256;
+  final String rootId;
+  final String relativePath;
+  final String tempName;
+  final String backupName;
+  final String originalSha256;
+  final String? writtenSha256;
+  final String? originalVolumeSerialHex;
+  final String? originalFileIdHex;
+  final String? finalVolumeSerialHex;
+  final String? finalFileIdHex;
+  final String? errorCode;
+  final String? errorMessage;
+  final int recovered;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final DateTime? terminalAt;
+  const TagWriteJobRow({
+    required this.id,
+    required this.trackId,
+    required this.requestId,
+    required this.requestFingerprint,
+    required this.state,
+    required this.baseVersion,
+    required this.targetVersion,
+    required this.fieldsJson,
+    required this.coverAction,
+    this.coverStageId,
+    this.coverSha256,
+    required this.rootId,
+    required this.relativePath,
+    required this.tempName,
+    required this.backupName,
+    required this.originalSha256,
+    this.writtenSha256,
+    this.originalVolumeSerialHex,
+    this.originalFileIdHex,
+    this.finalVolumeSerialHex,
+    this.finalFileIdHex,
+    this.errorCode,
+    this.errorMessage,
+    required this.recovered,
+    required this.createdAt,
+    required this.updatedAt,
+    this.terminalAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['track_id'] = Variable<String>(trackId);
+    map['request_id'] = Variable<String>(requestId);
+    map['request_fingerprint'] = Variable<String>(requestFingerprint);
+    map['state'] = Variable<String>(state);
+    map['base_version'] = Variable<int>(baseVersion);
+    map['target_version'] = Variable<int>(targetVersion);
+    map['fields_json'] = Variable<String>(fieldsJson);
+    map['cover_action'] = Variable<String>(coverAction);
+    if (!nullToAbsent || coverStageId != null) {
+      map['cover_stage_id'] = Variable<String>(coverStageId);
+    }
+    if (!nullToAbsent || coverSha256 != null) {
+      map['cover_sha256'] = Variable<String>(coverSha256);
+    }
+    map['root_id'] = Variable<String>(rootId);
+    map['relative_path'] = Variable<String>(relativePath);
+    map['temp_name'] = Variable<String>(tempName);
+    map['backup_name'] = Variable<String>(backupName);
+    map['original_sha256'] = Variable<String>(originalSha256);
+    if (!nullToAbsent || writtenSha256 != null) {
+      map['written_sha256'] = Variable<String>(writtenSha256);
+    }
+    if (!nullToAbsent || originalVolumeSerialHex != null) {
+      map['original_volume_serial_hex'] = Variable<String>(
+        originalVolumeSerialHex,
+      );
+    }
+    if (!nullToAbsent || originalFileIdHex != null) {
+      map['original_file_id_hex'] = Variable<String>(originalFileIdHex);
+    }
+    if (!nullToAbsent || finalVolumeSerialHex != null) {
+      map['final_volume_serial_hex'] = Variable<String>(finalVolumeSerialHex);
+    }
+    if (!nullToAbsent || finalFileIdHex != null) {
+      map['final_file_id_hex'] = Variable<String>(finalFileIdHex);
+    }
+    if (!nullToAbsent || errorCode != null) {
+      map['error_code'] = Variable<String>(errorCode);
+    }
+    if (!nullToAbsent || errorMessage != null) {
+      map['error_message'] = Variable<String>(errorMessage);
+    }
+    map['recovered'] = Variable<int>(recovered);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    if (!nullToAbsent || terminalAt != null) {
+      map['terminal_at'] = Variable<DateTime>(terminalAt);
+    }
+    return map;
+  }
+
+  TagWriteJobsCompanion toCompanion(bool nullToAbsent) {
+    return TagWriteJobsCompanion(
+      id: Value(id),
+      trackId: Value(trackId),
+      requestId: Value(requestId),
+      requestFingerprint: Value(requestFingerprint),
+      state: Value(state),
+      baseVersion: Value(baseVersion),
+      targetVersion: Value(targetVersion),
+      fieldsJson: Value(fieldsJson),
+      coverAction: Value(coverAction),
+      coverStageId: coverStageId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(coverStageId),
+      coverSha256: coverSha256 == null && nullToAbsent
+          ? const Value.absent()
+          : Value(coverSha256),
+      rootId: Value(rootId),
+      relativePath: Value(relativePath),
+      tempName: Value(tempName),
+      backupName: Value(backupName),
+      originalSha256: Value(originalSha256),
+      writtenSha256: writtenSha256 == null && nullToAbsent
+          ? const Value.absent()
+          : Value(writtenSha256),
+      originalVolumeSerialHex: originalVolumeSerialHex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(originalVolumeSerialHex),
+      originalFileIdHex: originalFileIdHex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(originalFileIdHex),
+      finalVolumeSerialHex: finalVolumeSerialHex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(finalVolumeSerialHex),
+      finalFileIdHex: finalFileIdHex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(finalFileIdHex),
+      errorCode: errorCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(errorCode),
+      errorMessage: errorMessage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(errorMessage),
+      recovered: Value(recovered),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      terminalAt: terminalAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(terminalAt),
+    );
+  }
+
+  factory TagWriteJobRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TagWriteJobRow(
+      id: serializer.fromJson<String>(json['id']),
+      trackId: serializer.fromJson<String>(json['trackId']),
+      requestId: serializer.fromJson<String>(json['requestId']),
+      requestFingerprint: serializer.fromJson<String>(
+        json['requestFingerprint'],
+      ),
+      state: serializer.fromJson<String>(json['state']),
+      baseVersion: serializer.fromJson<int>(json['baseVersion']),
+      targetVersion: serializer.fromJson<int>(json['targetVersion']),
+      fieldsJson: serializer.fromJson<String>(json['fieldsJson']),
+      coverAction: serializer.fromJson<String>(json['coverAction']),
+      coverStageId: serializer.fromJson<String?>(json['coverStageId']),
+      coverSha256: serializer.fromJson<String?>(json['coverSha256']),
+      rootId: serializer.fromJson<String>(json['rootId']),
+      relativePath: serializer.fromJson<String>(json['relativePath']),
+      tempName: serializer.fromJson<String>(json['tempName']),
+      backupName: serializer.fromJson<String>(json['backupName']),
+      originalSha256: serializer.fromJson<String>(json['originalSha256']),
+      writtenSha256: serializer.fromJson<String?>(json['writtenSha256']),
+      originalVolumeSerialHex: serializer.fromJson<String?>(
+        json['originalVolumeSerialHex'],
+      ),
+      originalFileIdHex: serializer.fromJson<String?>(
+        json['originalFileIdHex'],
+      ),
+      finalVolumeSerialHex: serializer.fromJson<String?>(
+        json['finalVolumeSerialHex'],
+      ),
+      finalFileIdHex: serializer.fromJson<String?>(json['finalFileIdHex']),
+      errorCode: serializer.fromJson<String?>(json['errorCode']),
+      errorMessage: serializer.fromJson<String?>(json['errorMessage']),
+      recovered: serializer.fromJson<int>(json['recovered']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      terminalAt: serializer.fromJson<DateTime?>(json['terminalAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'trackId': serializer.toJson<String>(trackId),
+      'requestId': serializer.toJson<String>(requestId),
+      'requestFingerprint': serializer.toJson<String>(requestFingerprint),
+      'state': serializer.toJson<String>(state),
+      'baseVersion': serializer.toJson<int>(baseVersion),
+      'targetVersion': serializer.toJson<int>(targetVersion),
+      'fieldsJson': serializer.toJson<String>(fieldsJson),
+      'coverAction': serializer.toJson<String>(coverAction),
+      'coverStageId': serializer.toJson<String?>(coverStageId),
+      'coverSha256': serializer.toJson<String?>(coverSha256),
+      'rootId': serializer.toJson<String>(rootId),
+      'relativePath': serializer.toJson<String>(relativePath),
+      'tempName': serializer.toJson<String>(tempName),
+      'backupName': serializer.toJson<String>(backupName),
+      'originalSha256': serializer.toJson<String>(originalSha256),
+      'writtenSha256': serializer.toJson<String?>(writtenSha256),
+      'originalVolumeSerialHex': serializer.toJson<String?>(
+        originalVolumeSerialHex,
+      ),
+      'originalFileIdHex': serializer.toJson<String?>(originalFileIdHex),
+      'finalVolumeSerialHex': serializer.toJson<String?>(finalVolumeSerialHex),
+      'finalFileIdHex': serializer.toJson<String?>(finalFileIdHex),
+      'errorCode': serializer.toJson<String?>(errorCode),
+      'errorMessage': serializer.toJson<String?>(errorMessage),
+      'recovered': serializer.toJson<int>(recovered),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'terminalAt': serializer.toJson<DateTime?>(terminalAt),
+    };
+  }
+
+  TagWriteJobRow copyWith({
+    String? id,
+    String? trackId,
+    String? requestId,
+    String? requestFingerprint,
+    String? state,
+    int? baseVersion,
+    int? targetVersion,
+    String? fieldsJson,
+    String? coverAction,
+    Value<String?> coverStageId = const Value.absent(),
+    Value<String?> coverSha256 = const Value.absent(),
+    String? rootId,
+    String? relativePath,
+    String? tempName,
+    String? backupName,
+    String? originalSha256,
+    Value<String?> writtenSha256 = const Value.absent(),
+    Value<String?> originalVolumeSerialHex = const Value.absent(),
+    Value<String?> originalFileIdHex = const Value.absent(),
+    Value<String?> finalVolumeSerialHex = const Value.absent(),
+    Value<String?> finalFileIdHex = const Value.absent(),
+    Value<String?> errorCode = const Value.absent(),
+    Value<String?> errorMessage = const Value.absent(),
+    int? recovered,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    Value<DateTime?> terminalAt = const Value.absent(),
+  }) => TagWriteJobRow(
+    id: id ?? this.id,
+    trackId: trackId ?? this.trackId,
+    requestId: requestId ?? this.requestId,
+    requestFingerprint: requestFingerprint ?? this.requestFingerprint,
+    state: state ?? this.state,
+    baseVersion: baseVersion ?? this.baseVersion,
+    targetVersion: targetVersion ?? this.targetVersion,
+    fieldsJson: fieldsJson ?? this.fieldsJson,
+    coverAction: coverAction ?? this.coverAction,
+    coverStageId: coverStageId.present ? coverStageId.value : this.coverStageId,
+    coverSha256: coverSha256.present ? coverSha256.value : this.coverSha256,
+    rootId: rootId ?? this.rootId,
+    relativePath: relativePath ?? this.relativePath,
+    tempName: tempName ?? this.tempName,
+    backupName: backupName ?? this.backupName,
+    originalSha256: originalSha256 ?? this.originalSha256,
+    writtenSha256: writtenSha256.present
+        ? writtenSha256.value
+        : this.writtenSha256,
+    originalVolumeSerialHex: originalVolumeSerialHex.present
+        ? originalVolumeSerialHex.value
+        : this.originalVolumeSerialHex,
+    originalFileIdHex: originalFileIdHex.present
+        ? originalFileIdHex.value
+        : this.originalFileIdHex,
+    finalVolumeSerialHex: finalVolumeSerialHex.present
+        ? finalVolumeSerialHex.value
+        : this.finalVolumeSerialHex,
+    finalFileIdHex: finalFileIdHex.present
+        ? finalFileIdHex.value
+        : this.finalFileIdHex,
+    errorCode: errorCode.present ? errorCode.value : this.errorCode,
+    errorMessage: errorMessage.present ? errorMessage.value : this.errorMessage,
+    recovered: recovered ?? this.recovered,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    terminalAt: terminalAt.present ? terminalAt.value : this.terminalAt,
+  );
+  TagWriteJobRow copyWithCompanion(TagWriteJobsCompanion data) {
+    return TagWriteJobRow(
+      id: data.id.present ? data.id.value : this.id,
+      trackId: data.trackId.present ? data.trackId.value : this.trackId,
+      requestId: data.requestId.present ? data.requestId.value : this.requestId,
+      requestFingerprint: data.requestFingerprint.present
+          ? data.requestFingerprint.value
+          : this.requestFingerprint,
+      state: data.state.present ? data.state.value : this.state,
+      baseVersion: data.baseVersion.present
+          ? data.baseVersion.value
+          : this.baseVersion,
+      targetVersion: data.targetVersion.present
+          ? data.targetVersion.value
+          : this.targetVersion,
+      fieldsJson: data.fieldsJson.present
+          ? data.fieldsJson.value
+          : this.fieldsJson,
+      coverAction: data.coverAction.present
+          ? data.coverAction.value
+          : this.coverAction,
+      coverStageId: data.coverStageId.present
+          ? data.coverStageId.value
+          : this.coverStageId,
+      coverSha256: data.coverSha256.present
+          ? data.coverSha256.value
+          : this.coverSha256,
+      rootId: data.rootId.present ? data.rootId.value : this.rootId,
+      relativePath: data.relativePath.present
+          ? data.relativePath.value
+          : this.relativePath,
+      tempName: data.tempName.present ? data.tempName.value : this.tempName,
+      backupName: data.backupName.present
+          ? data.backupName.value
+          : this.backupName,
+      originalSha256: data.originalSha256.present
+          ? data.originalSha256.value
+          : this.originalSha256,
+      writtenSha256: data.writtenSha256.present
+          ? data.writtenSha256.value
+          : this.writtenSha256,
+      originalVolumeSerialHex: data.originalVolumeSerialHex.present
+          ? data.originalVolumeSerialHex.value
+          : this.originalVolumeSerialHex,
+      originalFileIdHex: data.originalFileIdHex.present
+          ? data.originalFileIdHex.value
+          : this.originalFileIdHex,
+      finalVolumeSerialHex: data.finalVolumeSerialHex.present
+          ? data.finalVolumeSerialHex.value
+          : this.finalVolumeSerialHex,
+      finalFileIdHex: data.finalFileIdHex.present
+          ? data.finalFileIdHex.value
+          : this.finalFileIdHex,
+      errorCode: data.errorCode.present ? data.errorCode.value : this.errorCode,
+      errorMessage: data.errorMessage.present
+          ? data.errorMessage.value
+          : this.errorMessage,
+      recovered: data.recovered.present ? data.recovered.value : this.recovered,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      terminalAt: data.terminalAt.present
+          ? data.terminalAt.value
+          : this.terminalAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TagWriteJobRow(')
+          ..write('id: $id, ')
+          ..write('trackId: $trackId, ')
+          ..write('requestId: $requestId, ')
+          ..write('requestFingerprint: $requestFingerprint, ')
+          ..write('state: $state, ')
+          ..write('baseVersion: $baseVersion, ')
+          ..write('targetVersion: $targetVersion, ')
+          ..write('fieldsJson: $fieldsJson, ')
+          ..write('coverAction: $coverAction, ')
+          ..write('coverStageId: $coverStageId, ')
+          ..write('coverSha256: $coverSha256, ')
+          ..write('rootId: $rootId, ')
+          ..write('relativePath: $relativePath, ')
+          ..write('tempName: $tempName, ')
+          ..write('backupName: $backupName, ')
+          ..write('originalSha256: $originalSha256, ')
+          ..write('writtenSha256: $writtenSha256, ')
+          ..write('originalVolumeSerialHex: $originalVolumeSerialHex, ')
+          ..write('originalFileIdHex: $originalFileIdHex, ')
+          ..write('finalVolumeSerialHex: $finalVolumeSerialHex, ')
+          ..write('finalFileIdHex: $finalFileIdHex, ')
+          ..write('errorCode: $errorCode, ')
+          ..write('errorMessage: $errorMessage, ')
+          ..write('recovered: $recovered, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('terminalAt: $terminalAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    id,
+    trackId,
+    requestId,
+    requestFingerprint,
+    state,
+    baseVersion,
+    targetVersion,
+    fieldsJson,
+    coverAction,
+    coverStageId,
+    coverSha256,
+    rootId,
+    relativePath,
+    tempName,
+    backupName,
+    originalSha256,
+    writtenSha256,
+    originalVolumeSerialHex,
+    originalFileIdHex,
+    finalVolumeSerialHex,
+    finalFileIdHex,
+    errorCode,
+    errorMessage,
+    recovered,
+    createdAt,
+    updatedAt,
+    terminalAt,
+  ]);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TagWriteJobRow &&
+          other.id == this.id &&
+          other.trackId == this.trackId &&
+          other.requestId == this.requestId &&
+          other.requestFingerprint == this.requestFingerprint &&
+          other.state == this.state &&
+          other.baseVersion == this.baseVersion &&
+          other.targetVersion == this.targetVersion &&
+          other.fieldsJson == this.fieldsJson &&
+          other.coverAction == this.coverAction &&
+          other.coverStageId == this.coverStageId &&
+          other.coverSha256 == this.coverSha256 &&
+          other.rootId == this.rootId &&
+          other.relativePath == this.relativePath &&
+          other.tempName == this.tempName &&
+          other.backupName == this.backupName &&
+          other.originalSha256 == this.originalSha256 &&
+          other.writtenSha256 == this.writtenSha256 &&
+          other.originalVolumeSerialHex == this.originalVolumeSerialHex &&
+          other.originalFileIdHex == this.originalFileIdHex &&
+          other.finalVolumeSerialHex == this.finalVolumeSerialHex &&
+          other.finalFileIdHex == this.finalFileIdHex &&
+          other.errorCode == this.errorCode &&
+          other.errorMessage == this.errorMessage &&
+          other.recovered == this.recovered &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.terminalAt == this.terminalAt);
+}
+
+class TagWriteJobsCompanion extends UpdateCompanion<TagWriteJobRow> {
+  final Value<String> id;
+  final Value<String> trackId;
+  final Value<String> requestId;
+  final Value<String> requestFingerprint;
+  final Value<String> state;
+  final Value<int> baseVersion;
+  final Value<int> targetVersion;
+  final Value<String> fieldsJson;
+  final Value<String> coverAction;
+  final Value<String?> coverStageId;
+  final Value<String?> coverSha256;
+  final Value<String> rootId;
+  final Value<String> relativePath;
+  final Value<String> tempName;
+  final Value<String> backupName;
+  final Value<String> originalSha256;
+  final Value<String?> writtenSha256;
+  final Value<String?> originalVolumeSerialHex;
+  final Value<String?> originalFileIdHex;
+  final Value<String?> finalVolumeSerialHex;
+  final Value<String?> finalFileIdHex;
+  final Value<String?> errorCode;
+  final Value<String?> errorMessage;
+  final Value<int> recovered;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<DateTime?> terminalAt;
+  final Value<int> rowid;
+  const TagWriteJobsCompanion({
+    this.id = const Value.absent(),
+    this.trackId = const Value.absent(),
+    this.requestId = const Value.absent(),
+    this.requestFingerprint = const Value.absent(),
+    this.state = const Value.absent(),
+    this.baseVersion = const Value.absent(),
+    this.targetVersion = const Value.absent(),
+    this.fieldsJson = const Value.absent(),
+    this.coverAction = const Value.absent(),
+    this.coverStageId = const Value.absent(),
+    this.coverSha256 = const Value.absent(),
+    this.rootId = const Value.absent(),
+    this.relativePath = const Value.absent(),
+    this.tempName = const Value.absent(),
+    this.backupName = const Value.absent(),
+    this.originalSha256 = const Value.absent(),
+    this.writtenSha256 = const Value.absent(),
+    this.originalVolumeSerialHex = const Value.absent(),
+    this.originalFileIdHex = const Value.absent(),
+    this.finalVolumeSerialHex = const Value.absent(),
+    this.finalFileIdHex = const Value.absent(),
+    this.errorCode = const Value.absent(),
+    this.errorMessage = const Value.absent(),
+    this.recovered = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.terminalAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TagWriteJobsCompanion.insert({
+    required String id,
+    required String trackId,
+    required String requestId,
+    required String requestFingerprint,
+    required String state,
+    required int baseVersion,
+    required int targetVersion,
+    required String fieldsJson,
+    required String coverAction,
+    this.coverStageId = const Value.absent(),
+    this.coverSha256 = const Value.absent(),
+    required String rootId,
+    required String relativePath,
+    required String tempName,
+    required String backupName,
+    required String originalSha256,
+    this.writtenSha256 = const Value.absent(),
+    this.originalVolumeSerialHex = const Value.absent(),
+    this.originalFileIdHex = const Value.absent(),
+    this.finalVolumeSerialHex = const Value.absent(),
+    this.finalFileIdHex = const Value.absent(),
+    this.errorCode = const Value.absent(),
+    this.errorMessage = const Value.absent(),
+    this.recovered = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.terminalAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       trackId = Value(trackId),
+       requestId = Value(requestId),
+       requestFingerprint = Value(requestFingerprint),
+       state = Value(state),
+       baseVersion = Value(baseVersion),
+       targetVersion = Value(targetVersion),
+       fieldsJson = Value(fieldsJson),
+       coverAction = Value(coverAction),
+       rootId = Value(rootId),
+       relativePath = Value(relativePath),
+       tempName = Value(tempName),
+       backupName = Value(backupName),
+       originalSha256 = Value(originalSha256),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<TagWriteJobRow> custom({
+    Expression<String>? id,
+    Expression<String>? trackId,
+    Expression<String>? requestId,
+    Expression<String>? requestFingerprint,
+    Expression<String>? state,
+    Expression<int>? baseVersion,
+    Expression<int>? targetVersion,
+    Expression<String>? fieldsJson,
+    Expression<String>? coverAction,
+    Expression<String>? coverStageId,
+    Expression<String>? coverSha256,
+    Expression<String>? rootId,
+    Expression<String>? relativePath,
+    Expression<String>? tempName,
+    Expression<String>? backupName,
+    Expression<String>? originalSha256,
+    Expression<String>? writtenSha256,
+    Expression<String>? originalVolumeSerialHex,
+    Expression<String>? originalFileIdHex,
+    Expression<String>? finalVolumeSerialHex,
+    Expression<String>? finalFileIdHex,
+    Expression<String>? errorCode,
+    Expression<String>? errorMessage,
+    Expression<int>? recovered,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<DateTime>? terminalAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (trackId != null) 'track_id': trackId,
+      if (requestId != null) 'request_id': requestId,
+      if (requestFingerprint != null) 'request_fingerprint': requestFingerprint,
+      if (state != null) 'state': state,
+      if (baseVersion != null) 'base_version': baseVersion,
+      if (targetVersion != null) 'target_version': targetVersion,
+      if (fieldsJson != null) 'fields_json': fieldsJson,
+      if (coverAction != null) 'cover_action': coverAction,
+      if (coverStageId != null) 'cover_stage_id': coverStageId,
+      if (coverSha256 != null) 'cover_sha256': coverSha256,
+      if (rootId != null) 'root_id': rootId,
+      if (relativePath != null) 'relative_path': relativePath,
+      if (tempName != null) 'temp_name': tempName,
+      if (backupName != null) 'backup_name': backupName,
+      if (originalSha256 != null) 'original_sha256': originalSha256,
+      if (writtenSha256 != null) 'written_sha256': writtenSha256,
+      if (originalVolumeSerialHex != null)
+        'original_volume_serial_hex': originalVolumeSerialHex,
+      if (originalFileIdHex != null) 'original_file_id_hex': originalFileIdHex,
+      if (finalVolumeSerialHex != null)
+        'final_volume_serial_hex': finalVolumeSerialHex,
+      if (finalFileIdHex != null) 'final_file_id_hex': finalFileIdHex,
+      if (errorCode != null) 'error_code': errorCode,
+      if (errorMessage != null) 'error_message': errorMessage,
+      if (recovered != null) 'recovered': recovered,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (terminalAt != null) 'terminal_at': terminalAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TagWriteJobsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? trackId,
+    Value<String>? requestId,
+    Value<String>? requestFingerprint,
+    Value<String>? state,
+    Value<int>? baseVersion,
+    Value<int>? targetVersion,
+    Value<String>? fieldsJson,
+    Value<String>? coverAction,
+    Value<String?>? coverStageId,
+    Value<String?>? coverSha256,
+    Value<String>? rootId,
+    Value<String>? relativePath,
+    Value<String>? tempName,
+    Value<String>? backupName,
+    Value<String>? originalSha256,
+    Value<String?>? writtenSha256,
+    Value<String?>? originalVolumeSerialHex,
+    Value<String?>? originalFileIdHex,
+    Value<String?>? finalVolumeSerialHex,
+    Value<String?>? finalFileIdHex,
+    Value<String?>? errorCode,
+    Value<String?>? errorMessage,
+    Value<int>? recovered,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<DateTime?>? terminalAt,
+    Value<int>? rowid,
+  }) {
+    return TagWriteJobsCompanion(
+      id: id ?? this.id,
+      trackId: trackId ?? this.trackId,
+      requestId: requestId ?? this.requestId,
+      requestFingerprint: requestFingerprint ?? this.requestFingerprint,
+      state: state ?? this.state,
+      baseVersion: baseVersion ?? this.baseVersion,
+      targetVersion: targetVersion ?? this.targetVersion,
+      fieldsJson: fieldsJson ?? this.fieldsJson,
+      coverAction: coverAction ?? this.coverAction,
+      coverStageId: coverStageId ?? this.coverStageId,
+      coverSha256: coverSha256 ?? this.coverSha256,
+      rootId: rootId ?? this.rootId,
+      relativePath: relativePath ?? this.relativePath,
+      tempName: tempName ?? this.tempName,
+      backupName: backupName ?? this.backupName,
+      originalSha256: originalSha256 ?? this.originalSha256,
+      writtenSha256: writtenSha256 ?? this.writtenSha256,
+      originalVolumeSerialHex:
+          originalVolumeSerialHex ?? this.originalVolumeSerialHex,
+      originalFileIdHex: originalFileIdHex ?? this.originalFileIdHex,
+      finalVolumeSerialHex: finalVolumeSerialHex ?? this.finalVolumeSerialHex,
+      finalFileIdHex: finalFileIdHex ?? this.finalFileIdHex,
+      errorCode: errorCode ?? this.errorCode,
+      errorMessage: errorMessage ?? this.errorMessage,
+      recovered: recovered ?? this.recovered,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      terminalAt: terminalAt ?? this.terminalAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (trackId.present) {
+      map['track_id'] = Variable<String>(trackId.value);
+    }
+    if (requestId.present) {
+      map['request_id'] = Variable<String>(requestId.value);
+    }
+    if (requestFingerprint.present) {
+      map['request_fingerprint'] = Variable<String>(requestFingerprint.value);
+    }
+    if (state.present) {
+      map['state'] = Variable<String>(state.value);
+    }
+    if (baseVersion.present) {
+      map['base_version'] = Variable<int>(baseVersion.value);
+    }
+    if (targetVersion.present) {
+      map['target_version'] = Variable<int>(targetVersion.value);
+    }
+    if (fieldsJson.present) {
+      map['fields_json'] = Variable<String>(fieldsJson.value);
+    }
+    if (coverAction.present) {
+      map['cover_action'] = Variable<String>(coverAction.value);
+    }
+    if (coverStageId.present) {
+      map['cover_stage_id'] = Variable<String>(coverStageId.value);
+    }
+    if (coverSha256.present) {
+      map['cover_sha256'] = Variable<String>(coverSha256.value);
+    }
+    if (rootId.present) {
+      map['root_id'] = Variable<String>(rootId.value);
+    }
+    if (relativePath.present) {
+      map['relative_path'] = Variable<String>(relativePath.value);
+    }
+    if (tempName.present) {
+      map['temp_name'] = Variable<String>(tempName.value);
+    }
+    if (backupName.present) {
+      map['backup_name'] = Variable<String>(backupName.value);
+    }
+    if (originalSha256.present) {
+      map['original_sha256'] = Variable<String>(originalSha256.value);
+    }
+    if (writtenSha256.present) {
+      map['written_sha256'] = Variable<String>(writtenSha256.value);
+    }
+    if (originalVolumeSerialHex.present) {
+      map['original_volume_serial_hex'] = Variable<String>(
+        originalVolumeSerialHex.value,
+      );
+    }
+    if (originalFileIdHex.present) {
+      map['original_file_id_hex'] = Variable<String>(originalFileIdHex.value);
+    }
+    if (finalVolumeSerialHex.present) {
+      map['final_volume_serial_hex'] = Variable<String>(
+        finalVolumeSerialHex.value,
+      );
+    }
+    if (finalFileIdHex.present) {
+      map['final_file_id_hex'] = Variable<String>(finalFileIdHex.value);
+    }
+    if (errorCode.present) {
+      map['error_code'] = Variable<String>(errorCode.value);
+    }
+    if (errorMessage.present) {
+      map['error_message'] = Variable<String>(errorMessage.value);
+    }
+    if (recovered.present) {
+      map['recovered'] = Variable<int>(recovered.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (terminalAt.present) {
+      map['terminal_at'] = Variable<DateTime>(terminalAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TagWriteJobsCompanion(')
+          ..write('id: $id, ')
+          ..write('trackId: $trackId, ')
+          ..write('requestId: $requestId, ')
+          ..write('requestFingerprint: $requestFingerprint, ')
+          ..write('state: $state, ')
+          ..write('baseVersion: $baseVersion, ')
+          ..write('targetVersion: $targetVersion, ')
+          ..write('fieldsJson: $fieldsJson, ')
+          ..write('coverAction: $coverAction, ')
+          ..write('coverStageId: $coverStageId, ')
+          ..write('coverSha256: $coverSha256, ')
+          ..write('rootId: $rootId, ')
+          ..write('relativePath: $relativePath, ')
+          ..write('tempName: $tempName, ')
+          ..write('backupName: $backupName, ')
+          ..write('originalSha256: $originalSha256, ')
+          ..write('writtenSha256: $writtenSha256, ')
+          ..write('originalVolumeSerialHex: $originalVolumeSerialHex, ')
+          ..write('originalFileIdHex: $originalFileIdHex, ')
+          ..write('finalVolumeSerialHex: $finalVolumeSerialHex, ')
+          ..write('finalFileIdHex: $finalFileIdHex, ')
+          ..write('errorCode: $errorCode, ')
+          ..write('errorMessage: $errorMessage, ')
+          ..write('recovered: $recovered, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('terminalAt: $terminalAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -4494,6 +8360,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $PlaylistItemsTable playlistItems = $PlaylistItemsTable(this);
   late final $FavoriteTracksTable favoriteTracks = $FavoriteTracksTable(this);
   late final $RecentPlaysTable recentPlays = $RecentPlaysTable(this);
+  late final $UploadSettingsTable uploadSettings = $UploadSettingsTable(this);
+  late final $UploadTasksTable uploadTasks = $UploadTasksTable(this);
+  late final $CoverStagesTable coverStages = $CoverStagesTable(this);
+  late final $TagWriteJobsTable tagWriteJobs = $TagWriteJobsTable(this);
   late final Index idxTracksManualOrder = Index(
     'idx_tracks_manual_order',
     'CREATE INDEX idx_tracks_manual_order ON tracks (manual_rank, id)',
@@ -4522,6 +8392,22 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_tracks_added',
     'CREATE INDEX idx_tracks_added ON tracks (added_at, id)',
   );
+  late final Index idxTracksSizeContent = Index(
+    'idx_tracks_size_content',
+    'CREATE INDEX idx_tracks_size_content ON tracks (file_size, content_sha256)',
+  );
+  late final Index idxUploadTasksStateExpires = Index(
+    'idx_upload_tasks_state_expires',
+    'CREATE INDEX idx_upload_tasks_state_expires ON upload_tasks (state, expires_at)',
+  );
+  late final Index idxCoverStageExpires = Index(
+    'idx_cover_stage_expires',
+    'CREATE INDEX idx_cover_stage_expires ON cover_stage (expires_at)',
+  );
+  late final Index idxTagJobsStateUpdated = Index(
+    'idx_tag_jobs_state_updated',
+    'CREATE INDEX idx_tag_jobs_state_updated ON tag_write_jobs (state, updated_at)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4536,6 +8422,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     playlistItems,
     favoriteTracks,
     recentPlays,
+    uploadSettings,
+    uploadTasks,
+    coverStages,
+    tagWriteJobs,
     idxTracksManualOrder,
     idxTracksSortTitle,
     idxTracksSortArtist,
@@ -4543,6 +8433,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     idxTracksYear,
     idxTracksDuration,
     idxTracksAdded,
+    idxTracksSizeContent,
+    idxUploadTasksStateExpires,
+    idxCoverStageExpires,
+    idxTagJobsStateUpdated,
   ];
 }
 
@@ -4550,6 +8444,7 @@ typedef $$LibraryRootsTableCreateCompanionBuilder =
     LibraryRootsCompanion Function({
       required String id,
       required String path,
+      Value<String> kind,
       required DateTime createdAt,
       Value<DateTime?> lastScanAt,
       Value<int> rowid,
@@ -4558,6 +8453,7 @@ typedef $$LibraryRootsTableUpdateCompanionBuilder =
     LibraryRootsCompanion Function({
       Value<String> id,
       Value<String> path,
+      Value<String> kind,
       Value<DateTime> createdAt,
       Value<DateTime?> lastScanAt,
       Value<int> rowid,
@@ -4579,6 +8475,11 @@ class $$LibraryRootsTableFilterComposer
 
   ColumnFilters<String> get path => $composableBuilder(
     column: $table.path,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4612,6 +8513,11 @@ class $$LibraryRootsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -4637,6 +8543,9 @@ class $$LibraryRootsTableAnnotationComposer
 
   GeneratedColumn<String> get path =>
       $composableBuilder(column: $table.path, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -4680,12 +8589,14 @@ class $$LibraryRootsTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> path = const Value.absent(),
+                Value<String> kind = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> lastScanAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LibraryRootsCompanion(
                 id: id,
                 path: path,
+                kind: kind,
                 createdAt: createdAt,
                 lastScanAt: lastScanAt,
                 rowid: rowid,
@@ -4694,12 +8605,14 @@ class $$LibraryRootsTableTableManager
               ({
                 required String id,
                 required String path,
+                Value<String> kind = const Value.absent(),
                 required DateTime createdAt,
                 Value<DateTime?> lastScanAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LibraryRootsCompanion.insert(
                 id: id,
                 path: path,
+                kind: kind,
                 createdAt: createdAt,
                 lastScanAt: lastScanAt,
                 rowid: rowid,
@@ -4762,6 +8675,10 @@ typedef $$TracksTableCreateCompanionBuilder =
       Value<String> sortArtist,
       Value<String> sortAlbum,
       Value<String> searchText,
+      Value<String?> contentSha256,
+      Value<int> metadataVersion,
+      Value<String?> volumeSerialHex,
+      Value<String?> fileIdHex,
       Value<int> rowid,
     });
 typedef $$TracksTableUpdateCompanionBuilder =
@@ -4797,6 +8714,10 @@ typedef $$TracksTableUpdateCompanionBuilder =
       Value<String> sortArtist,
       Value<String> sortAlbum,
       Value<String> searchText,
+      Value<String?> contentSha256,
+      Value<int> metadataVersion,
+      Value<String?> volumeSerialHex,
+      Value<String?> fileIdHex,
       Value<int> rowid,
     });
 
@@ -4961,6 +8882,26 @@ class $$TracksTableFilterComposer
 
   ColumnFilters<String> get searchText => $composableBuilder(
     column: $table.searchText,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get contentSha256 => $composableBuilder(
+    column: $table.contentSha256,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get metadataVersion => $composableBuilder(
+    column: $table.metadataVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get volumeSerialHex => $composableBuilder(
+    column: $table.volumeSerialHex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fileIdHex => $composableBuilder(
+    column: $table.fileIdHex,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -5128,6 +9069,26 @@ class $$TracksTableOrderingComposer
     column: $table.searchText,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get contentSha256 => $composableBuilder(
+    column: $table.contentSha256,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get metadataVersion => $composableBuilder(
+    column: $table.metadataVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get volumeSerialHex => $composableBuilder(
+    column: $table.volumeSerialHex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fileIdHex => $composableBuilder(
+    column: $table.fileIdHex,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$TracksTableAnnotationComposer
@@ -5257,6 +9218,24 @@ class $$TracksTableAnnotationComposer
     column: $table.searchText,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get contentSha256 => $composableBuilder(
+    column: $table.contentSha256,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get metadataVersion => $composableBuilder(
+    column: $table.metadataVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get volumeSerialHex => $composableBuilder(
+    column: $table.volumeSerialHex,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fileIdHex =>
+      $composableBuilder(column: $table.fileIdHex, builder: (column) => column);
 }
 
 class $$TracksTableTableManager
@@ -5318,6 +9297,10 @@ class $$TracksTableTableManager
                 Value<String> sortArtist = const Value.absent(),
                 Value<String> sortAlbum = const Value.absent(),
                 Value<String> searchText = const Value.absent(),
+                Value<String?> contentSha256 = const Value.absent(),
+                Value<int> metadataVersion = const Value.absent(),
+                Value<String?> volumeSerialHex = const Value.absent(),
+                Value<String?> fileIdHex = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TracksCompanion(
                 id: id,
@@ -5351,6 +9334,10 @@ class $$TracksTableTableManager
                 sortArtist: sortArtist,
                 sortAlbum: sortAlbum,
                 searchText: searchText,
+                contentSha256: contentSha256,
+                metadataVersion: metadataVersion,
+                volumeSerialHex: volumeSerialHex,
+                fileIdHex: fileIdHex,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5386,6 +9373,10 @@ class $$TracksTableTableManager
                 Value<String> sortArtist = const Value.absent(),
                 Value<String> sortAlbum = const Value.absent(),
                 Value<String> searchText = const Value.absent(),
+                Value<String?> contentSha256 = const Value.absent(),
+                Value<int> metadataVersion = const Value.absent(),
+                Value<String?> volumeSerialHex = const Value.absent(),
+                Value<String?> fileIdHex = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TracksCompanion.insert(
                 id: id,
@@ -5419,6 +9410,10 @@ class $$TracksTableTableManager
                 sortArtist: sortArtist,
                 sortAlbum: sortAlbum,
                 searchText: searchText,
+                contentSha256: contentSha256,
+                metadataVersion: metadataVersion,
+                volumeSerialHex: volumeSerialHex,
+                fileIdHex: fileIdHex,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -6835,6 +10830,1641 @@ typedef $$RecentPlaysTableProcessedTableManager =
       RecentPlayRow,
       PrefetchHooks Function()
     >;
+typedef $$UploadSettingsTableCreateCompanionBuilder =
+    UploadSettingsCompanion Function({
+      Value<int> id,
+      required String rootId,
+      required String relDir,
+      required DateTime createdAt,
+      required DateTime updatedAt,
+    });
+typedef $$UploadSettingsTableUpdateCompanionBuilder =
+    UploadSettingsCompanion Function({
+      Value<int> id,
+      Value<String> rootId,
+      Value<String> relDir,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+    });
+
+class $$UploadSettingsTableFilterComposer
+    extends Composer<_$AppDatabase, $UploadSettingsTable> {
+  $$UploadSettingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rootId => $composableBuilder(
+    column: $table.rootId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get relDir => $composableBuilder(
+    column: $table.relDir,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$UploadSettingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $UploadSettingsTable> {
+  $$UploadSettingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rootId => $composableBuilder(
+    column: $table.rootId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get relDir => $composableBuilder(
+    column: $table.relDir,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$UploadSettingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $UploadSettingsTable> {
+  $$UploadSettingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get rootId =>
+      $composableBuilder(column: $table.rootId, builder: (column) => column);
+
+  GeneratedColumn<String> get relDir =>
+      $composableBuilder(column: $table.relDir, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$UploadSettingsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $UploadSettingsTable,
+          UploadSettingRow,
+          $$UploadSettingsTableFilterComposer,
+          $$UploadSettingsTableOrderingComposer,
+          $$UploadSettingsTableAnnotationComposer,
+          $$UploadSettingsTableCreateCompanionBuilder,
+          $$UploadSettingsTableUpdateCompanionBuilder,
+          (
+            UploadSettingRow,
+            BaseReferences<
+              _$AppDatabase,
+              $UploadSettingsTable,
+              UploadSettingRow
+            >,
+          ),
+          UploadSettingRow,
+          PrefetchHooks Function()
+        > {
+  $$UploadSettingsTableTableManager(
+    _$AppDatabase db,
+    $UploadSettingsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$UploadSettingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$UploadSettingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$UploadSettingsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> rootId = const Value.absent(),
+                Value<String> relDir = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => UploadSettingsCompanion(
+                id: id,
+                rootId: rootId,
+                relDir: relDir,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String rootId,
+                required String relDir,
+                required DateTime createdAt,
+                required DateTime updatedAt,
+              }) => UploadSettingsCompanion.insert(
+                id: id,
+                rootId: rootId,
+                relDir: relDir,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$UploadSettingsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $UploadSettingsTable,
+      UploadSettingRow,
+      $$UploadSettingsTableFilterComposer,
+      $$UploadSettingsTableOrderingComposer,
+      $$UploadSettingsTableAnnotationComposer,
+      $$UploadSettingsTableCreateCompanionBuilder,
+      $$UploadSettingsTableUpdateCompanionBuilder,
+      (
+        UploadSettingRow,
+        BaseReferences<_$AppDatabase, $UploadSettingsTable, UploadSettingRow>,
+      ),
+      UploadSettingRow,
+      PrefetchHooks Function()
+    >;
+typedef $$UploadTasksTableCreateCompanionBuilder =
+    UploadTasksCompanion Function({
+      required String id,
+      required String requestId,
+      required String state,
+      required String fileName,
+      required int sizeBytes,
+      required String sha256,
+      Value<int> offsetBytes,
+      required String destinationRootId,
+      required String destinationRelDir,
+      required String tempRelPath,
+      Value<String?> targetRelPath,
+      Value<String?> resultTrackId,
+      Value<String?> duplicateOfTrackId,
+      Value<String?> deviceName,
+      Value<String?> errorCode,
+      Value<String?> errorMessage,
+      Value<int> recovered,
+      required DateTime createdAt,
+      required DateTime updatedAt,
+      required DateTime expiresAt,
+      Value<DateTime?> completedAt,
+      Value<int> rowid,
+    });
+typedef $$UploadTasksTableUpdateCompanionBuilder =
+    UploadTasksCompanion Function({
+      Value<String> id,
+      Value<String> requestId,
+      Value<String> state,
+      Value<String> fileName,
+      Value<int> sizeBytes,
+      Value<String> sha256,
+      Value<int> offsetBytes,
+      Value<String> destinationRootId,
+      Value<String> destinationRelDir,
+      Value<String> tempRelPath,
+      Value<String?> targetRelPath,
+      Value<String?> resultTrackId,
+      Value<String?> duplicateOfTrackId,
+      Value<String?> deviceName,
+      Value<String?> errorCode,
+      Value<String?> errorMessage,
+      Value<int> recovered,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<DateTime> expiresAt,
+      Value<DateTime?> completedAt,
+      Value<int> rowid,
+    });
+
+class $$UploadTasksTableFilterComposer
+    extends Composer<_$AppDatabase, $UploadTasksTable> {
+  $$UploadTasksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get requestId => $composableBuilder(
+    column: $table.requestId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get state => $composableBuilder(
+    column: $table.state,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fileName => $composableBuilder(
+    column: $table.fileName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sizeBytes => $composableBuilder(
+    column: $table.sizeBytes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sha256 => $composableBuilder(
+    column: $table.sha256,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get offsetBytes => $composableBuilder(
+    column: $table.offsetBytes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get destinationRootId => $composableBuilder(
+    column: $table.destinationRootId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get destinationRelDir => $composableBuilder(
+    column: $table.destinationRelDir,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tempRelPath => $composableBuilder(
+    column: $table.tempRelPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get targetRelPath => $composableBuilder(
+    column: $table.targetRelPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get resultTrackId => $composableBuilder(
+    column: $table.resultTrackId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get duplicateOfTrackId => $composableBuilder(
+    column: $table.duplicateOfTrackId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceName => $composableBuilder(
+    column: $table.deviceName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get errorCode => $composableBuilder(
+    column: $table.errorCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get errorMessage => $composableBuilder(
+    column: $table.errorMessage,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get recovered => $composableBuilder(
+    column: $table.recovered,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get completedAt => $composableBuilder(
+    column: $table.completedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$UploadTasksTableOrderingComposer
+    extends Composer<_$AppDatabase, $UploadTasksTable> {
+  $$UploadTasksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get requestId => $composableBuilder(
+    column: $table.requestId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get state => $composableBuilder(
+    column: $table.state,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fileName => $composableBuilder(
+    column: $table.fileName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sizeBytes => $composableBuilder(
+    column: $table.sizeBytes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sha256 => $composableBuilder(
+    column: $table.sha256,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get offsetBytes => $composableBuilder(
+    column: $table.offsetBytes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get destinationRootId => $composableBuilder(
+    column: $table.destinationRootId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get destinationRelDir => $composableBuilder(
+    column: $table.destinationRelDir,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tempRelPath => $composableBuilder(
+    column: $table.tempRelPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get targetRelPath => $composableBuilder(
+    column: $table.targetRelPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get resultTrackId => $composableBuilder(
+    column: $table.resultTrackId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get duplicateOfTrackId => $composableBuilder(
+    column: $table.duplicateOfTrackId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceName => $composableBuilder(
+    column: $table.deviceName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get errorCode => $composableBuilder(
+    column: $table.errorCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get errorMessage => $composableBuilder(
+    column: $table.errorMessage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get recovered => $composableBuilder(
+    column: $table.recovered,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get completedAt => $composableBuilder(
+    column: $table.completedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$UploadTasksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $UploadTasksTable> {
+  $$UploadTasksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get requestId =>
+      $composableBuilder(column: $table.requestId, builder: (column) => column);
+
+  GeneratedColumn<String> get state =>
+      $composableBuilder(column: $table.state, builder: (column) => column);
+
+  GeneratedColumn<String> get fileName =>
+      $composableBuilder(column: $table.fileName, builder: (column) => column);
+
+  GeneratedColumn<int> get sizeBytes =>
+      $composableBuilder(column: $table.sizeBytes, builder: (column) => column);
+
+  GeneratedColumn<String> get sha256 =>
+      $composableBuilder(column: $table.sha256, builder: (column) => column);
+
+  GeneratedColumn<int> get offsetBytes => $composableBuilder(
+    column: $table.offsetBytes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get destinationRootId => $composableBuilder(
+    column: $table.destinationRootId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get destinationRelDir => $composableBuilder(
+    column: $table.destinationRelDir,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get tempRelPath => $composableBuilder(
+    column: $table.tempRelPath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get targetRelPath => $composableBuilder(
+    column: $table.targetRelPath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get resultTrackId => $composableBuilder(
+    column: $table.resultTrackId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get duplicateOfTrackId => $composableBuilder(
+    column: $table.duplicateOfTrackId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get deviceName => $composableBuilder(
+    column: $table.deviceName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get errorCode =>
+      $composableBuilder(column: $table.errorCode, builder: (column) => column);
+
+  GeneratedColumn<String> get errorMessage => $composableBuilder(
+    column: $table.errorMessage,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get recovered =>
+      $composableBuilder(column: $table.recovered, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get expiresAt =>
+      $composableBuilder(column: $table.expiresAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get completedAt => $composableBuilder(
+    column: $table.completedAt,
+    builder: (column) => column,
+  );
+}
+
+class $$UploadTasksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $UploadTasksTable,
+          UploadTaskRow,
+          $$UploadTasksTableFilterComposer,
+          $$UploadTasksTableOrderingComposer,
+          $$UploadTasksTableAnnotationComposer,
+          $$UploadTasksTableCreateCompanionBuilder,
+          $$UploadTasksTableUpdateCompanionBuilder,
+          (
+            UploadTaskRow,
+            BaseReferences<_$AppDatabase, $UploadTasksTable, UploadTaskRow>,
+          ),
+          UploadTaskRow,
+          PrefetchHooks Function()
+        > {
+  $$UploadTasksTableTableManager(_$AppDatabase db, $UploadTasksTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$UploadTasksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$UploadTasksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$UploadTasksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> requestId = const Value.absent(),
+                Value<String> state = const Value.absent(),
+                Value<String> fileName = const Value.absent(),
+                Value<int> sizeBytes = const Value.absent(),
+                Value<String> sha256 = const Value.absent(),
+                Value<int> offsetBytes = const Value.absent(),
+                Value<String> destinationRootId = const Value.absent(),
+                Value<String> destinationRelDir = const Value.absent(),
+                Value<String> tempRelPath = const Value.absent(),
+                Value<String?> targetRelPath = const Value.absent(),
+                Value<String?> resultTrackId = const Value.absent(),
+                Value<String?> duplicateOfTrackId = const Value.absent(),
+                Value<String?> deviceName = const Value.absent(),
+                Value<String?> errorCode = const Value.absent(),
+                Value<String?> errorMessage = const Value.absent(),
+                Value<int> recovered = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<DateTime> expiresAt = const Value.absent(),
+                Value<DateTime?> completedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => UploadTasksCompanion(
+                id: id,
+                requestId: requestId,
+                state: state,
+                fileName: fileName,
+                sizeBytes: sizeBytes,
+                sha256: sha256,
+                offsetBytes: offsetBytes,
+                destinationRootId: destinationRootId,
+                destinationRelDir: destinationRelDir,
+                tempRelPath: tempRelPath,
+                targetRelPath: targetRelPath,
+                resultTrackId: resultTrackId,
+                duplicateOfTrackId: duplicateOfTrackId,
+                deviceName: deviceName,
+                errorCode: errorCode,
+                errorMessage: errorMessage,
+                recovered: recovered,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                expiresAt: expiresAt,
+                completedAt: completedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String requestId,
+                required String state,
+                required String fileName,
+                required int sizeBytes,
+                required String sha256,
+                Value<int> offsetBytes = const Value.absent(),
+                required String destinationRootId,
+                required String destinationRelDir,
+                required String tempRelPath,
+                Value<String?> targetRelPath = const Value.absent(),
+                Value<String?> resultTrackId = const Value.absent(),
+                Value<String?> duplicateOfTrackId = const Value.absent(),
+                Value<String?> deviceName = const Value.absent(),
+                Value<String?> errorCode = const Value.absent(),
+                Value<String?> errorMessage = const Value.absent(),
+                Value<int> recovered = const Value.absent(),
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                required DateTime expiresAt,
+                Value<DateTime?> completedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => UploadTasksCompanion.insert(
+                id: id,
+                requestId: requestId,
+                state: state,
+                fileName: fileName,
+                sizeBytes: sizeBytes,
+                sha256: sha256,
+                offsetBytes: offsetBytes,
+                destinationRootId: destinationRootId,
+                destinationRelDir: destinationRelDir,
+                tempRelPath: tempRelPath,
+                targetRelPath: targetRelPath,
+                resultTrackId: resultTrackId,
+                duplicateOfTrackId: duplicateOfTrackId,
+                deviceName: deviceName,
+                errorCode: errorCode,
+                errorMessage: errorMessage,
+                recovered: recovered,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                expiresAt: expiresAt,
+                completedAt: completedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$UploadTasksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $UploadTasksTable,
+      UploadTaskRow,
+      $$UploadTasksTableFilterComposer,
+      $$UploadTasksTableOrderingComposer,
+      $$UploadTasksTableAnnotationComposer,
+      $$UploadTasksTableCreateCompanionBuilder,
+      $$UploadTasksTableUpdateCompanionBuilder,
+      (
+        UploadTaskRow,
+        BaseReferences<_$AppDatabase, $UploadTasksTable, UploadTaskRow>,
+      ),
+      UploadTaskRow,
+      PrefetchHooks Function()
+    >;
+typedef $$CoverStagesTableCreateCompanionBuilder =
+    CoverStagesCompanion Function({
+      required String id,
+      required String sha256,
+      required String mime,
+      required int sizeBytes,
+      required String relPath,
+      required DateTime createdAt,
+      required DateTime expiresAt,
+      Value<String?> claimedByJobId,
+      Value<int> rowid,
+    });
+typedef $$CoverStagesTableUpdateCompanionBuilder =
+    CoverStagesCompanion Function({
+      Value<String> id,
+      Value<String> sha256,
+      Value<String> mime,
+      Value<int> sizeBytes,
+      Value<String> relPath,
+      Value<DateTime> createdAt,
+      Value<DateTime> expiresAt,
+      Value<String?> claimedByJobId,
+      Value<int> rowid,
+    });
+
+class $$CoverStagesTableFilterComposer
+    extends Composer<_$AppDatabase, $CoverStagesTable> {
+  $$CoverStagesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sha256 => $composableBuilder(
+    column: $table.sha256,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mime => $composableBuilder(
+    column: $table.mime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sizeBytes => $composableBuilder(
+    column: $table.sizeBytes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get relPath => $composableBuilder(
+    column: $table.relPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get claimedByJobId => $composableBuilder(
+    column: $table.claimedByJobId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CoverStagesTableOrderingComposer
+    extends Composer<_$AppDatabase, $CoverStagesTable> {
+  $$CoverStagesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sha256 => $composableBuilder(
+    column: $table.sha256,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get mime => $composableBuilder(
+    column: $table.mime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sizeBytes => $composableBuilder(
+    column: $table.sizeBytes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get relPath => $composableBuilder(
+    column: $table.relPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get claimedByJobId => $composableBuilder(
+    column: $table.claimedByJobId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CoverStagesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CoverStagesTable> {
+  $$CoverStagesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get sha256 =>
+      $composableBuilder(column: $table.sha256, builder: (column) => column);
+
+  GeneratedColumn<String> get mime =>
+      $composableBuilder(column: $table.mime, builder: (column) => column);
+
+  GeneratedColumn<int> get sizeBytes =>
+      $composableBuilder(column: $table.sizeBytes, builder: (column) => column);
+
+  GeneratedColumn<String> get relPath =>
+      $composableBuilder(column: $table.relPath, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get expiresAt =>
+      $composableBuilder(column: $table.expiresAt, builder: (column) => column);
+
+  GeneratedColumn<String> get claimedByJobId => $composableBuilder(
+    column: $table.claimedByJobId,
+    builder: (column) => column,
+  );
+}
+
+class $$CoverStagesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CoverStagesTable,
+          CoverStageRow,
+          $$CoverStagesTableFilterComposer,
+          $$CoverStagesTableOrderingComposer,
+          $$CoverStagesTableAnnotationComposer,
+          $$CoverStagesTableCreateCompanionBuilder,
+          $$CoverStagesTableUpdateCompanionBuilder,
+          (
+            CoverStageRow,
+            BaseReferences<_$AppDatabase, $CoverStagesTable, CoverStageRow>,
+          ),
+          CoverStageRow,
+          PrefetchHooks Function()
+        > {
+  $$CoverStagesTableTableManager(_$AppDatabase db, $CoverStagesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CoverStagesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CoverStagesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CoverStagesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> sha256 = const Value.absent(),
+                Value<String> mime = const Value.absent(),
+                Value<int> sizeBytes = const Value.absent(),
+                Value<String> relPath = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> expiresAt = const Value.absent(),
+                Value<String?> claimedByJobId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CoverStagesCompanion(
+                id: id,
+                sha256: sha256,
+                mime: mime,
+                sizeBytes: sizeBytes,
+                relPath: relPath,
+                createdAt: createdAt,
+                expiresAt: expiresAt,
+                claimedByJobId: claimedByJobId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String sha256,
+                required String mime,
+                required int sizeBytes,
+                required String relPath,
+                required DateTime createdAt,
+                required DateTime expiresAt,
+                Value<String?> claimedByJobId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CoverStagesCompanion.insert(
+                id: id,
+                sha256: sha256,
+                mime: mime,
+                sizeBytes: sizeBytes,
+                relPath: relPath,
+                createdAt: createdAt,
+                expiresAt: expiresAt,
+                claimedByJobId: claimedByJobId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CoverStagesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CoverStagesTable,
+      CoverStageRow,
+      $$CoverStagesTableFilterComposer,
+      $$CoverStagesTableOrderingComposer,
+      $$CoverStagesTableAnnotationComposer,
+      $$CoverStagesTableCreateCompanionBuilder,
+      $$CoverStagesTableUpdateCompanionBuilder,
+      (
+        CoverStageRow,
+        BaseReferences<_$AppDatabase, $CoverStagesTable, CoverStageRow>,
+      ),
+      CoverStageRow,
+      PrefetchHooks Function()
+    >;
+typedef $$TagWriteJobsTableCreateCompanionBuilder =
+    TagWriteJobsCompanion Function({
+      required String id,
+      required String trackId,
+      required String requestId,
+      required String requestFingerprint,
+      required String state,
+      required int baseVersion,
+      required int targetVersion,
+      required String fieldsJson,
+      required String coverAction,
+      Value<String?> coverStageId,
+      Value<String?> coverSha256,
+      required String rootId,
+      required String relativePath,
+      required String tempName,
+      required String backupName,
+      required String originalSha256,
+      Value<String?> writtenSha256,
+      Value<String?> originalVolumeSerialHex,
+      Value<String?> originalFileIdHex,
+      Value<String?> finalVolumeSerialHex,
+      Value<String?> finalFileIdHex,
+      Value<String?> errorCode,
+      Value<String?> errorMessage,
+      Value<int> recovered,
+      required DateTime createdAt,
+      required DateTime updatedAt,
+      Value<DateTime?> terminalAt,
+      Value<int> rowid,
+    });
+typedef $$TagWriteJobsTableUpdateCompanionBuilder =
+    TagWriteJobsCompanion Function({
+      Value<String> id,
+      Value<String> trackId,
+      Value<String> requestId,
+      Value<String> requestFingerprint,
+      Value<String> state,
+      Value<int> baseVersion,
+      Value<int> targetVersion,
+      Value<String> fieldsJson,
+      Value<String> coverAction,
+      Value<String?> coverStageId,
+      Value<String?> coverSha256,
+      Value<String> rootId,
+      Value<String> relativePath,
+      Value<String> tempName,
+      Value<String> backupName,
+      Value<String> originalSha256,
+      Value<String?> writtenSha256,
+      Value<String?> originalVolumeSerialHex,
+      Value<String?> originalFileIdHex,
+      Value<String?> finalVolumeSerialHex,
+      Value<String?> finalFileIdHex,
+      Value<String?> errorCode,
+      Value<String?> errorMessage,
+      Value<int> recovered,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<DateTime?> terminalAt,
+      Value<int> rowid,
+    });
+
+class $$TagWriteJobsTableFilterComposer
+    extends Composer<_$AppDatabase, $TagWriteJobsTable> {
+  $$TagWriteJobsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get trackId => $composableBuilder(
+    column: $table.trackId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get requestId => $composableBuilder(
+    column: $table.requestId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get requestFingerprint => $composableBuilder(
+    column: $table.requestFingerprint,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get state => $composableBuilder(
+    column: $table.state,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get baseVersion => $composableBuilder(
+    column: $table.baseVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get targetVersion => $composableBuilder(
+    column: $table.targetVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fieldsJson => $composableBuilder(
+    column: $table.fieldsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get coverAction => $composableBuilder(
+    column: $table.coverAction,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get coverStageId => $composableBuilder(
+    column: $table.coverStageId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get coverSha256 => $composableBuilder(
+    column: $table.coverSha256,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rootId => $composableBuilder(
+    column: $table.rootId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get relativePath => $composableBuilder(
+    column: $table.relativePath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tempName => $composableBuilder(
+    column: $table.tempName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get backupName => $composableBuilder(
+    column: $table.backupName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get originalSha256 => $composableBuilder(
+    column: $table.originalSha256,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get writtenSha256 => $composableBuilder(
+    column: $table.writtenSha256,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get originalVolumeSerialHex => $composableBuilder(
+    column: $table.originalVolumeSerialHex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get originalFileIdHex => $composableBuilder(
+    column: $table.originalFileIdHex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get finalVolumeSerialHex => $composableBuilder(
+    column: $table.finalVolumeSerialHex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get finalFileIdHex => $composableBuilder(
+    column: $table.finalFileIdHex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get errorCode => $composableBuilder(
+    column: $table.errorCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get errorMessage => $composableBuilder(
+    column: $table.errorMessage,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get recovered => $composableBuilder(
+    column: $table.recovered,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get terminalAt => $composableBuilder(
+    column: $table.terminalAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$TagWriteJobsTableOrderingComposer
+    extends Composer<_$AppDatabase, $TagWriteJobsTable> {
+  $$TagWriteJobsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get trackId => $composableBuilder(
+    column: $table.trackId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get requestId => $composableBuilder(
+    column: $table.requestId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get requestFingerprint => $composableBuilder(
+    column: $table.requestFingerprint,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get state => $composableBuilder(
+    column: $table.state,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get baseVersion => $composableBuilder(
+    column: $table.baseVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get targetVersion => $composableBuilder(
+    column: $table.targetVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fieldsJson => $composableBuilder(
+    column: $table.fieldsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get coverAction => $composableBuilder(
+    column: $table.coverAction,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get coverStageId => $composableBuilder(
+    column: $table.coverStageId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get coverSha256 => $composableBuilder(
+    column: $table.coverSha256,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rootId => $composableBuilder(
+    column: $table.rootId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get relativePath => $composableBuilder(
+    column: $table.relativePath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tempName => $composableBuilder(
+    column: $table.tempName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get backupName => $composableBuilder(
+    column: $table.backupName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get originalSha256 => $composableBuilder(
+    column: $table.originalSha256,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get writtenSha256 => $composableBuilder(
+    column: $table.writtenSha256,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get originalVolumeSerialHex => $composableBuilder(
+    column: $table.originalVolumeSerialHex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get originalFileIdHex => $composableBuilder(
+    column: $table.originalFileIdHex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get finalVolumeSerialHex => $composableBuilder(
+    column: $table.finalVolumeSerialHex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get finalFileIdHex => $composableBuilder(
+    column: $table.finalFileIdHex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get errorCode => $composableBuilder(
+    column: $table.errorCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get errorMessage => $composableBuilder(
+    column: $table.errorMessage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get recovered => $composableBuilder(
+    column: $table.recovered,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get terminalAt => $composableBuilder(
+    column: $table.terminalAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$TagWriteJobsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TagWriteJobsTable> {
+  $$TagWriteJobsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get trackId =>
+      $composableBuilder(column: $table.trackId, builder: (column) => column);
+
+  GeneratedColumn<String> get requestId =>
+      $composableBuilder(column: $table.requestId, builder: (column) => column);
+
+  GeneratedColumn<String> get requestFingerprint => $composableBuilder(
+    column: $table.requestFingerprint,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get state =>
+      $composableBuilder(column: $table.state, builder: (column) => column);
+
+  GeneratedColumn<int> get baseVersion => $composableBuilder(
+    column: $table.baseVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get targetVersion => $composableBuilder(
+    column: $table.targetVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fieldsJson => $composableBuilder(
+    column: $table.fieldsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get coverAction => $composableBuilder(
+    column: $table.coverAction,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get coverStageId => $composableBuilder(
+    column: $table.coverStageId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get coverSha256 => $composableBuilder(
+    column: $table.coverSha256,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get rootId =>
+      $composableBuilder(column: $table.rootId, builder: (column) => column);
+
+  GeneratedColumn<String> get relativePath => $composableBuilder(
+    column: $table.relativePath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get tempName =>
+      $composableBuilder(column: $table.tempName, builder: (column) => column);
+
+  GeneratedColumn<String> get backupName => $composableBuilder(
+    column: $table.backupName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get originalSha256 => $composableBuilder(
+    column: $table.originalSha256,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get writtenSha256 => $composableBuilder(
+    column: $table.writtenSha256,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get originalVolumeSerialHex => $composableBuilder(
+    column: $table.originalVolumeSerialHex,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get originalFileIdHex => $composableBuilder(
+    column: $table.originalFileIdHex,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get finalVolumeSerialHex => $composableBuilder(
+    column: $table.finalVolumeSerialHex,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get finalFileIdHex => $composableBuilder(
+    column: $table.finalFileIdHex,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get errorCode =>
+      $composableBuilder(column: $table.errorCode, builder: (column) => column);
+
+  GeneratedColumn<String> get errorMessage => $composableBuilder(
+    column: $table.errorMessage,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get recovered =>
+      $composableBuilder(column: $table.recovered, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get terminalAt => $composableBuilder(
+    column: $table.terminalAt,
+    builder: (column) => column,
+  );
+}
+
+class $$TagWriteJobsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TagWriteJobsTable,
+          TagWriteJobRow,
+          $$TagWriteJobsTableFilterComposer,
+          $$TagWriteJobsTableOrderingComposer,
+          $$TagWriteJobsTableAnnotationComposer,
+          $$TagWriteJobsTableCreateCompanionBuilder,
+          $$TagWriteJobsTableUpdateCompanionBuilder,
+          (
+            TagWriteJobRow,
+            BaseReferences<_$AppDatabase, $TagWriteJobsTable, TagWriteJobRow>,
+          ),
+          TagWriteJobRow,
+          PrefetchHooks Function()
+        > {
+  $$TagWriteJobsTableTableManager(_$AppDatabase db, $TagWriteJobsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TagWriteJobsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TagWriteJobsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TagWriteJobsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> trackId = const Value.absent(),
+                Value<String> requestId = const Value.absent(),
+                Value<String> requestFingerprint = const Value.absent(),
+                Value<String> state = const Value.absent(),
+                Value<int> baseVersion = const Value.absent(),
+                Value<int> targetVersion = const Value.absent(),
+                Value<String> fieldsJson = const Value.absent(),
+                Value<String> coverAction = const Value.absent(),
+                Value<String?> coverStageId = const Value.absent(),
+                Value<String?> coverSha256 = const Value.absent(),
+                Value<String> rootId = const Value.absent(),
+                Value<String> relativePath = const Value.absent(),
+                Value<String> tempName = const Value.absent(),
+                Value<String> backupName = const Value.absent(),
+                Value<String> originalSha256 = const Value.absent(),
+                Value<String?> writtenSha256 = const Value.absent(),
+                Value<String?> originalVolumeSerialHex = const Value.absent(),
+                Value<String?> originalFileIdHex = const Value.absent(),
+                Value<String?> finalVolumeSerialHex = const Value.absent(),
+                Value<String?> finalFileIdHex = const Value.absent(),
+                Value<String?> errorCode = const Value.absent(),
+                Value<String?> errorMessage = const Value.absent(),
+                Value<int> recovered = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<DateTime?> terminalAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TagWriteJobsCompanion(
+                id: id,
+                trackId: trackId,
+                requestId: requestId,
+                requestFingerprint: requestFingerprint,
+                state: state,
+                baseVersion: baseVersion,
+                targetVersion: targetVersion,
+                fieldsJson: fieldsJson,
+                coverAction: coverAction,
+                coverStageId: coverStageId,
+                coverSha256: coverSha256,
+                rootId: rootId,
+                relativePath: relativePath,
+                tempName: tempName,
+                backupName: backupName,
+                originalSha256: originalSha256,
+                writtenSha256: writtenSha256,
+                originalVolumeSerialHex: originalVolumeSerialHex,
+                originalFileIdHex: originalFileIdHex,
+                finalVolumeSerialHex: finalVolumeSerialHex,
+                finalFileIdHex: finalFileIdHex,
+                errorCode: errorCode,
+                errorMessage: errorMessage,
+                recovered: recovered,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                terminalAt: terminalAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String trackId,
+                required String requestId,
+                required String requestFingerprint,
+                required String state,
+                required int baseVersion,
+                required int targetVersion,
+                required String fieldsJson,
+                required String coverAction,
+                Value<String?> coverStageId = const Value.absent(),
+                Value<String?> coverSha256 = const Value.absent(),
+                required String rootId,
+                required String relativePath,
+                required String tempName,
+                required String backupName,
+                required String originalSha256,
+                Value<String?> writtenSha256 = const Value.absent(),
+                Value<String?> originalVolumeSerialHex = const Value.absent(),
+                Value<String?> originalFileIdHex = const Value.absent(),
+                Value<String?> finalVolumeSerialHex = const Value.absent(),
+                Value<String?> finalFileIdHex = const Value.absent(),
+                Value<String?> errorCode = const Value.absent(),
+                Value<String?> errorMessage = const Value.absent(),
+                Value<int> recovered = const Value.absent(),
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<DateTime?> terminalAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TagWriteJobsCompanion.insert(
+                id: id,
+                trackId: trackId,
+                requestId: requestId,
+                requestFingerprint: requestFingerprint,
+                state: state,
+                baseVersion: baseVersion,
+                targetVersion: targetVersion,
+                fieldsJson: fieldsJson,
+                coverAction: coverAction,
+                coverStageId: coverStageId,
+                coverSha256: coverSha256,
+                rootId: rootId,
+                relativePath: relativePath,
+                tempName: tempName,
+                backupName: backupName,
+                originalSha256: originalSha256,
+                writtenSha256: writtenSha256,
+                originalVolumeSerialHex: originalVolumeSerialHex,
+                originalFileIdHex: originalFileIdHex,
+                finalVolumeSerialHex: finalVolumeSerialHex,
+                finalFileIdHex: finalFileIdHex,
+                errorCode: errorCode,
+                errorMessage: errorMessage,
+                recovered: recovered,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                terminalAt: terminalAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$TagWriteJobsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TagWriteJobsTable,
+      TagWriteJobRow,
+      $$TagWriteJobsTableFilterComposer,
+      $$TagWriteJobsTableOrderingComposer,
+      $$TagWriteJobsTableAnnotationComposer,
+      $$TagWriteJobsTableCreateCompanionBuilder,
+      $$TagWriteJobsTableUpdateCompanionBuilder,
+      (
+        TagWriteJobRow,
+        BaseReferences<_$AppDatabase, $TagWriteJobsTable, TagWriteJobRow>,
+      ),
+      TagWriteJobRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6857,4 +12487,12 @@ class $AppDatabaseManager {
       $$FavoriteTracksTableTableManager(_db, _db.favoriteTracks);
   $$RecentPlaysTableTableManager get recentPlays =>
       $$RecentPlaysTableTableManager(_db, _db.recentPlays);
+  $$UploadSettingsTableTableManager get uploadSettings =>
+      $$UploadSettingsTableTableManager(_db, _db.uploadSettings);
+  $$UploadTasksTableTableManager get uploadTasks =>
+      $$UploadTasksTableTableManager(_db, _db.uploadTasks);
+  $$CoverStagesTableTableManager get coverStages =>
+      $$CoverStagesTableTableManager(_db, _db.coverStages);
+  $$TagWriteJobsTableTableManager get tagWriteJobs =>
+      $$TagWriteJobsTableTableManager(_db, _db.tagWriteJobs);
 }

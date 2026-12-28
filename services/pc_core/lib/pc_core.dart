@@ -11,3 +11,7 @@ export 'src/media.dart' show MediaException;
 export 'src/pairing.dart';
 export 'src/range.dart';
 export 'src/server.dart';
+export 'src/upload/upload_dir_validation.dart';
+export 'src/upload/upload_models.dart';
+export 'src/upload/upload_platform.dart';
+export 'src/upload/upload_store.dart';

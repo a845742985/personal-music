@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
@@ -15,6 +16,49 @@ Uint8List testBytes(int length, {int seed = 0}) {
   return Uint8List.fromList(
     List<int>.generate(length, (i) => (seed * 31 + i * 17 + 3) & 0xFF),
   );
+}
+
+/// Base directory for tests that create real directories which later go
+/// through upload-directory validation.
+///
+/// The default OS temp folder on Windows is under
+/// `C:\Users\<name>\AppData\Local\Temp`, which the production upload guard
+/// intentionally rejects as AppData. Such tests must not rely on TEMP being
+/// redirected. By default they use `<package>/.dart_tool/pm_test_tmp` (inside
+/// the writable repository checkout, outside protected Windows locations).
+/// Set `PM_TEST_TMP` to an explicit safe writable directory to override it.
+Future<Directory> safeTestTempBase() async {
+  final override = Platform.environment['PM_TEST_TMP']?.trim();
+  if (override != null && override.isNotEmpty) {
+    final directory = Directory(p.normalize(p.absolute(override)));
+    await directory.create(recursive: true);
+    return directory;
+  }
+  Directory? base;
+  try {
+    final packageUri = await Isolate.resolvePackageUri(
+      Uri.parse('package:pc_core/pc_core.dart'),
+    );
+    if (packageUri != null && packageUri.scheme == 'file') {
+      final packageRoot = Directory(
+        p.dirname(p.dirname(packageUri.toFilePath())),
+      );
+      base = Directory(p.join(packageRoot.path, '.dart_tool', 'pm_test_tmp'));
+    }
+  } catch (_) {
+    base = null;
+  }
+  base ??= Directory(
+    p.join(Directory.current.path, '.dart_tool', 'pm_test_tmp'),
+  );
+  await base.create(recursive: true);
+  return base;
+}
+
+/// Creates a unique temporary directory under [safeTestTempBase].
+Future<Directory> createSafeTestTempDirectory(String prefix) async {
+  final base = await safeTestTempBase();
+  return base.createTempSync(prefix);
 }
 
 /// Fixture with a temp workspace, memory DB, and real cover cache directory.
@@ -73,9 +117,14 @@ class LibraryFixture {
   }
 }
 
-Future<LibraryFixture> createLibraryFixture({bool inMemory = true}) async {
+Future<LibraryFixture> createLibraryFixture({
+  bool inMemory = true,
+  UploadPlatform? uploadPlatform,
+  UploadWriteProbe? uploadWriteProbe,
+  Map<String, String>? uploadEnvironment,
+}) async {
   configureSqliteForTests();
-  final tempDir = Directory.systemTemp.createTempSync('pc_core_library_test_');
+  final tempDir = await createSafeTestTempDirectory('pc_core_library_test_');
   final rootDir = Directory(p.join(tempDir.path, 'music'))
     ..createSync(recursive: true);
   final secondRootDir = Directory(p.join(tempDir.path, 'music2'))
@@ -84,10 +133,18 @@ Future<LibraryFixture> createLibraryFixture({bool inMemory = true}) async {
   final databasePath = p.join(tempDir.path, 'library.sqlite');
 
   final store = inMemory
-      ? await LibraryStore.openInMemory(coverCacheDir: coverDir.path)
+      ? await LibraryStore.openInMemory(
+          coverCacheDir: coverDir.path,
+          uploadPlatform: uploadPlatform,
+          uploadWriteProbe: uploadWriteProbe,
+          uploadEnvironment: uploadEnvironment,
+        )
       : await LibraryStore.open(
           databasePath: databasePath,
           coverCacheDir: coverDir.path,
+          uploadPlatform: uploadPlatform,
+          uploadWriteProbe: uploadWriteProbe,
+          uploadEnvironment: uploadEnvironment,
         );
   final fixture = LibraryFixture._(
     tempDir: tempDir,

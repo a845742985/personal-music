@@ -55,6 +55,7 @@ class LibraryRoot {
     required this.path,
     required this.createdAt,
     this.lastScanAt,
+    this.kind = 'music',
   });
 
   final String id;
@@ -64,7 +65,18 @@ class LibraryRoot {
 
   final DateTime createdAt;
   final DateTime? lastScanAt;
+
+  /// `'music'` (the default, for manually added library roots) or `'upload'`
+  /// for a root that was created only because an upload directory outside
+  /// every existing root was chosen. Existing v6 roots migrate as `'music'`.
+  final String kind;
+
+  bool get isUploadRoot => kind == libraryRootKindUpload;
 }
+
+/// Values stored in `library_roots.kind`.
+const String libraryRootKindMusic = 'music';
+const String libraryRootKindUpload = 'upload';
 
 /// A track row from the library. [id] is a stable UUID assigned on first scan.
 class LibraryTrack {

@@ -14,6 +14,10 @@ import 'errors.dart';
 import 'ids.dart';
 import 'models.dart';
 import 'sort_keys.dart';
+import '../upload/upload_dir_validation.dart';
+import '../upload/upload_models.dart';
+import '../upload/upload_platform.dart';
+import '../upload/upload_store.dart';
 
 /// Maximum length of a stored scan error text.
 const int maxScanErrorTextLength = 4000;
@@ -55,13 +59,24 @@ const String _searchLikePredicate = r"search_text LIKE ? ESCAPE '\'";
 /// any time. There are no timers or file watchers: scans happen only when the
 /// caller invokes [rescanRoot] or [rescanAll].
 class LibraryStore {
-  LibraryStore._(this._db, this._coverCache);
+  LibraryStore._(
+    this._db,
+    this._coverCache,
+    this._uploadPlatform,
+    this._uploadWriteProbe,
+    Map<String, String>? uploadEnvironment,
+  ) : _uploadEnvironment = uploadEnvironment == null
+          ? null
+          : Map<String, String>.unmodifiable(uploadEnvironment);
 
   /// Opens (and, when needed, creates) a persistent database at [databasePath]
   /// and a cover cache directory at [coverCacheDir].
   static Future<LibraryStore> open({
     required String databasePath,
     required String coverCacheDir,
+    UploadPlatform? uploadPlatform,
+    UploadWriteProbe? uploadWriteProbe,
+    Map<String, String>? uploadEnvironment,
   }) async {
     final databaseFile = File(p.normalize(p.absolute(databasePath)));
     await databaseFile.parent.create(recursive: true);
@@ -69,6 +84,9 @@ class LibraryStore {
     return LibraryStore._(
       AppDatabase(NativeDatabase(databaseFile)),
       coverCache,
+      uploadPlatform,
+      uploadWriteProbe,
+      uploadEnvironment,
     );
   }
 
@@ -76,13 +94,25 @@ class LibraryStore {
   /// is still a real directory for cover files.
   static Future<LibraryStore> openInMemory({
     required String coverCacheDir,
+    UploadPlatform? uploadPlatform,
+    UploadWriteProbe? uploadWriteProbe,
+    Map<String, String>? uploadEnvironment,
   }) async {
     final coverCache = CoverCache(coverCacheDir);
-    return LibraryStore._(AppDatabase(NativeDatabase.memory()), coverCache);
+    return LibraryStore._(
+      AppDatabase(NativeDatabase.memory()),
+      coverCache,
+      uploadPlatform,
+      uploadWriteProbe,
+      uploadEnvironment,
+    );
   }
 
   final AppDatabase _db;
   final CoverCache _coverCache;
+  final UploadPlatform? _uploadPlatform;
+  final UploadWriteProbe? _uploadWriteProbe;
+  final Map<String, String>? _uploadEnvironment;
   Future<void> _serialTail = Future<void>.value();
   late final List<int> _cursorSecret = _newCursorSecret();
 
@@ -1134,6 +1164,1294 @@ class LibraryStore {
     return rows.map(_mapScanRun).toList(growable: false);
   }
 
+  // ---------------------------------------------------------------------------
+  // v7 upload settings, upload task storage, directory planning and ingest
+  // (PC9-A). Mutating methods share [_serialized] and SQLite transactions.
+  // ---------------------------------------------------------------------------
+
+  /// Returns the registered root [rootId], or null when unknown.
+  Future<LibraryRoot?> getRoot(String rootId) {
+    return _serialized(() async {
+      final row = await _rootRow(rootId);
+      return row == null ? null : _mapRoot(row);
+    });
+  }
+
+  /// Returns the saved upload destination, or null when never explicitly set.
+  Future<UploadSettingsRecord?> getUploadSettings() {
+    return _serialized(_readUploadSettingsRecord);
+  }
+
+  /// Resolves the upload destination for display without touching the disk:
+  /// explicit [settings] (or the saved row) when present, otherwise the
+  /// default candidate. Returns null when the saved root no longer exists or
+  /// the default cannot be determined (no roots and no known music directory).
+  Future<String?> resolveUploadDirPath({
+    UploadSettingsRecord? settings,
+    UploadPlatform? platform,
+    Map<String, String>? environment,
+  }) {
+    return _serialized(() async {
+      final explicit = settings ?? await _readUploadSettingsRecord();
+      if (explicit != null) {
+        final root = await _rootRow(explicit.rootId);
+        if (root == null) return null;
+        return joinUploadDirPath(root.path, explicit.relDir);
+      }
+      final roots = await _loadLibraryRoots();
+      final defaultDir = await _computeDefaultUploadDir(
+        platform ?? _uploadPlatform,
+        roots,
+        _resolveUploadEnvironment(environment),
+      );
+      return defaultDir?.path;
+    });
+  }
+
+  /// Computes the default upload directory (design §4.1) without creating
+  /// directories or writing settings:
+  /// 1. the earliest-created kind='music' root (created_at, id) + 'Uploads';
+  ///    when there is no music root, the earliest-created root of any kind;
+  /// 2. with no roots, knownMusicDirectory/personal-music/Uploads, falling
+  ///    back to %USERPROFILE%/Music/personal-music/Uploads.
+  /// Returns null when no root exists and no music directory can be resolved.
+  Future<UploadDefaultDir?> resolveDefaultUploadDir({
+    UploadPlatform? platform,
+    Map<String, String>? environment,
+  }) {
+    return _serialized(() async {
+      final roots = await _loadLibraryRoots();
+      return _computeDefaultUploadDir(
+        platform ?? _uploadPlatform,
+        roots,
+        _resolveUploadEnvironment(environment),
+      );
+    });
+  }
+
+  /// Validates a candidate upload directory (read-only; see
+  /// [UploadDirValidator.validateAndPlan]). The write probe defaults to the
+  /// Dart implementation unless one was injected. Throws [StateError] when no
+  /// [UploadPlatform] is configured and none is passed.
+  Future<UploadDirPlan> validateUploadDir(
+    String rawPath, {
+    UploadPlatform? platform,
+    UploadWriteProbe? writeProbe,
+    Map<String, String>? environment,
+  }) {
+    return _serialized(() async {
+      final effectivePlatform = _requireUploadPlatform(platform);
+      final roots = await _loadLibraryRoots();
+      final validator = UploadDirValidator(
+        platform: effectivePlatform,
+        roots: roots,
+        environment: _resolveUploadEnvironment(environment),
+        writeProbe: writeProbe ?? _uploadWriteProbe,
+      );
+      return validator.validateAndPlan(rawPath);
+    });
+  }
+
+  /// Re-validates inside the write queue and persists the selection.
+  ///
+  /// - insideRoot: keeps the existing root and upserts upload_settings.
+  /// - newRoot: inserts a kind='upload' root with a fresh stable UUID and
+  ///   stores root_id + rel_dir ''. Existing roots/files are never moved,
+  ///   deleted or re-kinded.
+  /// Validation errors return the error plan and write nothing. The directory
+  /// must already exist (validation requires it); callers may trigger
+  /// rescanRoot for a newly created root using the returned [UploadDirPlan.rootId].
+  Future<UploadDirPlan> saveUploadDir(
+    String rawPath, {
+    UploadPlatform? platform,
+    UploadWriteProbe? writeProbe,
+    Map<String, String>? environment,
+    DateTime? now,
+  }) {
+    return _serialized(() async {
+      final effectivePlatform = _requireUploadPlatform(platform);
+      final roots = await _loadLibraryRoots();
+      final validator = UploadDirValidator(
+        platform: effectivePlatform,
+        roots: roots,
+        environment: _resolveUploadEnvironment(environment),
+        writeProbe: writeProbe ?? _uploadWriteProbe,
+      );
+      final plan = await validator.validateAndPlan(rawPath);
+      if (plan.error != null) return plan;
+      final timestamp = _utcNowOr(now);
+      if (plan.kind == UploadDirKind.insideRoot) {
+        await _upsertUploadSettings(plan.rootId!, plan.relativeDir, timestamp);
+        return plan;
+      }
+      // Validation said newRoot. Re-check same-path reuse and nesting against
+      // the roots snapshot before inserting.
+      final candidateKey = uploadDirPathKey(plan.canonicalPath);
+      for (final root in roots) {
+        if (uploadDirPathKey(root.path) == candidateKey) {
+          await _upsertUploadSettings(root.id, '', timestamp);
+          return UploadDirPlan(
+            kind: UploadDirKind.insideRoot,
+            rootId: root.id,
+            canonicalPath: plan.canonicalPath,
+            relativeDir: '',
+            warnings: plan.warnings,
+            error: null,
+          );
+        }
+      }
+      for (final root in roots) {
+        if (isUploadDirPathWithinOrEqual(root.path, plan.canonicalPath) ||
+            isUploadDirPathWithinOrEqual(plan.canonicalPath, root.path)) {
+          throw const LibraryException(
+            'Library roots must not be nested.',
+            code: LibraryErrorCode.nestedRoot,
+          );
+        }
+      }
+      final rootId = generateUuidV4();
+      await _db.transaction(() async {
+        await _db
+            .into(_db.libraryRoots)
+            .insert(
+              LibraryRootRow(
+                id: rootId,
+                path: plan.canonicalPath,
+                kind: libraryRootKindUpload,
+                createdAt: timestamp,
+                lastScanAt: null,
+              ),
+            );
+        await _upsertUploadSettings(rootId, '', timestamp);
+      });
+      return UploadDirPlan(
+        kind: UploadDirKind.newRoot,
+        rootId: rootId,
+        canonicalPath: plan.canonicalPath,
+        relativeDir: '',
+        warnings: plan.warnings,
+        error: null,
+      );
+    });
+  }
+
+  /// Resolves the upload destination for the first upload (design §4.1).
+  ///
+  /// - With saved settings: validates the stored directory and never falls
+  ///   back to the default or creates anything. A missing/unwritable
+  ///   directory returns the corresponding error plan.
+  /// - Without settings and with roots: validates (and if needed creates) the
+  ///   'Uploads' subdirectory of the default root, then saves settings.
+  /// - Without roots: creates knownMusicDirectory/personal-music/Uploads,
+  ///   registers it as a kind='upload' root and saves rel_dir ''.
+  ///
+  /// May create real directories with dart:io when the target does not exist
+  /// yet; it never creates directories for an explicit saved setting.
+  Future<UploadDirPlan> ensureDefaultUploadDir({
+    UploadPlatform? platform,
+    UploadWriteProbe? writeProbe,
+    Map<String, String>? environment,
+    DateTime? now,
+  }) {
+    return _serialized(() async {
+      final effectivePlatform = _requireUploadPlatform(platform);
+      final effectiveEnvironment = _resolveUploadEnvironment(environment);
+      final effectiveWriteProbe = writeProbe ?? _uploadWriteProbe;
+      final currentSettings = await _readUploadSettingsRecord();
+      if (currentSettings != null) {
+        final root = await _rootRow(currentSettings.rootId);
+        if (root == null) {
+          return const UploadDirPlan.error(UploadDirError.notExists);
+        }
+        final roots = await _loadLibraryRoots();
+        final validator = UploadDirValidator(
+          platform: effectivePlatform,
+          roots: roots,
+          environment: effectiveEnvironment,
+          writeProbe: effectiveWriteProbe,
+        );
+        return validator.validateAndPlan(
+          joinUploadDirPath(root.path, currentSettings.relDir),
+        );
+      }
+      final roots = await _loadLibraryRoots();
+      final defaultDir = await _computeDefaultUploadDir(
+        effectivePlatform,
+        roots,
+        effectiveEnvironment,
+      );
+      if (defaultDir == null) {
+        return const UploadDirPlan.error(UploadDirError.notExists);
+      }
+      final timestamp = _utcNowOr(now);
+      if (!defaultDir.needsNewRoot) {
+        // Make sure the selected root is reachable before creating anything.
+        try {
+          await effectivePlatform.probeDirectory(defaultDir.rootPath!);
+        } on UploadPlatformException catch (error) {
+          return UploadDirPlan.error(_mapUploadPlatformError(error.error));
+        } catch (_) {
+          return const UploadDirPlan.error(UploadDirError.noPermission);
+        }
+        final ensureError = await _ensureUploadDirectoryExists(
+          effectivePlatform,
+          defaultDir.path,
+        );
+        if (ensureError != null) {
+          return UploadDirPlan.error(ensureError);
+        }
+        final validator = UploadDirValidator(
+          platform: effectivePlatform,
+          roots: roots,
+          environment: effectiveEnvironment,
+          writeProbe: effectiveWriteProbe,
+        );
+        final plan = await validator.validateAndPlan(defaultDir.path);
+        if (plan.error != null) return plan;
+        if (plan.kind != UploadDirKind.insideRoot || plan.rootId == null) {
+          return const UploadDirPlan.error(UploadDirError.notExists);
+        }
+        await _upsertUploadSettings(plan.rootId!, plan.relativeDir, timestamp);
+        return plan;
+      }
+      final ensureError = await _ensureUploadDirectoryExists(
+        effectivePlatform,
+        defaultDir.path,
+      );
+      if (ensureError != null) {
+        return UploadDirPlan.error(ensureError);
+      }
+      final validator = UploadDirValidator(
+        platform: effectivePlatform,
+        roots: roots,
+        environment: effectiveEnvironment,
+        writeProbe: effectiveWriteProbe,
+      );
+      final plan = await validator.validateAndPlan(defaultDir.path);
+      if (plan.error != null) return plan;
+      if (plan.kind == UploadDirKind.insideRoot) {
+        await _upsertUploadSettings(plan.rootId!, plan.relativeDir, timestamp);
+        return plan;
+      }
+      final rootId = generateUuidV4();
+      await _db.transaction(() async {
+        await _db
+            .into(_db.libraryRoots)
+            .insert(
+              LibraryRootRow(
+                id: rootId,
+                path: plan.canonicalPath,
+                kind: libraryRootKindUpload,
+                createdAt: timestamp,
+                lastScanAt: null,
+              ),
+            );
+        await _upsertUploadSettings(rootId, '', timestamp);
+      });
+      return UploadDirPlan(
+        kind: UploadDirKind.newRoot,
+        rootId: rootId,
+        canonicalPath: plan.canonicalPath,
+        relativeDir: '',
+        warnings: plan.warnings,
+        error: null,
+      );
+    });
+  }
+
+  /// Creates a receiving upload task, or returns the existing task for the
+  /// same [requestId] when its immutable fields (fileName, sizeBytes, sha256)
+  /// match. A differing payload throws [UploadErrorCode.uploadRequestConflict].
+  ///
+  /// The task id is a new UUID v4 and temp_rel_path is always
+  /// buildUploadTempRelPath(destinationRelDir, id). [expiresAt] defaults to
+  /// now + 24h. [now] injects the clock for tests.
+  Future<UploadTaskCreateResult> createUploadTask({
+    required String requestId,
+    required String fileName,
+    required int sizeBytes,
+    required String sha256,
+    required String destinationRootId,
+    required String destinationRelDir,
+    DateTime? expiresAt,
+    String? deviceName,
+    DateTime? now,
+  }) {
+    return _serialized(() async {
+      if (!isValidUploadRequestId(requestId)) {
+        throw const UploadException(
+          'requestId must be 8-64 characters of [A-Za-z0-9_-].',
+          code: UploadErrorCode.invalidUploadTask,
+        );
+      }
+      if (!isSafeUploadDisplayFileName(fileName)) {
+        throw const UploadException(
+          'fileName is not a safe display name.',
+          code: UploadErrorCode.invalidUploadTask,
+        );
+      }
+      if (sizeBytes < 1 || sizeBytes > maxUploadBytes) {
+        throw const UploadException(
+          'sizeBytes must be between 1 and 2 GiB.',
+          code: UploadErrorCode.invalidUploadTask,
+        );
+      }
+      final normalizedSha = normalizeUploadSha256(sha256);
+      if (normalizedSha == null) {
+        throw const UploadException(
+          'sha256 must be 64 hex characters.',
+          code: UploadErrorCode.invalidUploadTask,
+        );
+      }
+      if (!isSafeUploadRelativeDir(destinationRelDir)) {
+        throw const UploadException(
+          'destinationRelDir is not a safe relative directory.',
+          code: UploadErrorCode.invalidUploadTask,
+        );
+      }
+      if (destinationRootId.isEmpty) {
+        throw const UploadException(
+          'destinationRootId must not be empty.',
+          code: UploadErrorCode.invalidUploadTask,
+        );
+      }
+      final nowUtc = _utcNowOr(now);
+      final taskExpires = expiresAt == null
+          ? nowUtc.add(uploadReceivingTtl)
+          : _utcSecond(expiresAt);
+      return _db.transaction(() async {
+        final existingRows = await (_db.select(
+          _db.uploadTasks,
+        )..where((t) => t.requestId.equals(requestId))).get();
+        if (existingRows.isNotEmpty) {
+          final existing = _mapUploadTask(existingRows.first);
+          if (existing.fileName != fileName ||
+              existing.sizeBytes != sizeBytes ||
+              existing.sha256 != normalizedSha) {
+            throw const UploadException(
+              'requestId was already used with a different payload.',
+              code: UploadErrorCode.uploadRequestConflict,
+            );
+          }
+          return UploadTaskCreateResult(task: existing, created: false);
+        }
+        final root = await _rootRow(destinationRootId);
+        if (root == null) {
+          throw const UploadException(
+            'Upload destination root not found.',
+            code: UploadErrorCode.uploadRootNotFound,
+          );
+        }
+        final id = generateUuidV4();
+        final row = UploadTaskRow(
+          id: id,
+          requestId: requestId,
+          state: UploadTaskState.receiving.name,
+          fileName: fileName,
+          sizeBytes: sizeBytes,
+          sha256: normalizedSha,
+          offsetBytes: 0,
+          destinationRootId: destinationRootId,
+          destinationRelDir: destinationRelDir,
+          tempRelPath: buildUploadTempRelPath(destinationRelDir, id),
+          targetRelPath: null,
+          resultTrackId: null,
+          duplicateOfTrackId: null,
+          deviceName: deviceName,
+          errorCode: null,
+          errorMessage: null,
+          recovered: 0,
+          createdAt: nowUtc,
+          updatedAt: nowUtc,
+          expiresAt: taskExpires,
+          completedAt: null,
+        );
+        await _db.into(_db.uploadTasks).insert(row);
+        return UploadTaskCreateResult(task: _mapUploadTask(row), created: true);
+      });
+    });
+  }
+
+  /// Returns the upload task with [taskId], or null when unknown.
+  Future<UploadTask?> getUploadTask(String taskId) {
+    return _serialized(() async {
+      final row = await _getUploadTaskRow(taskId);
+      return row == null ? null : _mapUploadTask(row);
+    });
+  }
+
+  /// Returns the upload task whose client idempotency key is [requestId], or
+  /// null when none exists.
+  Future<UploadTask?> findUploadTaskByRequestId(String requestId) {
+    return _serialized(() async {
+      final rows = await (_db.select(
+        _db.uploadTasks,
+      )..where((t) => t.requestId.equals(requestId))).get();
+      return rows.isEmpty ? null : _mapUploadTask(rows.first);
+    });
+  }
+
+  /// Lists upload tasks, newest-created first (created_at DESC, rowid DESC),
+  /// optionally filtered by [state]. [limit] null returns every row (use for
+  /// recovery/cleanup); a non-null limit is clamped to 1..200.
+  Future<List<UploadTask>> listUploadTasks({
+    UploadTaskState? state,
+    int? limit,
+  }) {
+    return _serialized(() async {
+      final buffer = StringBuffer('SELECT * FROM upload_tasks');
+      final variables = <Variable<Object>>[];
+      if (state != null) {
+        buffer.write(' WHERE state = ?');
+        variables.add(Variable.withString(state.name));
+      }
+      buffer.write(' ORDER BY created_at DESC, rowid DESC');
+      if (limit != null) {
+        buffer.write(' LIMIT ?');
+        variables.add(Variable.withInt(_clampLimit(limit)));
+      }
+      final rows = await _db
+          .customSelect(buffer.toString(), variables: variables)
+          .get();
+      return List<UploadTask>.unmodifiable(
+        rows.map((row) => _mapUploadTask(_db.uploadTasks.map(row.data))),
+      );
+    });
+  }
+
+  /// Conditionally advances a receiving task's persisted offset (sequential
+  /// append only). Fails with [UploadErrorCode.uploadOffsetMismatch] when the
+  /// stored offset differs from [expectedOffset], with
+  /// [UploadErrorCode.uploadStateConflict] unless the task is receiving, and
+  /// with [UploadErrorCode.invalidUploadTask] unless
+  /// expectedOffset < newOffset <= sizeBytes. Refreshes expires_at to now+24h
+  /// unless [expiresAt] is given.
+  Future<UploadTask> updateUploadTaskOffset(
+    String taskId, {
+    required int expectedOffset,
+    required int newOffset,
+    DateTime? now,
+    DateTime? expiresAt,
+  }) {
+    return _serialized(() async {
+      final nowUtc = _utcNowOr(now);
+      return _db.transaction(() async {
+        final row = await _getUploadTaskRow(taskId);
+        if (row == null) {
+          throw const UploadException(
+            'Upload task not found.',
+            code: UploadErrorCode.uploadTaskNotFound,
+          );
+        }
+        final state = _taskState(row.state);
+        if (state != UploadTaskState.receiving) {
+          throw const UploadException(
+            'Upload task is not receiving.',
+            code: UploadErrorCode.uploadStateConflict,
+          );
+        }
+        if (row.offsetBytes != expectedOffset) {
+          throw const UploadException(
+            'Upload offset does not match the stored offset.',
+            code: UploadErrorCode.uploadOffsetMismatch,
+          );
+        }
+        if (newOffset <= row.offsetBytes || newOffset > row.sizeBytes) {
+          throw const UploadException(
+            'newOffset must be greater than the current offset and at most sizeBytes.',
+            code: UploadErrorCode.invalidUploadTask,
+          );
+        }
+        final nextExpires = expiresAt == null
+            ? nowUtc.add(uploadReceivingTtl)
+            : _utcSecond(expiresAt);
+        await (_db.update(
+          _db.uploadTasks,
+        )..where((t) => t.id.equals(taskId))).write(
+          UploadTasksCompanion(
+            offsetBytes: Value(newOffset),
+            updatedAt: Value(nowUtc),
+            expiresAt: Value(nextExpires),
+          ),
+        );
+        return _mapUploadTask((await _getUploadTaskRow(taskId))!);
+      });
+    });
+  }
+
+  /// Persists the final target name and transitions receiving -> merging in
+  /// one transaction (the target must be persisted before any rename). The
+  /// task must be fully received (offsetBytes == sizeBytes).
+  ///
+  /// [targetRelPath] must be a safe root-relative audio path directly inside
+  /// the task's destinationRelDir. expires_at becomes now + 7d.
+  Future<UploadTask> setUploadTaskMerging(
+    String taskId, {
+    required String targetRelPath,
+    DateTime? now,
+  }) {
+    return _serialized(() async {
+      final nowUtc = _utcNowOr(now);
+      if (!isSafeUploadTargetRelPath(targetRelPath)) {
+        throw const UploadException(
+          'targetRelPath is not a safe audio path.',
+          code: UploadErrorCode.invalidUploadTask,
+        );
+      }
+      return _db.transaction(() async {
+        final row = await _getUploadTaskRow(taskId);
+        if (row == null) {
+          throw const UploadException(
+            'Upload task not found.',
+            code: UploadErrorCode.uploadTaskNotFound,
+          );
+        }
+        final state = _taskState(row.state);
+        if (state != UploadTaskState.receiving) {
+          throw const UploadException(
+            'Upload task is not receiving.',
+            code: UploadErrorCode.uploadStateConflict,
+          );
+        }
+        if (row.offsetBytes != row.sizeBytes) {
+          throw const UploadException(
+            'Upload task is not fully received.',
+            code: UploadErrorCode.uploadStateConflict,
+          );
+        }
+        final expectedPrefix = row.destinationRelDir.isEmpty
+            ? ''
+            : '${row.destinationRelDir}/';
+        if (!targetRelPath.startsWith(expectedPrefix)) {
+          throw const UploadException(
+            'targetRelPath is outside the upload destination directory.',
+            code: UploadErrorCode.invalidUploadTask,
+          );
+        }
+        final leaf = targetRelPath.substring(expectedPrefix.length);
+        if (leaf.isEmpty || leaf.contains('/')) {
+          throw const UploadException(
+            'targetRelPath must name a file directly inside the upload directory.',
+            code: UploadErrorCode.invalidUploadTask,
+          );
+        }
+        final nextExpires = nowUtc.add(uploadTerminalRetention);
+        await (_db.update(
+          _db.uploadTasks,
+        )..where((t) => t.id.equals(taskId))).write(
+          UploadTasksCompanion(
+            state: Value(UploadTaskState.merging.name),
+            targetRelPath: Value<String?>(targetRelPath),
+            errorCode: const Value<String?>(null),
+            errorMessage: const Value<String?>(null),
+            updatedAt: Value(nowUtc),
+            expiresAt: Value(nextExpires),
+          ),
+        );
+        return _mapUploadTask((await _getUploadTaskRow(taskId))!);
+      });
+    });
+  }
+
+  /// Records a retryable error on a non-terminal task without changing its
+  /// state. Receiving tasks keep a 24h expiry, merging tasks 7d.
+  Future<UploadTask> setUploadTaskError(
+    String taskId, {
+    String? errorCode,
+    String? errorMessage,
+    DateTime? now,
+  }) {
+    return _serialized(() async {
+      final nowUtc = _utcNowOr(now);
+      if (errorCode != null && errorCode.trim().isEmpty) {
+        throw const UploadException(
+          'errorCode must not be blank.',
+          code: UploadErrorCode.invalidUploadTask,
+        );
+      }
+      return _db.transaction(() async {
+        final row = await _getUploadTaskRow(taskId);
+        if (row == null) {
+          throw const UploadException(
+            'Upload task not found.',
+            code: UploadErrorCode.uploadTaskNotFound,
+          );
+        }
+        final state = _taskState(row.state);
+        if (state.isTerminal) {
+          throw const UploadException(
+            'Terminal upload tasks cannot record retryable errors.',
+            code: UploadErrorCode.uploadStateConflict,
+          );
+        }
+        final retention = state == UploadTaskState.receiving
+            ? uploadReceivingTtl
+            : uploadTerminalRetention;
+        await (_db.update(
+          _db.uploadTasks,
+        )..where((t) => t.id.equals(taskId))).write(
+          UploadTasksCompanion(
+            errorCode: Value<String?>(errorCode),
+            errorMessage: Value<String?>(errorMessage),
+            updatedAt: Value(nowUtc),
+            expiresAt: Value(nowUtc.add(retention)),
+          ),
+        );
+        return _mapUploadTask((await _getUploadTaskRow(taskId))!);
+      });
+    });
+  }
+
+  /// Marks a merging task completed with [resultTrackId] (normally called
+  /// from [ingestUploadedFile] so ingestion and completion share one
+  /// transaction). Idempotent when already completed with the same track.
+  Future<UploadTask> completeUploadTask(
+    String taskId, {
+    required String resultTrackId,
+    DateTime? now,
+  }) {
+    return _serialized(() async {
+      final nowUtc = _utcNowOr(now);
+      return _db.transaction(() async {
+        final row = await _getUploadTaskRow(taskId);
+        if (row == null) {
+          throw const UploadException(
+            'Upload task not found.',
+            code: UploadErrorCode.uploadTaskNotFound,
+          );
+        }
+        final state = _taskState(row.state);
+        if (state == UploadTaskState.completed &&
+            row.resultTrackId == resultTrackId) {
+          return _mapUploadTask(row);
+        }
+        if (state != UploadTaskState.merging) {
+          throw const UploadException(
+            'Upload task is not merging.',
+            code: UploadErrorCode.uploadStateConflict,
+          );
+        }
+        final track = await _getUploadTaskResultTrack(resultTrackId);
+        if (track == null) {
+          throw const UploadException(
+            'Result track not found.',
+            code: UploadErrorCode.invalidUploadTask,
+          );
+        }
+        await (_db.update(
+          _db.uploadTasks,
+        )..where((t) => t.id.equals(taskId))).write(
+          UploadTasksCompanion(
+            state: Value(UploadTaskState.completed.name),
+            resultTrackId: Value<String?>(resultTrackId),
+            errorCode: const Value<String?>(null),
+            errorMessage: const Value<String?>(null),
+            completedAt: Value<DateTime?>(nowUtc),
+            updatedAt: Value(nowUtc),
+            expiresAt: Value(nowUtc.add(uploadTerminalRetention)),
+          ),
+        );
+        return _mapUploadTask((await _getUploadTaskRow(taskId))!);
+      });
+    });
+  }
+
+  /// Marks a receiving or merging task duplicate of [duplicateOfTrackId].
+  /// The caller deletes the temporary file after this commits.
+  Future<UploadTask> setUploadTaskDuplicate(
+    String taskId, {
+    required String duplicateOfTrackId,
+    DateTime? now,
+  }) {
+    return _serialized(() async {
+      final nowUtc = _utcNowOr(now);
+      return _db.transaction(() async {
+        final row = await _getUploadTaskRow(taskId);
+        if (row == null) {
+          throw const UploadException(
+            'Upload task not found.',
+            code: UploadErrorCode.uploadTaskNotFound,
+          );
+        }
+        final state = _taskState(row.state);
+        if (state != UploadTaskState.receiving &&
+            state != UploadTaskState.merging) {
+          throw const UploadException(
+            'Upload task cannot become duplicate from its current state.',
+            code: UploadErrorCode.uploadStateConflict,
+          );
+        }
+        final track = await _getUploadTaskResultTrack(duplicateOfTrackId);
+        if (track == null) {
+          throw const UploadException(
+            'Duplicate target track not found.',
+            code: UploadErrorCode.invalidUploadTask,
+          );
+        }
+        await (_db.update(
+          _db.uploadTasks,
+        )..where((t) => t.id.equals(taskId))).write(
+          UploadTasksCompanion(
+            state: Value(UploadTaskState.duplicate.name),
+            duplicateOfTrackId: Value<String?>(duplicateOfTrackId),
+            errorCode: const Value<String?>(null),
+            errorMessage: const Value<String?>(null),
+            completedAt: Value<DateTime?>(nowUtc),
+            updatedAt: Value(nowUtc),
+            expiresAt: Value(nowUtc.add(uploadTerminalRetention)),
+          ),
+        );
+        return _mapUploadTask((await _getUploadTaskRow(taskId))!);
+      });
+    });
+  }
+
+  /// Transitions a receiving or merging task to failed with [errorCode].
+  Future<UploadTask> setUploadTaskFailed(
+    String taskId, {
+    required String errorCode,
+    String? errorMessage,
+    DateTime? now,
+  }) {
+    return _serialized(() async {
+      final nowUtc = _utcNowOr(now);
+      if (errorCode.trim().isEmpty) {
+        throw const UploadException(
+          'errorCode must not be blank.',
+          code: UploadErrorCode.invalidUploadTask,
+        );
+      }
+      return _db.transaction(() async {
+        final row = await _getUploadTaskRow(taskId);
+        if (row == null) {
+          throw const UploadException(
+            'Upload task not found.',
+            code: UploadErrorCode.uploadTaskNotFound,
+          );
+        }
+        final state = _taskState(row.state);
+        if (state != UploadTaskState.receiving &&
+            state != UploadTaskState.merging) {
+          throw const UploadException(
+            'Upload task cannot fail from its current state.',
+            code: UploadErrorCode.uploadStateConflict,
+          );
+        }
+        await (_db.update(
+          _db.uploadTasks,
+        )..where((t) => t.id.equals(taskId))).write(
+          UploadTasksCompanion(
+            state: Value(UploadTaskState.failed.name),
+            errorCode: Value<String?>(errorCode),
+            errorMessage: Value<String?>(errorMessage),
+            completedAt: Value<DateTime?>(nowUtc),
+            updatedAt: Value(nowUtc),
+            expiresAt: Value(nowUtc.add(uploadTerminalRetention)),
+          ),
+        );
+        return _mapUploadTask((await _getUploadTaskRow(taskId))!);
+      });
+    });
+  }
+
+  /// Aborts a receiving task. Already-aborted tasks are returned unchanged
+  /// (idempotent); any other state throws [UploadErrorCode.uploadStateConflict].
+  Future<UploadTask> abortUploadTask(String taskId, {DateTime? now}) {
+    return _serialized(() async {
+      final nowUtc = _utcNowOr(now);
+      return _db.transaction(() async {
+        final row = await _getUploadTaskRow(taskId);
+        if (row == null) {
+          throw const UploadException(
+            'Upload task not found.',
+            code: UploadErrorCode.uploadTaskNotFound,
+          );
+        }
+        final state = _taskState(row.state);
+        if (state == UploadTaskState.aborted) return _mapUploadTask(row);
+        if (state != UploadTaskState.receiving) {
+          throw const UploadException(
+            'Only receiving upload tasks can be aborted.',
+            code: UploadErrorCode.uploadStateConflict,
+          );
+        }
+        await (_db.update(
+          _db.uploadTasks,
+        )..where((t) => t.id.equals(taskId))).write(
+          UploadTasksCompanion(
+            state: Value(UploadTaskState.aborted.name),
+            completedAt: Value<DateTime?>(nowUtc),
+            updatedAt: Value(nowUtc),
+            expiresAt: Value(nowUtc.add(uploadTerminalRetention)),
+          ),
+        );
+        return _mapUploadTask((await _getUploadTaskRow(taskId))!);
+      });
+    });
+  }
+
+  /// Sets or clears the recovered marker (does not change state or expiry).
+  Future<UploadTask> markUploadTaskRecovered(
+    String taskId, {
+    bool recovered = true,
+    DateTime? now,
+  }) {
+    return _serialized(() async {
+      final nowUtc = _utcNowOr(now);
+      return _db.transaction(() async {
+        final row = await _getUploadTaskRow(taskId);
+        if (row == null) {
+          throw const UploadException(
+            'Upload task not found.',
+            code: UploadErrorCode.uploadTaskNotFound,
+          );
+        }
+        await (_db.update(
+          _db.uploadTasks,
+        )..where((t) => t.id.equals(taskId))).write(
+          UploadTasksCompanion(
+            recovered: Value(recovered ? 1 : 0),
+            updatedAt: Value(nowUtc),
+          ),
+        );
+        return _mapUploadTask((await _getUploadTaskRow(taskId))!);
+      });
+    });
+  }
+
+  /// Deletes a terminal task row. Returns false when unknown; throws
+  /// [UploadErrorCode.uploadStateConflict] for receiving/merging tasks.
+  Future<bool> deleteUploadTask(String taskId) {
+    return _serialized(() async {
+      return _db.transaction(() async {
+        final row = await _getUploadTaskRow(taskId);
+        if (row == null) return false;
+        final state = _taskState(row.state);
+        if (!state.isTerminal) {
+          throw const UploadException(
+            'Only terminal upload tasks can be deleted.',
+            code: UploadErrorCode.uploadStateConflict,
+          );
+        }
+        await (_db.delete(
+          _db.uploadTasks,
+        )..where((t) => t.id.equals(taskId))).go();
+        return true;
+      });
+    });
+  }
+
+  /// Expires receiving tasks whose expires_at <= [now] (setting expires_at to
+  /// now + 7d) and deletes terminal tasks whose expires_at <= [now]. Merging
+  /// tasks are never expired or deleted. Callers delete the .part files of
+  /// [UploadTaskCleanupResult.expiredReceiving].
+  Future<UploadTaskCleanupResult> expireAndPurgeUploadTasks({
+    required DateTime now,
+  }) {
+    return _serialized(() async {
+      final nowUtc = _utcSecond(now);
+      return _db.transaction(() async {
+        final rows =
+            await (_db.select(_db.uploadTasks)..orderBy([
+                  (t) => OrderingTerm.asc(t.createdAt),
+                  (t) => OrderingTerm.asc(t.id),
+                ]))
+                .get();
+        final expired = <UploadTask>[];
+        for (final row in rows) {
+          final state = _taskState(row.state);
+          if (state != UploadTaskState.receiving) continue;
+          if (row.expiresAt.toUtc().isAfter(nowUtc)) continue;
+          await (_db.update(
+            _db.uploadTasks,
+          )..where((t) => t.id.equals(row.id))).write(
+            UploadTasksCompanion(
+              state: Value(UploadTaskState.expired.name),
+              completedAt: Value<DateTime?>(nowUtc),
+              updatedAt: Value(nowUtc),
+              expiresAt: Value(nowUtc.add(uploadTerminalRetention)),
+            ),
+          );
+          expired.add(_mapUploadTask((await _getUploadTaskRow(row.id))!));
+        }
+        final deleted = <UploadTask>[];
+        for (final row in rows) {
+          final state = _taskState(row.state);
+          if (!state.isTerminal) continue;
+          if (row.expiresAt.toUtc().isAfter(nowUtc)) continue;
+          await (_db.delete(
+            _db.uploadTasks,
+          )..where((t) => t.id.equals(row.id))).go();
+          deleted.add(_mapUploadTask(row));
+        }
+        return UploadTaskCleanupResult(
+          expiredReceiving: List<UploadTask>.unmodifiable(expired),
+          deletedTerminal: List<UploadTask>.unmodifiable(deleted),
+        );
+      });
+    });
+  }
+
+  /// Ingests a verified uploaded file into the library in one transaction
+  /// (design §6.2).
+  ///
+  /// Existing rows are found by (root, relativePath), exact first and then
+  /// case-insensitively on Windows; the row keeps its id, added_at and
+  /// manual_rank. New rows get a new UUID, manual_rank = max + 1 and
+  /// metadata_version = 1. On an existing row metadata_version increases by
+  /// one only when stored tags or cover fields change. content_sha256 and
+  /// identity are stored as given (identity null clears them); missing state
+  /// is cleared and updated_at/last_seen_at are set. Sort/search keys are
+  /// rebuilt exactly like scanning. order_revision, favorites, playlists,
+  /// playback state and recent plays are never touched.
+  ///
+  /// When [uploadTaskId] is given the task must be merging with the same
+  /// destination root and targetRelPath (or already completed for the same
+  /// track). It is marked completed with result_track_id in the same
+  /// transaction. Errors roll everything back.
+  Future<IngestUploadedFileResult> ingestUploadedFile({
+    required String rootId,
+    required String relativePath,
+    required AudioMetadata metadata,
+    required String contentSha256,
+    required int fileSize,
+    required int fileMtimeNs,
+    FileIdentity? identity,
+    String? uploadTaskId,
+    DateTime? now,
+  }) {
+    return _serialized(() async {
+      if (!isSafeUploadTargetRelPath(relativePath)) {
+        throw const UploadException(
+          'Upload relative path is invalid.',
+          code: UploadErrorCode.invalidUploadTask,
+        );
+      }
+      final normalizedSha = normalizeUploadSha256(contentSha256);
+      if (normalizedSha == null) {
+        throw const UploadException(
+          'contentSha256 must be 64 hex characters.',
+          code: UploadErrorCode.invalidUploadTask,
+        );
+      }
+      if (fileSize < 0 || fileMtimeNs < 0) {
+        throw const UploadException(
+          'File size and mtime must not be negative.',
+          code: UploadErrorCode.invalidUploadTask,
+        );
+      }
+      String? volumeSerialHex;
+      String? fileIdHex;
+      if (identity != null) {
+        if (!identity.isWellFormed) {
+          throw const UploadException(
+            'File identity must be 16/32 hex characters.',
+            code: UploadErrorCode.invalidUploadTask,
+          );
+        }
+        volumeSerialHex = identity.volumeSerialHex.toLowerCase();
+        fileIdHex = identity.fileIdHex.toLowerCase();
+      }
+      final nowUtc = _utcNowOr(now);
+      return _db.transaction(() async {
+        UploadTaskRow? taskRow;
+        if (uploadTaskId != null) {
+          taskRow = await _getUploadTaskRow(uploadTaskId);
+          if (taskRow == null) {
+            throw const UploadException(
+              'Upload task not found.',
+              code: UploadErrorCode.uploadTaskNotFound,
+            );
+          }
+          final taskState = _taskState(taskRow.state);
+          if (taskRow.destinationRootId != rootId ||
+              taskRow.targetRelPath != relativePath) {
+            throw const UploadException(
+              'Upload task target does not match the ingested file.',
+              code: UploadErrorCode.uploadStateConflict,
+            );
+          }
+          if (taskState != UploadTaskState.merging &&
+              taskState != UploadTaskState.completed) {
+            throw const UploadException(
+              'Upload task is not merging.',
+              code: UploadErrorCode.uploadStateConflict,
+            );
+          }
+        }
+        final root = await _rootRow(rootId);
+        if (root == null) {
+          throw const LibraryException(
+            'Library root not found.',
+            code: LibraryErrorCode.rootNotFound,
+          );
+        }
+        final cover = await _coverCache.store(
+          metadata.coverBytes,
+          metadata.coverMime,
+        );
+        final title = _resolveTitle(metadata.title, relativePath);
+        final sortTitle = normalizeSortKey(title);
+        final sortArtist = normalizeSortKey(metadata.artist);
+        final sortAlbum = normalizeSortKey(metadata.album);
+        final searchText = buildSearchText(
+          title: title,
+          artist: metadata.artist,
+          album: metadata.album,
+          albumArtist: metadata.albumArtist,
+        );
+        final existing = await _findTrackRowByRelativePath(
+          rootId,
+          relativePath,
+        );
+        final fileName = p.posix.basename(relativePath);
+        final bool inserted = existing == null;
+        final bool metadataChanged = existing == null
+            ? true
+            : _ingestMetadataDiffers(
+                existing,
+                title: title,
+                metadata: metadata,
+                cover: cover,
+              );
+        final int metadataVersion = existing == null
+            ? 1
+            : existing.metadataVersion + (metadataChanged ? 1 : 0);
+        final String trackId;
+        if (existing == null) {
+          final nextRankRow = await _db
+              .customSelect(
+                'SELECT COALESCE(MAX(manual_rank), 0) AS max_rank FROM tracks',
+              )
+              .getSingle();
+          final nextManualRank = (nextRankRow.data['max_rank'] as int) + 1;
+          trackId = generateUuidV4();
+          final newRow = TrackRow(
+            id: trackId,
+            rootId: rootId,
+            relativePath: relativePath,
+            fileName: fileName,
+            fileSize: fileSize,
+            fileMtimeNs: fileMtimeNs,
+            title: title,
+            artist: metadata.artist,
+            album: metadata.album,
+            albumArtist: metadata.albumArtist,
+            genre: metadata.genre,
+            year: metadata.year,
+            trackNumber: metadata.trackNumber,
+            discNumber: metadata.discNumber,
+            durationMs: metadata.durationMs,
+            sampleRate: metadata.sampleRate,
+            channels: metadata.channels,
+            bitDepth: metadata.bitDepth,
+            coverRelPath: cover?.relativePath,
+            coverMime: cover?.mime,
+            coverSha256: cover?.sha256,
+            isMissing: false,
+            missingAt: null,
+            addedAt: nowUtc,
+            updatedAt: nowUtc,
+            lastSeenAt: nowUtc,
+            manualRank: nextManualRank,
+            sortTitle: sortTitle,
+            sortArtist: sortArtist,
+            sortAlbum: sortAlbum,
+            searchText: searchText,
+            contentSha256: normalizedSha,
+            metadataVersion: 1,
+            volumeSerialHex: volumeSerialHex,
+            fileIdHex: fileIdHex,
+          );
+          await _db.into(_db.tracks).insert(newRow);
+        } else {
+          trackId = existing.id;
+          await (_db.update(
+            _db.tracks,
+          )..where((t) => t.id.equals(existing.id))).write(
+            TracksCompanion(
+              relativePath: Value(relativePath),
+              fileName: Value(fileName),
+              fileSize: Value(fileSize),
+              fileMtimeNs: Value(fileMtimeNs),
+              title: Value(title),
+              artist: Value<String?>(metadata.artist),
+              album: Value<String?>(metadata.album),
+              albumArtist: Value<String?>(metadata.albumArtist),
+              genre: Value<String?>(metadata.genre),
+              year: Value<int?>(metadata.year),
+              trackNumber: Value<int?>(metadata.trackNumber),
+              discNumber: Value<int?>(metadata.discNumber),
+              durationMs: Value<int?>(metadata.durationMs),
+              sampleRate: Value<int?>(metadata.sampleRate),
+              channels: Value<int?>(metadata.channels),
+              bitDepth: Value<int?>(metadata.bitDepth),
+              coverRelPath: Value<String?>(cover?.relativePath),
+              coverMime: Value<String?>(cover?.mime),
+              coverSha256: Value<String?>(cover?.sha256),
+              sortTitle: Value(sortTitle),
+              sortArtist: Value(sortArtist),
+              sortAlbum: Value(sortAlbum),
+              searchText: Value(searchText),
+              isMissing: const Value<bool>(false),
+              missingAt: const Value<DateTime?>(null),
+              metadataVersion: Value(metadataVersion),
+              contentSha256: Value<String?>(normalizedSha),
+              volumeSerialHex: Value<String?>(volumeSerialHex),
+              fileIdHex: Value<String?>(fileIdHex),
+              updatedAt: Value(nowUtc),
+              lastSeenAt: Value(nowUtc),
+            ),
+          );
+        }
+        if (taskRow != null) {
+          final taskState = _taskState(taskRow.state);
+          if (taskState == UploadTaskState.completed) {
+            if (taskRow.resultTrackId != null &&
+                taskRow.resultTrackId != trackId) {
+              throw const UploadException(
+                'Completed upload task references a different track.',
+                code: UploadErrorCode.uploadStateConflict,
+              );
+            }
+            if (taskRow.resultTrackId == null) {
+              await (_db.update(
+                _db.uploadTasks,
+              )..where((t) => t.id.equals(taskRow!.id))).write(
+                UploadTasksCompanion(
+                  resultTrackId: Value<String?>(trackId),
+                  updatedAt: Value(nowUtc),
+                ),
+              );
+            }
+          } else {
+            await (_db.update(
+              _db.uploadTasks,
+            )..where((t) => t.id.equals(taskRow!.id))).write(
+              UploadTasksCompanion(
+                state: Value(UploadTaskState.completed.name),
+                resultTrackId: Value<String?>(trackId),
+                errorCode: const Value<String?>(null),
+                errorMessage: const Value<String?>(null),
+                completedAt: Value<DateTime?>(nowUtc),
+                updatedAt: Value(nowUtc),
+                expiresAt: Value(nowUtc.add(uploadTerminalRetention)),
+              ),
+            );
+          }
+        }
+        final storedRow = await _getTrackRow(trackId);
+        return IngestUploadedFileResult(
+          track: _mapTrack(storedRow!),
+          inserted: inserted,
+          metadataChanged: metadataChanged,
+          metadataVersion: metadataVersion,
+        );
+      });
+    });
+  }
+
+  /// Returns a track plus its v7 columns (content hash, metadata version, file
+  /// identity), or null when the track id is unknown. Use this instead of
+  /// widening [LibraryTrack].
+  Future<TrackFileState?> getTrackFileState(String trackId) async {
+    final rows = await _db
+        .customSelect(
+          'SELECT * FROM tracks WHERE id = ? LIMIT 1',
+          variables: <Variable<Object>>[Variable.withString(trackId)],
+        )
+        .get();
+    if (rows.isEmpty) return null;
+    final row = _mapRawTrackRow(rows.first);
+    return TrackFileState(
+      track: _mapTrack(row),
+      contentSha256: row.contentSha256,
+      metadataVersion: row.metadataVersion,
+      volumeSerialHex: row.volumeSerialHex,
+      fileIdHex: row.fileIdHex,
+    );
+  }
+
+  /// Finds a non-missing track whose stored content hash and size match
+  /// exactly (init/complete dedup). [sha256] is normalized to lowercase.
+  Future<LibraryTrack?> findPresentTrackByContentHash({
+    required int sizeBytes,
+    required String sha256,
+  }) async {
+    final normalizedSha = normalizeUploadSha256(sha256);
+    if (normalizedSha == null) {
+      throw const UploadException(
+        'sha256 must be 64 hex characters.',
+        code: UploadErrorCode.invalidUploadTask,
+      );
+    }
+    final rows = await _db
+        .customSelect(
+          'SELECT * FROM tracks WHERE is_missing = 0 AND content_sha256 = ? '
+          'AND file_size = ? ORDER BY manual_rank ASC, id ASC LIMIT 1',
+          variables: <Variable<Object>>[
+            Variable.withString(normalizedSha),
+            Variable.withInt(sizeBytes),
+          ],
+        )
+        .get();
+    if (rows.isEmpty) return null;
+    return _mapTrack(_mapRawTrackRow(rows.first));
+  }
+
+  /// Lists non-missing tracks of [sizeBytes] for lazy content-hash dedup
+  /// (candidates with a stored hash and candidates that still need hashing),
+  /// ordered by manual_rank, id.
+  Future<List<TrackContentCandidate>> listContentCandidatesBySize(
+    int sizeBytes,
+  ) async {
+    final rows = await _db
+        .customSelect(
+          'SELECT id, root_id, relative_path, file_size, content_sha256 '
+          'FROM tracks WHERE is_missing = 0 AND file_size = ? '
+          'ORDER BY manual_rank ASC, id ASC',
+          variables: <Variable<Object>>[Variable.withInt(sizeBytes)],
+        )
+        .get();
+    return List<TrackContentCandidate>.unmodifiable(
+      rows.map(
+        (row) => TrackContentCandidate(
+          trackId: row.data['id']! as String,
+          rootId: row.data['root_id']! as String,
+          relativePath: row.data['relative_path']! as String,
+          fileSize: row.data['file_size']! as int,
+          contentSha256: row.data['content_sha256'] as String?,
+        ),
+      ),
+    );
+  }
+
+  /// Backfills tracks.content_sha256 after lazy hashing without bumping
+  /// metadata_version or updated_at. [sha256] is normalized to lowercase.
+  /// Returns false when the track id is unknown.
+  Future<bool> setTrackContentSha256(String trackId, String sha256) {
+    return _serialized(() async {
+      final normalizedSha = normalizeUploadSha256(sha256);
+      if (normalizedSha == null) {
+        throw const UploadException(
+          'sha256 must be 64 hex characters.',
+          code: UploadErrorCode.invalidUploadTask,
+        );
+      }
+      final rows = await _db
+          .customSelect(
+            'SELECT id FROM tracks WHERE id = ? LIMIT 1',
+            variables: <Variable<Object>>[Variable.withString(trackId)],
+          )
+          .get();
+      if (rows.isEmpty) return false;
+      await (_db.update(_db.tracks)..where((t) => t.id.equals(trackId))).write(
+        TracksCompanion(contentSha256: Value<String?>(normalizedSha)),
+      );
+      return true;
+    });
+  }
+
   Future<T> _serialized<T>(Future<T> Function() action) {
     final previous = _serialTail;
     final result = previous.then((_) => action());
@@ -1189,6 +2507,7 @@ class LibraryStore {
     final row = LibraryRootRow(
       id: generateUuidV4(),
       path: normalized,
+      kind: libraryRootKindMusic,
       createdAt: _now(),
       lastScanAt: null,
     );
@@ -1356,6 +2675,7 @@ class LibraryStore {
               sortArtist: sortArtist,
               sortAlbum: sortAlbum,
               searchText: searchText,
+              metadataVersion: 1,
             );
             await _db.into(_db.tracks).insert(newRow);
             seenPaths.add(file.relativePath);
@@ -1389,6 +2709,12 @@ class LibraryStore {
                 searchText: Value(searchText),
                 isMissing: const Value<bool>(false),
                 missingAt: const Value<DateTime?>(null),
+                // A changed file was re-read: tags/cover may have changed, and
+                // v7 content hash / identity are stale until recomputed.
+                metadataVersion: Value(existing.metadataVersion + 1),
+                contentSha256: const Value<String?>(null),
+                volumeSerialHex: const Value<String?>(null),
+                fileIdHex: const Value<String?>(null),
                 updatedAt: Value(scanTime),
                 lastSeenAt: Value(scanTime),
               ),
@@ -1476,6 +2802,7 @@ class LibraryStore {
         final relative = p
             .split(p.relative(entity.path, from: rootPath))
             .join('/');
+        if (isExcludedUploadMediaPath(relative)) continue;
         files.add(
           _ScannedFile(relativePath: relative, absolutePath: entity.path),
         );
@@ -2173,12 +3500,291 @@ class LibraryStore {
     return List<int>.generate(32, (_) => random.nextInt(256), growable: false);
   }
 
+  Future<LibraryRootRow?> _rootRow(String rootId) async {
+    return (_db.select(
+      _db.libraryRoots,
+    )..where((t) => t.id.equals(rootId))).getSingleOrNull();
+  }
+
+  Future<List<LibraryRoot>> _loadLibraryRoots() async {
+    final rows = await (_db.select(
+      _db.libraryRoots,
+    )..orderBy([(t) => OrderingTerm.asc(t.path)])).get();
+    return rows.map(_mapRoot).toList(growable: false);
+  }
+
+  Future<UploadSettingRow?> _readUploadSettingsRow() async {
+    return (_db.select(
+      _db.uploadSettings,
+    )..where((t) => t.id.equals(1))).getSingleOrNull();
+  }
+
+  Future<UploadSettingsRecord?> _readUploadSettingsRecord() async {
+    final row = await _readUploadSettingsRow();
+    if (row == null) return null;
+    return UploadSettingsRecord(
+      rootId: row.rootId,
+      relDir: row.relDir,
+      createdAt: row.createdAt.toUtc(),
+      updatedAt: row.updatedAt.toUtc(),
+    );
+  }
+
+  UploadPlatform _requireUploadPlatform(UploadPlatform? platform) {
+    final effective = platform ?? _uploadPlatform;
+    if (effective == null) {
+      throw StateError(
+        'UploadPlatform is not configured for this LibraryStore.',
+      );
+    }
+    return effective;
+  }
+
+  Map<String, String> _resolveUploadEnvironment(
+    Map<String, String>? environment,
+  ) {
+    return environment ?? _uploadEnvironment ?? Platform.environment;
+  }
+
+  /// Computes the default upload candidate without creating anything. The
+  /// platform is only needed when no root exists (known music directory).
+  Future<UploadDefaultDir?> _computeDefaultUploadDir(
+    UploadPlatform? platform,
+    List<LibraryRoot> roots,
+    Map<String, String> environment,
+  ) async {
+    final sorted = List<LibraryRoot>.of(roots)
+      ..sort((a, b) {
+        final byCreated = a.createdAt.compareTo(b.createdAt);
+        if (byCreated != 0) return byCreated;
+        return a.id.compareTo(b.id);
+      });
+    LibraryRoot? chosen;
+    for (final root in sorted) {
+      if (root.kind == libraryRootKindMusic) {
+        chosen = root;
+        break;
+      }
+    }
+    chosen ??= sorted.isEmpty ? null : sorted.first;
+    if (chosen != null) {
+      return UploadDefaultDir(
+        path: joinUploadDirPath(chosen.path, 'Uploads'),
+        rootId: chosen.id,
+        rootPath: chosen.path,
+        relDir: 'Uploads',
+        needsNewRoot: false,
+      );
+    }
+    String? knownMusicDir;
+    if (platform != null) {
+      try {
+        knownMusicDir = await platform.knownMusicDirectory();
+      } catch (_) {
+        knownMusicDir = null;
+      }
+    }
+    final trimmed = knownMusicDir?.trim();
+    var musicDir = (trimmed != null && trimmed.isNotEmpty) ? trimmed : null;
+    if (musicDir == null) {
+      final profile = environment['USERPROFILE']?.trim();
+      if (profile != null && profile.isNotEmpty) {
+        musicDir = joinUploadDirPath(profile, 'Music');
+      }
+    }
+    if (musicDir == null) return null;
+    final path = joinUploadDirPath(
+      joinUploadDirPath(musicDir, 'personal-music'),
+      'Uploads',
+    );
+    return UploadDefaultDir(
+      path: path,
+      rootId: null,
+      rootPath: null,
+      relDir: '',
+      needsNewRoot: true,
+    );
+  }
+
+  Future<void> _upsertUploadSettings(
+    String rootId,
+    String relDir,
+    DateTime timestamp,
+  ) async {
+    final seconds = timestamp.millisecondsSinceEpoch ~/ 1000;
+    await _db.customStatement(
+      'INSERT INTO upload_settings (id, root_id, rel_dir, created_at, updated_at) '
+      'VALUES (1, ?, ?, ?, ?) '
+      'ON CONFLICT(id) DO UPDATE SET root_id = excluded.root_id, '
+      'rel_dir = excluded.rel_dir, updated_at = excluded.updated_at',
+      <Object?>[rootId, relDir, seconds, seconds],
+    );
+  }
+
+  static UploadDirError _mapUploadPlatformError(UploadPlatformError error) {
+    switch (error) {
+      case UploadPlatformError.notFound:
+        return UploadDirError.notExists;
+      case UploadPlatformError.notDirectory:
+        return UploadDirError.notDirectory;
+      case UploadPlatformError.noPermission:
+        return UploadDirError.noPermission;
+      case UploadPlatformError.invalidPath:
+        return UploadDirError.invalidPath;
+      case UploadPlatformError.ioError:
+      case UploadPlatformError.unsupported:
+        return UploadDirError.noPermission;
+    }
+  }
+
+  /// Returns null when [path] exists as a directory, creates it when the
+  /// platform reports notFound, and otherwise maps the probe failure.
+  Future<UploadDirError?> _ensureUploadDirectoryExists(
+    UploadPlatform platform,
+    String path,
+  ) async {
+    try {
+      await platform.probeDirectory(path);
+      return null;
+    } on UploadPlatformException catch (error) {
+      if (error.error != UploadPlatformError.notFound) {
+        return _mapUploadPlatformError(error.error);
+      }
+    } catch (_) {
+      return UploadDirError.noPermission;
+    }
+    try {
+      await Directory(path).create(recursive: true);
+    } on FileSystemException {
+      return UploadDirError.noPermission;
+    }
+    return null;
+  }
+
+  static DateTime _utcSecond(DateTime value) {
+    final utc = value.toUtc();
+    return DateTime.fromMillisecondsSinceEpoch(
+      (utc.millisecondsSinceEpoch ~/ 1000) * 1000,
+      isUtc: true,
+    );
+  }
+
+  static DateTime _utcNowOr(DateTime? value) =>
+      value == null ? _now() : _utcSecond(value);
+
+  static UploadTaskState _taskState(String value) {
+    final state = UploadTaskState.tryParse(value);
+    if (state != null) return state;
+    throw const UploadException(
+      'Upload task has an invalid state.',
+      code: UploadErrorCode.invalidUploadTask,
+    );
+  }
+
+  UploadTask _mapUploadTask(UploadTaskRow row) {
+    return UploadTask(
+      id: row.id,
+      requestId: row.requestId,
+      state: _taskState(row.state),
+      fileName: row.fileName,
+      sizeBytes: row.sizeBytes,
+      sha256: row.sha256,
+      offsetBytes: row.offsetBytes,
+      destinationRootId: row.destinationRootId,
+      destinationRelDir: row.destinationRelDir,
+      tempRelPath: row.tempRelPath,
+      targetRelPath: row.targetRelPath,
+      resultTrackId: row.resultTrackId,
+      duplicateOfTrackId: row.duplicateOfTrackId,
+      deviceName: row.deviceName,
+      errorCode: row.errorCode,
+      errorMessage: row.errorMessage,
+      recovered: row.recovered,
+      createdAt: row.createdAt.toUtc(),
+      updatedAt: row.updatedAt.toUtc(),
+      expiresAt: row.expiresAt.toUtc(),
+      completedAt: row.completedAt?.toUtc(),
+    );
+  }
+
+  Future<UploadTaskRow?> _getUploadTaskRow(String taskId) async {
+    return (_db.select(
+      _db.uploadTasks,
+    )..where((t) => t.id.equals(taskId))).getSingleOrNull();
+  }
+
+  Future<TrackRow?> _getUploadTaskResultTrack(String trackId) async {
+    final rows = await _db
+        .customSelect(
+          'SELECT * FROM tracks WHERE id = ? LIMIT 1',
+          variables: <Variable<Object>>[Variable.withString(trackId)],
+        )
+        .get();
+    if (rows.isEmpty) return null;
+    return _mapRawTrackRow(rows.first);
+  }
+
+  Future<TrackRow?> _findTrackRowByRelativePath(
+    String rootId,
+    String relativePath,
+  ) async {
+    final exact = await _db
+        .customSelect(
+          'SELECT * FROM tracks WHERE root_id = ? AND relative_path = ? '
+          'LIMIT 1',
+          variables: <Variable<Object>>[
+            Variable.withString(rootId),
+            Variable.withString(relativePath),
+          ],
+        )
+        .get();
+    if (exact.isNotEmpty) return _mapRawTrackRow(exact.first);
+    if (!Platform.isWindows) return null;
+    final target = relativePath.toLowerCase();
+    final rows = await _db
+        .customSelect(
+          'SELECT * FROM tracks WHERE root_id = ? '
+          'ORDER BY manual_rank ASC, id ASC',
+          variables: <Variable<Object>>[Variable.withString(rootId)],
+        )
+        .get();
+    for (final row in rows) {
+      final mapped = _mapRawTrackRow(row);
+      if (mapped.relativePath.toLowerCase() == target) return mapped;
+    }
+    return null;
+  }
+
+  bool _ingestMetadataDiffers(
+    TrackRow row, {
+    required String title,
+    required AudioMetadata metadata,
+    required StoredCover? cover,
+  }) {
+    return row.title != title ||
+        row.artist != metadata.artist ||
+        row.album != metadata.album ||
+        row.albumArtist != metadata.albumArtist ||
+        row.genre != metadata.genre ||
+        row.year != metadata.year ||
+        row.trackNumber != metadata.trackNumber ||
+        row.discNumber != metadata.discNumber ||
+        row.durationMs != metadata.durationMs ||
+        row.sampleRate != metadata.sampleRate ||
+        row.channels != metadata.channels ||
+        row.bitDepth != metadata.bitDepth ||
+        row.coverRelPath != cover?.relativePath ||
+        row.coverMime != cover?.mime ||
+        row.coverSha256 != cover?.sha256;
+  }
+
   LibraryRoot _mapRoot(LibraryRootRow row) {
     return LibraryRoot(
       id: row.id,
       path: row.path,
       createdAt: row.createdAt.toUtc(),
       lastScanAt: row.lastScanAt?.toUtc(),
+      kind: row.kind,
     );
   }
 

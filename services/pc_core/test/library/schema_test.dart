@@ -43,12 +43,12 @@ void main() {
     await db.close();
   });
 
-  test('schema version 6 creates all tables, columns, and indices', () async {
+  test('schema version 7 creates all tables, columns, and indices', () async {
     await db.customSelect('SELECT 1').get();
 
-    expect(db.schemaVersion, 6);
+    expect(db.schemaVersion, 7);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.first, 6);
+    expect(version.data.values.first, 7);
 
     final tables = await db
         .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -66,15 +66,26 @@ void main() {
         'playlist_items',
         'favorite_tracks',
         'recent_plays',
+        'upload_settings',
+        'upload_tasks',
+        'cover_stage',
+        'tag_write_jobs',
       ]),
     );
 
     expect(await _columns(db, 'library_roots'), <String>{
       'id',
       'path',
+      'kind',
       'created_at',
       'last_scan_at',
     });
+    final rootKind = await db
+        .customSelect("PRAGMA table_info('library_roots')")
+        .get()
+        .then((rows) => rows.singleWhere((row) => row.data['name'] == 'kind'));
+    expect(rootKind.data['notnull'], 1);
+    expect(rootKind.data['dflt_value'], "'music'");
 
     expect(await _columns(db, 'tracks'), <String>{
       'id',
@@ -108,6 +119,10 @@ void main() {
       'sort_artist',
       'sort_album',
       'search_text',
+      'content_sha256',
+      'metadata_version',
+      'volume_serial_hex',
+      'file_id_hex',
     });
 
     expect(await _columns(db, 'library_state'), <String>{
@@ -235,6 +250,11 @@ void main() {
         'idx_tracks_year',
         'idx_tracks_duration',
         'idx_tracks_added',
+        'idx_tracks_size_content',
+        'idx_upload_tasks_state_expires',
+        'idx_cover_stage_expires',
+        'idx_tag_jobs_state_updated',
+        'uq_tag_jobs_active_track',
       ]),
     );
 
@@ -285,6 +305,25 @@ void main() {
     // Recent plays follow the same rule so stale IDs stay representable.
     expect(await _foreignKeys(db, 'recent_plays'), isEmpty);
 
+    // v7: upload settings and tasks reference their library root; tag jobs
+    // reference their track; cover staging has no foreign key.
+    final uploadSettingsFks = await _foreignKeys(db, 'upload_settings');
+    expect(uploadSettingsFks, hasLength(1));
+    expect(uploadSettingsFks.single['table'], 'library_roots');
+    expect(uploadSettingsFks.single['from'], 'root_id');
+    expect(uploadSettingsFks.single['to'], 'id');
+    final uploadTaskFks = await _foreignKeys(db, 'upload_tasks');
+    expect(uploadTaskFks, hasLength(1));
+    expect(uploadTaskFks.single['table'], 'library_roots');
+    expect(uploadTaskFks.single['from'], 'destination_root_id');
+    expect(uploadTaskFks.single['to'], 'id');
+    final tagJobFks = await _foreignKeys(db, 'tag_write_jobs');
+    expect(tagJobFks, hasLength(1));
+    expect(tagJobFks.single['table'], 'tracks');
+    expect(tagJobFks.single['from'], 'track_id');
+    expect(tagJobFks.single['to'], 'id');
+    expect(await _foreignKeys(db, 'cover_stage'), isEmpty);
+
     expect(
       await _uniqueColumnKeys(db, 'tracks'),
       contains('root_id,relative_path'),
@@ -302,6 +341,14 @@ void main() {
       contains('track_id'),
     );
     expect(await _uniqueColumnKeys(db, 'recent_plays'), contains('track_id'));
+    expect(
+      await _uniqueColumnKeys(db, 'upload_tasks'),
+      containsAll(<String>['id', 'request_id']),
+    );
+    expect(
+      await _uniqueColumnKeys(db, 'tag_write_jobs'),
+      containsAll(<String>['id', 'request_id']),
+    );
   });
 
   test('foreign keys are enforced by SQLite', () async {
@@ -513,6 +560,315 @@ void main() {
         'unknown-track',
         '',
       });
+    },
+  );
+
+  test(
+    'v7 upload and tag-write tables expose design columns, defaults, constraints and indexes',
+    () async {
+      await db.customSelect('SELECT 1').get();
+      const sha =
+          'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+      Future<void> exec(String sql, [List<Object?>? args]) =>
+          db.customStatement(sql, args ?? const <Object?>[]);
+      Future<List<String>> indexColumns(String index) async {
+        final rows = await db.customSelect("PRAGMA index_info('$index')").get();
+        return rows.map((row) => row.data['name']! as String).toList();
+      }
+
+      expect(await _columns(db, 'upload_settings'), <String>{
+        'id',
+        'root_id',
+        'rel_dir',
+        'created_at',
+        'updated_at',
+      });
+      expect(await _columns(db, 'upload_tasks'), <String>{
+        'id',
+        'request_id',
+        'state',
+        'file_name',
+        'size_bytes',
+        'sha256',
+        'offset_bytes',
+        'destination_root_id',
+        'destination_rel_dir',
+        'temp_rel_path',
+        'target_rel_path',
+        'result_track_id',
+        'duplicate_of_track_id',
+        'device_name',
+        'error_code',
+        'error_message',
+        'recovered',
+        'created_at',
+        'updated_at',
+        'expires_at',
+        'completed_at',
+      });
+      expect(await _columns(db, 'cover_stage'), <String>{
+        'id',
+        'sha256',
+        'mime',
+        'size_bytes',
+        'rel_path',
+        'created_at',
+        'expires_at',
+        'claimed_by_job_id',
+      });
+      expect(await _columns(db, 'tag_write_jobs'), <String>{
+        'id',
+        'track_id',
+        'request_id',
+        'request_fingerprint',
+        'state',
+        'base_version',
+        'target_version',
+        'fields_json',
+        'cover_action',
+        'cover_stage_id',
+        'cover_sha256',
+        'root_id',
+        'relative_path',
+        'temp_name',
+        'backup_name',
+        'original_sha256',
+        'written_sha256',
+        'original_volume_serial_hex',
+        'original_file_id_hex',
+        'final_volume_serial_hex',
+        'final_file_id_hex',
+        'error_code',
+        'error_message',
+        'recovered',
+        'created_at',
+        'updated_at',
+        'terminal_at',
+      });
+      expect(await indexColumns('idx_tracks_size_content'), <String>[
+        'file_size',
+        'content_sha256',
+      ]);
+      expect(await indexColumns('idx_upload_tasks_state_expires'), <String>[
+        'state',
+        'expires_at',
+      ]);
+      expect(await indexColumns('idx_cover_stage_expires'), <String>[
+        'expires_at',
+      ]);
+      expect(await indexColumns('idx_tag_jobs_state_updated'), <String>[
+        'state',
+        'updated_at',
+      ]);
+
+      // Old-style raw root insert gets kind='music'; tracks get v7 defaults.
+      await exec(
+        "INSERT INTO library_roots (id, path, created_at) "
+        "VALUES ('root-1', 'C:\\\\Music', 1)",
+      );
+      final rootRow = await db
+          .customSelect(
+            "SELECT kind, last_scan_at FROM library_roots WHERE id = 'root-1'",
+          )
+          .getSingle();
+      expect(rootRow.data['kind'], 'music');
+      expect(rootRow.data['last_scan_at'], isNull);
+
+      // upload_settings: CHECK(id = 1), FK to library_roots, PK uniqueness.
+      await expectLater(
+        exec(
+          "INSERT INTO upload_settings (id, root_id, rel_dir, created_at, updated_at) "
+          "VALUES (2, 'root-1', '', 1, 1)",
+        ),
+        throwsA(isA<Exception>()),
+      );
+      await exec(
+        "INSERT INTO upload_settings (id, root_id, rel_dir, created_at, updated_at) "
+        "VALUES (1, 'root-1', 'Uploads', 10, 20)",
+      );
+      final setting = await db.select(db.uploadSettings).getSingle();
+      expect(setting.id, 1);
+      expect(setting.rootId, 'root-1');
+      expect(setting.relDir, 'Uploads');
+      expect(
+        setting.createdAt.toUtc(),
+        DateTime.fromMillisecondsSinceEpoch(10000, isUtc: true),
+      );
+      await expectLater(
+        exec(
+          "INSERT INTO upload_settings (id, root_id, rel_dir, created_at, updated_at) "
+          "VALUES (1, 'root-1', '', 1, 1)",
+        ),
+        throwsA(isA<Exception>()),
+      );
+      await exec('DELETE FROM upload_settings');
+      await expectLater(
+        exec(
+          "INSERT INTO upload_settings (id, root_id, rel_dir, created_at, updated_at) "
+          "VALUES (1, 'missing-root', '', 1, 1)",
+        ),
+        throwsA(isA<Exception>()),
+      );
+
+      // upload_tasks: defaults, unique request_id, FK destination_root_id.
+      await exec(
+        "INSERT INTO upload_tasks (id, request_id, state, file_name, "
+        "size_bytes, sha256, destination_root_id, destination_rel_dir, "
+        "temp_rel_path, created_at, updated_at, expires_at) VALUES "
+        "('task-1', 'req-1', 'receiving', 'a.mp3', 10, ?, 'root-1', '', "
+        "'.personal-music-incoming/task-1.part', 100, 100, 200)",
+        <Object?>[sha],
+      );
+      final task = await db.select(db.uploadTasks).getSingle();
+      expect(task.offsetBytes, 0);
+      expect(task.recovered, 0);
+      expect(task.targetRelPath, isNull);
+      expect(task.resultTrackId, isNull);
+      expect(task.duplicateOfTrackId, isNull);
+      expect(task.deviceName, isNull);
+      expect(task.errorCode, isNull);
+      expect(task.errorMessage, isNull);
+      expect(task.completedAt, isNull);
+      expect(
+        task.createdAt.toUtc(),
+        DateTime.fromMillisecondsSinceEpoch(100000, isUtc: true),
+      );
+      await expectLater(
+        exec(
+          "INSERT INTO upload_tasks (id, request_id, state, file_name, "
+          "size_bytes, sha256, destination_root_id, destination_rel_dir, "
+          "temp_rel_path, created_at, updated_at, expires_at) VALUES "
+          "('task-2', 'req-1', 'receiving', 'b.mp3', 10, ?, 'root-1', '', "
+          "'.personal-music-incoming/task-2.part', 100, 100, 200)",
+          <Object?>[sha],
+        ),
+        throwsA(isA<Exception>()),
+      );
+      await expectLater(
+        exec(
+          "INSERT INTO upload_tasks (id, request_id, state, file_name, "
+          "size_bytes, sha256, destination_root_id, destination_rel_dir, "
+          "temp_rel_path, created_at, updated_at, expires_at) VALUES "
+          "('task-3', 'req-2', 'receiving', 'c.mp3', 10, ?, 'missing-root', '', "
+          "'.personal-music-incoming/task-3.part', 100, 100, 200)",
+          <Object?>[sha],
+        ),
+        throwsA(isA<Exception>()),
+      );
+      await expectLater(
+        exec(
+          "INSERT INTO upload_tasks (id, request_id, state, file_name, "
+          "size_bytes, sha256, destination_root_id, destination_rel_dir, "
+          "temp_rel_path, created_at, updated_at, expires_at) VALUES "
+          "('task-1', 'req-3', 'receiving', 'd.mp3', 10, ?, 'root-1', '', "
+          "'.personal-music-incoming/task-1.part', 100, 100, 200)",
+          <Object?>[sha],
+        ),
+        throwsA(isA<Exception>()),
+      );
+
+      // Raw track insert gets v7 defaults (metadata_version 1, NULL hash/id).
+      await exec(
+        "INSERT INTO tracks (id, root_id, relative_path, file_name, "
+        "file_size, file_mtime_ns, title, added_at, updated_at, last_seen_at) "
+        "VALUES ('track-1', 'root-1', 'a.mp3', 'a.mp3', 10, 1000, 'A', 1, 1, 1)",
+      );
+      final track = await db.select(db.tracks).getSingle();
+      expect(track.metadataVersion, 1);
+      expect(track.contentSha256, isNull);
+      expect(track.volumeSerialHex, isNull);
+      expect(track.fileIdHex, isNull);
+      expect(track.manualRank, 0);
+      expect(track.sortTitle, '');
+      expect(track.isMissing, isFalse);
+
+      // cover_stage accepts a row with nullable claim and defaults to NULL.
+      await exec(
+        "INSERT INTO cover_stage (id, sha256, mime, size_bytes, rel_path, "
+        "created_at, expires_at) VALUES "
+        "('cover-1', ?, 'image/jpeg', 10, 'cover-1.jpg', 10, 20)",
+        <Object?>[sha],
+      );
+      final staged = await db.select(db.coverStages).getSingle();
+      expect(staged.claimedByJobId, isNull);
+      expect(staged.mime, 'image/jpeg');
+      await expectLater(
+        exec(
+          "INSERT INTO cover_stage (id, sha256, mime, size_bytes, rel_path, "
+          "created_at, expires_at) VALUES "
+          "('cover-1', ?, 'image/jpeg', 10, 'cover-1.jpg', 10, 20)",
+          <Object?>[sha],
+        ),
+        throwsA(isA<Exception>()),
+      );
+
+      Future<void> insertJob(
+        String id,
+        String requestId,
+        String state, {
+        String trackId = 'track-1',
+      }) {
+        return exec(
+          "INSERT INTO tag_write_jobs (id, track_id, request_id, "
+          "request_fingerprint, state, base_version, target_version, "
+          "fields_json, cover_action, root_id, relative_path, temp_name, "
+          "backup_name, original_sha256, created_at, updated_at) VALUES "
+          "(?, ?, ?, 'fp', ?, 1, 2, '{}', 'keep', 'root-1', 'a.mp3', ?, ?, ?, "
+          "10, 10)",
+          <Object?>[
+            id,
+            trackId,
+            requestId,
+            state,
+            '.pm-writeback-$id.tmp',
+            '.pm-writeback-$id.bak',
+            sha,
+          ],
+        );
+      }
+
+      // One active job per track; terminal jobs are not restricted.
+      await insertJob('job-1', 'job-req-1', 'preparing');
+      final job = await db.select(db.tagWriteJobs).getSingle();
+      expect(job.targetVersion, 2);
+      expect(job.recovered, 0);
+      expect(job.writtenSha256, isNull);
+      expect(job.terminalAt, isNull);
+      await expectLater(
+        insertJob('job-2', 'job-req-2', 'replacing'),
+        throwsA(isA<Exception>()),
+      );
+      await insertJob('job-3', 'job-req-3', 'completed');
+      await insertJob('job-4', 'job-req-4', 'failed');
+      await insertJob('job-5', 'job-req-5', 'rolled_back');
+      await expectLater(
+        insertJob('job-6', 'job-req-6', 'finalizing'),
+        throwsA(isA<Exception>()),
+      );
+      await expectLater(
+        insertJob('job-7', 'job-req-1', 'failed'),
+        throwsA(isA<Exception>()),
+      );
+      await expectLater(
+        insertJob('job-8', 'job-req-8', 'preparing', trackId: 'missing-track'),
+        throwsA(isA<Exception>()),
+      );
+      final jobs = await db.select(db.tagWriteJobs).get();
+      expect(jobs.map((row) => row.id).toSet(), <String>{
+        'job-1',
+        'job-3',
+        'job-4',
+        'job-5',
+      });
+      final partialIndex = await db
+          .customSelect(
+            "SELECT sql FROM sqlite_master WHERE type = 'index' AND "
+            "name = 'uq_tag_jobs_active_track'",
+          )
+          .getSingle();
+      expect(partialIndex.data['sql'] as String, contains('UNIQUE'));
+      expect(partialIndex.data['sql'] as String, contains('WHERE'));
+      expect(partialIndex.data['sql'] as String, contains('preparing'));
     },
   );
 }

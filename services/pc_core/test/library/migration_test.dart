@@ -15,6 +15,8 @@ const String _trackZId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const String _trackBId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const String _runAId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const String _runBId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+const String _sha256A =
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
 DateTime _utc(int seconds) {
   return DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
@@ -440,6 +442,35 @@ Future<_MigrationContext> _buildV5Database() async {
   return ctx;
 }
 
+/// Adds the v6 recent-plays table and rows on top of the v5 fixture,
+/// producing a database last opened by schema version 6.
+Future<_MigrationContext> _buildV6Database() async {
+  final ctx = await _buildV5Database();
+  final db = sqlite3.open(ctx.databasePath);
+  try {
+    db.execute('PRAGMA foreign_keys = ON');
+    db.execute('''
+      CREATE TABLE recent_plays (
+        track_id TEXT NOT NULL,
+        played_at TEXT NOT NULL,
+        PRIMARY KEY (track_id)
+      )
+    ''');
+    db.execute(
+      'INSERT INTO recent_plays (track_id, played_at) VALUES (?, ?)',
+      <Object?>[_trackBId, '2026-01-02T00:00:00.000000Z'],
+    );
+    db.execute(
+      'INSERT INTO recent_plays (track_id, played_at) VALUES (?, ?)',
+      <Object?>['unknown-track-id', '2026-01-02T00:00:01.000000Z'],
+    );
+    db.execute('PRAGMA user_version = 6');
+  } finally {
+    db.dispose();
+  }
+  return ctx;
+}
+
 List<Map<String, Object?>> _rawRows(String databasePath, String sql) {
   final db = sqlite3.open(databasePath);
   try {
@@ -451,6 +482,16 @@ List<Map<String, Object?>> _rawRows(String databasePath, String sql) {
     db.dispose();
   }
 }
+
+/// Columns present before v7; used to compare pre-existing rows across the
+/// v7 migration without including the new columns.
+const String _legacyLibraryRootColumns = 'id, path, created_at, last_scan_at';
+const String _legacyTrackColumns =
+    'id, root_id, relative_path, file_name, file_size, file_mtime_ns, title, '
+    'artist, album, album_artist, genre, year, track_number, disc_number, '
+    'duration_ms, sample_rate, channels, bit_depth, cover_rel_path, '
+    'cover_mime, cover_sha256, is_missing, missing_at, added_at, updated_at, '
+    'last_seen_at, manual_rank, sort_title, sort_artist, sort_album, search_text';
 
 Future<AudioMetadata> _newReader(
   String absolutePath, {
@@ -493,7 +534,8 @@ Map<String, Object?> _trackFields(LibraryTrack track) {
 void main() {
   configureSqliteForTests();
 
-  test('a hand-built v1 database migrates through v2, v3, v4, and v5 to v6 '
+  test('a hand-built v1 database migrates through v2, v3, v4, v5, and v6 '
+      'to v7 '
       'preserving fields', () async {
     final ctx = await _buildV1Database();
     final store = await LibraryStore.open(
@@ -718,7 +760,7 @@ void main() {
   });
 
   test(
-    'migrated schema is v6 and new scans append without bumping revision',
+    'migrated schema is v7 and new scans append without bumping revision',
     () async {
       final ctx = await _buildV1Database();
       final store = await LibraryStore.open(
@@ -803,7 +845,7 @@ void main() {
 
       final raw = sqlite3.open(ctx.databasePath);
       try {
-        expect(raw.select('PRAGMA user_version').single['user_version'], 6);
+        expect(raw.select('PRAGMA user_version').single['user_version'], 7);
         final columns = raw
             .select("PRAGMA table_info('tracks')")
             .map((row) => row['name']! as String)
@@ -816,6 +858,10 @@ void main() {
             'sort_artist',
             'sort_album',
             'search_text',
+            'content_sha256',
+            'metadata_version',
+            'volume_serial_hex',
+            'file_id_hex',
           ]),
         );
         final tables = raw
@@ -831,6 +877,10 @@ void main() {
             'playlist_items',
             'favorite_tracks',
             'recent_plays',
+            'upload_settings',
+            'upload_tasks',
+            'cover_stage',
+            'tag_write_jobs',
           ]),
         );
         final playlistFks = raw.select(
@@ -921,6 +971,11 @@ void main() {
             'idx_tracks_year',
             'idx_tracks_duration',
             'idx_tracks_added',
+            'idx_tracks_size_content',
+            'idx_upload_tasks_state_expires',
+            'idx_cover_stage_expires',
+            'idx_tag_jobs_state_updated',
+            'uq_tag_jobs_active_track',
           ]),
         );
         final fks = raw.select("PRAGMA foreign_key_list('tracks')");
@@ -960,16 +1015,16 @@ void main() {
     },
   );
 
-  test('a hand-built v2 database migrates to v6 preserving library data and '
+  test('a hand-built v2 database migrates to v7 preserving library data and '
       'seeding default playback state', () async {
     final ctx = await _buildV2Database();
     final libraryRootsBefore = _rawRows(
       ctx.databasePath,
-      'SELECT * FROM library_roots ORDER BY id',
+      'SELECT $_legacyLibraryRootColumns FROM library_roots ORDER BY id',
     );
     final tracksBefore = _rawRows(
       ctx.databasePath,
-      'SELECT * FROM tracks ORDER BY id',
+      'SELECT $_legacyTrackColumns FROM tracks ORDER BY id',
     );
     final scanRunsBefore = _rawRows(
       ctx.databasePath,
@@ -1069,7 +1124,7 @@ void main() {
 
     final raw = sqlite3.open(ctx.databasePath);
     try {
-      expect(raw.select('PRAGMA user_version').single['user_version'], 6);
+      expect(raw.select('PRAGMA user_version').single['user_version'], 7);
       final columns = raw
           .select("PRAGMA table_info('playback_state')")
           .map((row) => row['name']! as String)
@@ -1166,11 +1221,17 @@ void main() {
     }
 
     expect(
-      _rawRows(ctx.databasePath, 'SELECT * FROM library_roots ORDER BY id'),
+      _rawRows(
+        ctx.databasePath,
+        'SELECT $_legacyLibraryRootColumns FROM library_roots ORDER BY id',
+      ),
       libraryRootsBefore,
     );
     expect(
-      _rawRows(ctx.databasePath, 'SELECT * FROM tracks ORDER BY id'),
+      _rawRows(
+        ctx.databasePath,
+        'SELECT $_legacyTrackColumns FROM tracks ORDER BY id',
+      ),
       tracksBefore,
     );
     expect(
@@ -1184,17 +1245,17 @@ void main() {
   });
 
   test(
-    'a hand-built v3 database migrates to v6 preserving library data, manual '
+    'a hand-built v3 database migrates to v7 preserving library data, manual '
     'order, and playback state',
     () async {
       final ctx = await _buildV3Database();
       final libraryRootsBefore = _rawRows(
         ctx.databasePath,
-        'SELECT * FROM library_roots ORDER BY id',
+        'SELECT $_legacyLibraryRootColumns FROM library_roots ORDER BY id',
       );
       final tracksBefore = _rawRows(
         ctx.databasePath,
-        'SELECT * FROM tracks ORDER BY id',
+        'SELECT $_legacyTrackColumns FROM tracks ORDER BY id',
       );
       final scanRunsBefore = _rawRows(
         ctx.databasePath,
@@ -1335,7 +1396,7 @@ void main() {
 
       final raw = sqlite3.open(ctx.databasePath);
       try {
-        expect(raw.select('PRAGMA user_version').single['user_version'], 6);
+        expect(raw.select('PRAGMA user_version').single['user_version'], 7);
         final playlistColumns = raw
             .select("PRAGMA table_info('playlists')")
             .map((row) => row['name']! as String)
@@ -1449,11 +1510,17 @@ void main() {
       }
 
       expect(
-        _rawRows(ctx.databasePath, 'SELECT * FROM library_roots ORDER BY id'),
+        _rawRows(
+          ctx.databasePath,
+          'SELECT $_legacyLibraryRootColumns FROM library_roots ORDER BY id',
+        ),
         libraryRootsBefore,
       );
       expect(
-        _rawRows(ctx.databasePath, 'SELECT * FROM tracks ORDER BY id'),
+        _rawRows(
+          ctx.databasePath,
+          'SELECT $_legacyTrackColumns FROM tracks ORDER BY id',
+        ),
         tracksBefore,
       );
       expect(
@@ -1471,16 +1538,16 @@ void main() {
     },
   );
 
-  test('a hand-built v4 database migrates to v6 preserving library data and '
+  test('a hand-built v4 database migrates to v7 preserving library data and '
       'playlists while adding empty favorite and recent tables', () async {
     final ctx = await _buildV4Database();
     final rootsBefore = _rawRows(
       ctx.databasePath,
-      'SELECT * FROM library_roots ORDER BY id',
+      'SELECT $_legacyLibraryRootColumns FROM library_roots ORDER BY id',
     );
     final tracksBefore = _rawRows(
       ctx.databasePath,
-      'SELECT * FROM tracks ORDER BY id',
+      'SELECT $_legacyTrackColumns FROM tracks ORDER BY id',
     );
     final scanRunsBefore = _rawRows(
       ctx.databasePath,
@@ -1635,7 +1702,7 @@ void main() {
 
     final raw = sqlite3.open(ctx.databasePath);
     try {
-      expect(raw.select('PRAGMA user_version').single['user_version'], 6);
+      expect(raw.select('PRAGMA user_version').single['user_version'], 7);
       final favoriteColumns = raw
           .select("PRAGMA table_info('favorite_tracks')")
           .map((row) => row['name']! as String)
@@ -1702,11 +1769,14 @@ void main() {
 
     final rootsAfter = _rawRows(
       ctx.databasePath,
-      'SELECT * FROM library_roots ORDER BY id',
+      'SELECT $_legacyLibraryRootColumns FROM library_roots ORDER BY id',
     );
     expect(rootsAfter, rootsBefore);
     expect(
-      _rawRows(ctx.databasePath, 'SELECT * FROM tracks ORDER BY id'),
+      _rawRows(
+        ctx.databasePath,
+        'SELECT $_legacyTrackColumns FROM tracks ORDER BY id',
+      ),
       tracksBefore,
     );
     expect(
@@ -1733,16 +1803,16 @@ void main() {
     );
   });
 
-  test('a hand-built v5 database migrates to v6 preserving library, playlists, '
+  test('a hand-built v5 database migrates to v7 preserving library, playlists, '
       'and favorites while adding an empty recent table', () async {
     final ctx = await _buildV5Database();
     final rootsBefore = _rawRows(
       ctx.databasePath,
-      'SELECT * FROM library_roots ORDER BY id',
+      'SELECT $_legacyLibraryRootColumns FROM library_roots ORDER BY id',
     );
     final tracksBefore = _rawRows(
       ctx.databasePath,
-      'SELECT * FROM tracks ORDER BY id',
+      'SELECT $_legacyTrackColumns FROM tracks ORDER BY id',
     );
     final scanRunsBefore = _rawRows(
       ctx.databasePath,
@@ -1843,9 +1913,21 @@ void main() {
     expect(await store.getPlaylist('playlist-a'), detail);
     expect(await store.loadPlaybackState(), playback);
     expect((await store.loadManualOrder()).orderRevision, 7);
+    expect(
+      _rawRows(
+        ctx.databasePath,
+        'SELECT $_legacyLibraryRootColumns FROM library_roots ORDER BY id',
+      ),
+      rootsBefore,
+    );
+    expect(
+      _rawRows(
+        ctx.databasePath,
+        'SELECT $_legacyTrackColumns FROM tracks ORDER BY id',
+      ),
+      tracksBefore,
+    );
     for (final entry in <String, List<Map<String, Object?>>>{
-      'library_roots ORDER BY id': rootsBefore,
-      'tracks ORDER BY id': tracksBefore,
       'scan_runs ORDER BY id': scanRunsBefore,
       'library_state ORDER BY id': libraryStateBefore,
       'playback_state ORDER BY id': playbackBefore,
@@ -1865,7 +1947,7 @@ void main() {
 
     final raw = sqlite3.open(ctx.databasePath);
     try {
-      expect(raw.select('PRAGMA user_version').single['user_version'], 6);
+      expect(raw.select('PRAGMA user_version').single['user_version'], 7);
       final tables = raw
           .select("SELECT name FROM sqlite_master WHERE type = 'table'")
           .map((row) => row['name']! as String)
@@ -1931,4 +2013,373 @@ void main() {
       playlistItemsBefore,
     );
   });
+
+  test(
+    'v1 through v6 databases migrate to v7 with new columns, tables, indexes and defaults',
+    () async {
+      final builders = <(int, Future<_MigrationContext> Function())>[
+        (1, _buildV1Database),
+        (2, _buildV2Database),
+        (3, _buildV3Database),
+        (4, _buildV4Database),
+        (5, _buildV5Database),
+        (6, _buildV6Database),
+      ];
+      for (final (version, builder) in builders) {
+        final ctx = await builder();
+        final store = await LibraryStore.open(
+          databasePath: ctx.databasePath,
+          coverCacheDir: ctx.coverDir.path,
+        );
+        final roots = await store.listRoots();
+        expect(roots, isNotEmpty, reason: 'v$version roots');
+        expect(
+          roots.every((root) => root.kind == libraryRootKindMusic),
+          isTrue,
+          reason: 'v$version kind defaults to music',
+        );
+        await store.close();
+
+        final raw = sqlite3.open(ctx.databasePath);
+        try {
+          expect(
+            raw.select('PRAGMA user_version').single['user_version'],
+            7,
+            reason: 'v$version user_version',
+          );
+          raw.execute('PRAGMA foreign_keys = ON');
+          final tables = raw
+              .select("SELECT name FROM sqlite_master WHERE type = 'table'")
+              .map((row) => row['name']! as String)
+              .toSet();
+          expect(
+            tables,
+            containsAll(<String>[
+              'upload_settings',
+              'upload_tasks',
+              'cover_stage',
+              'tag_write_jobs',
+            ]),
+            reason: 'v$version tables',
+          );
+          final indexes = raw
+              .select("SELECT name FROM sqlite_master WHERE type = 'index'")
+              .map((row) => row['name']! as String)
+              .toSet();
+          expect(
+            indexes,
+            containsAll(<String>[
+              'idx_tracks_size_content',
+              'idx_upload_tasks_state_expires',
+              'idx_cover_stage_expires',
+              'idx_tag_jobs_state_updated',
+              'uq_tag_jobs_active_track',
+            ]),
+            reason: 'v$version indexes',
+          );
+          final rootInfo = <String, Row>{
+            for (final row in raw.select("PRAGMA table_info('library_roots')"))
+              row['name']! as String: row,
+          };
+          expect(rootInfo['kind']!['notnull'], 1);
+          expect(rootInfo['kind']!['dflt_value'], "'music'");
+          final trackInfo = <String, Row>{
+            for (final row in raw.select("PRAGMA table_info('tracks')"))
+              row['name']! as String: row,
+          };
+          expect(trackInfo['content_sha256']!['notnull'], 0);
+          expect(trackInfo['metadata_version']!['notnull'], 1);
+          expect(trackInfo['metadata_version']!['dflt_value'], '1');
+          expect(trackInfo['volume_serial_hex']!['notnull'], 0);
+          expect(trackInfo['file_id_hex']!['notnull'], 0);
+          for (final row in raw.select('SELECT kind FROM library_roots')) {
+            expect(row['kind'], 'music', reason: 'v$version root kind');
+          }
+          for (final row in raw.select(
+            'SELECT content_sha256, metadata_version, volume_serial_hex, '
+            'file_id_hex FROM tracks',
+          )) {
+            expect(row['content_sha256'], isNull, reason: 'v$version');
+            expect(row['metadata_version'], 1, reason: 'v$version');
+            expect(row['volume_serial_hex'], isNull, reason: 'v$version');
+            expect(row['file_id_hex'], isNull, reason: 'v$version');
+          }
+          for (final table in <String>[
+            'upload_settings',
+            'upload_tasks',
+            'cover_stage',
+            'tag_write_jobs',
+          ]) {
+            expect(
+              raw.select('SELECT COUNT(*) AS c FROM $table').single['c'],
+              0,
+              reason: 'v$version $table starts empty',
+            );
+          }
+          // CHECK(id = 1) and the root foreign key are effective after migration.
+          final rootId =
+              raw.select('SELECT id FROM library_roots LIMIT 1').single['id']
+                  as String;
+          expect(
+            () => raw.execute(
+              "INSERT INTO upload_settings (id, root_id, rel_dir, created_at, updated_at) VALUES (2, ?, '', 1, 1)",
+              <Object?>[rootId],
+            ),
+            throwsA(isA<SqliteException>()),
+            reason: 'v$version upload_settings check',
+          );
+          expect(
+            () => raw.execute(
+              "INSERT INTO upload_settings (id, root_id, rel_dir, created_at, updated_at) VALUES (1, 'missing-root', '', 1, 1)",
+            ),
+            throwsA(isA<SqliteException>()),
+            reason: 'v$version upload_settings fk',
+          );
+          raw.execute(
+            "INSERT INTO upload_settings (id, root_id, rel_dir, created_at, updated_at) VALUES (1, ?, '', 1, 1)",
+            <Object?>[rootId],
+          );
+          expect(
+            raw.select('SELECT root_id FROM upload_settings').single['root_id'],
+            rootId,
+          );
+        } finally {
+          raw.dispose();
+        }
+      }
+    },
+  );
+
+  test(
+    'a hand-built v6 database migrates to v7 preserving rows, order, playlists, favorites and recent plays',
+    () async {
+      final ctx = await _buildV6Database();
+      final rootsBefore = _rawRows(
+        ctx.databasePath,
+        'SELECT $_legacyLibraryRootColumns FROM library_roots ORDER BY id',
+      );
+      final tracksBefore = _rawRows(
+        ctx.databasePath,
+        'SELECT $_legacyTrackColumns FROM tracks ORDER BY id',
+      );
+      final otherBefore = <String, List<Map<String, Object?>>>{
+        'scan_runs ORDER BY id': _rawRows(
+          ctx.databasePath,
+          'SELECT * FROM scan_runs ORDER BY id',
+        ),
+        'library_state ORDER BY id': _rawRows(
+          ctx.databasePath,
+          'SELECT * FROM library_state ORDER BY id',
+        ),
+        'playback_state ORDER BY id': _rawRows(
+          ctx.databasePath,
+          'SELECT * FROM playback_state ORDER BY id',
+        ),
+        'playlists ORDER BY id': _rawRows(
+          ctx.databasePath,
+          'SELECT * FROM playlists ORDER BY id',
+        ),
+        'playlist_items ORDER BY playlist_id, position': _rawRows(
+          ctx.databasePath,
+          'SELECT * FROM playlist_items ORDER BY playlist_id, position',
+        ),
+        'favorite_tracks ORDER BY rowid': _rawRows(
+          ctx.databasePath,
+          'SELECT * FROM favorite_tracks ORDER BY rowid',
+        ),
+        'recent_plays ORDER BY rowid': _rawRows(
+          ctx.databasePath,
+          'SELECT * FROM recent_plays ORDER BY rowid',
+        ),
+      };
+
+      final store = await LibraryStore.open(
+        databasePath: ctx.databasePath,
+        coverCacheDir: ctx.coverDir.path,
+      );
+      var closed = false;
+      addTearDown(() async {
+        if (!closed) await store.close();
+      });
+
+      final manual = await store.loadManualOrder();
+      expect(manual.orderRevision, 7);
+      expect(manual.tracks.map((track) => track.id), <String>[
+        _trackZId,
+        _trackAId,
+        _trackBId,
+      ]);
+      final roots = await store.listRoots();
+      expect(roots.map((root) => root.id), <String>[_rootAId, _rootBId]);
+      expect(roots.map((root) => root.kind), <String>[
+        libraryRootKindMusic,
+        libraryRootKindMusic,
+      ]);
+      expect(await store.listRecentTrackIds(), <String>[
+        'unknown-track-id',
+        _trackBId,
+      ]);
+      expect(
+        (await store.listRecentTracks()).map((track) => track.id).toList(),
+        <String>[_trackBId],
+      );
+      expect(await store.listFavoriteTrackIds(), <String>[
+        _trackAId,
+        'unknown-track-id',
+      ]);
+      final playlist = (await store.getPlaylist('playlist-a'))!;
+      expect(playlist.items.map((item) => item.trackId), <String>[
+        _trackAId,
+        _trackBId,
+        'unknown-track-id',
+      ]);
+
+      // v7 columns on migrated rows default without changing the row.
+      final stateA = await store.getTrackFileState(_trackAId);
+      expect(stateA, isNotNull);
+      expect(stateA!.track.id, _trackAId);
+      expect(stateA.track.isMissing, isTrue);
+      expect(stateA.metadataVersion, 1);
+      expect(stateA.contentSha256, isNull);
+      expect(stateA.volumeSerialHex, isNull);
+      expect(stateA.fileIdHex, isNull);
+      final stateZ = await store.getTrackFileState(_trackZId);
+      expect(stateZ!.track.title, '曲 10');
+      expect(stateZ.metadataVersion, 1);
+
+      // Upload settings/tasks start empty and default resolution uses the
+      // earliest-created music root.
+      expect(await store.getUploadSettings(), isNull);
+      expect(await store.listUploadTasks(), isEmpty);
+      final defaultDir = await store.resolveDefaultUploadDir();
+      expect(defaultDir, isNotNull);
+      expect(defaultDir!.rootId, _rootAId);
+      expect(defaultDir.relDir, 'Uploads');
+      expect(defaultDir.needsNewRoot, isFalse);
+      expect(defaultDir.path, p.join(ctx.rootADir.path, 'Uploads'));
+
+      // v7 task storage works on the migrated schema and leaves existing rows
+      // untouched; abort + cleanup return the task tables to empty.
+      final created = await store.createUploadTask(
+        requestId: 'v6-migrated-req',
+        fileName: 'song.mp3',
+        sizeBytes: 32,
+        sha256: _sha256A,
+        destinationRootId: _rootAId,
+        destinationRelDir: 'Uploads',
+        now: DateTime.utc(2027),
+      );
+      expect(created.created, isTrue);
+      expect(created.task.state, UploadTaskState.receiving);
+      expect(
+        created.task.tempRelPath,
+        'Uploads/.personal-music-incoming/${created.task.id}.part',
+      );
+      expect(created.task.sha256, _sha256A);
+      await store.abortUploadTask(
+        created.task.id,
+        now: DateTime.utc(2027, 1, 1, 0, 1),
+      );
+      expect(
+        (await store.getUploadTask(created.task.id))!.state,
+        UploadTaskState.aborted,
+      );
+      expect(await store.deleteUploadTask(created.task.id), isTrue);
+      expect(await store.listUploadTasks(), isEmpty);
+      expect((await store.loadManualOrder()).orderRevision, 7);
+      expect(await store.listFavoriteTrackIds(), <String>[
+        _trackAId,
+        'unknown-track-id',
+      ]);
+
+      await store.close();
+      closed = true;
+
+      final raw = sqlite3.open(ctx.databasePath);
+      try {
+        expect(raw.select('PRAGMA user_version').single['user_version'], 7);
+        final indexes = raw
+            .select("SELECT name FROM sqlite_master WHERE type = 'index'")
+            .map((row) => row['name']! as String)
+            .toSet();
+        expect(
+          indexes,
+          containsAll(<String>[
+            'idx_tracks_size_content',
+            'idx_upload_tasks_state_expires',
+            'idx_cover_stage_expires',
+            'idx_tag_jobs_state_updated',
+            'uq_tag_jobs_active_track',
+          ]),
+        );
+        for (final row in raw.select('SELECT kind FROM library_roots')) {
+          expect(row['kind'], 'music');
+        }
+        for (final row in raw.select(
+          'SELECT content_sha256, metadata_version, volume_serial_hex, '
+          'file_id_hex FROM tracks',
+        )) {
+          expect(row['content_sha256'], isNull);
+          expect(row['metadata_version'], 1);
+          expect(row['volume_serial_hex'], isNull);
+          expect(row['file_id_hex'], isNull);
+        }
+        for (final table in <String>[
+          'upload_settings',
+          'upload_tasks',
+          'cover_stage',
+          'tag_write_jobs',
+        ]) {
+          expect(
+            raw.select('SELECT COUNT(*) AS c FROM $table').single['c'],
+            0,
+            reason: table,
+          );
+        }
+        final recentRows = raw.select(
+          'SELECT track_id, played_at FROM recent_plays ORDER BY rowid',
+        );
+        expect(recentRows.map((row) => row['track_id']).toList(), <String>[
+          _trackBId,
+          'unknown-track-id',
+        ]);
+        final taskFks = raw.select("PRAGMA foreign_key_list('upload_tasks')");
+        expect(taskFks, hasLength(1));
+        expect(taskFks.single['table'], 'library_roots');
+        final settingsFks = raw.select(
+          "PRAGMA foreign_key_list('upload_settings')",
+        );
+        expect(settingsFks, hasLength(1));
+        expect(settingsFks.single['table'], 'library_roots');
+        final jobFks = raw.select("PRAGMA foreign_key_list('tag_write_jobs')");
+        expect(jobFks, hasLength(1));
+        expect(jobFks.single['table'], 'tracks');
+        expect(raw.select("PRAGMA foreign_key_list('cover_stage')"), isEmpty);
+      } finally {
+        raw.dispose();
+      }
+
+      expect(
+        _rawRows(
+          ctx.databasePath,
+          'SELECT $_legacyLibraryRootColumns FROM library_roots ORDER BY id',
+        ),
+        rootsBefore,
+      );
+      expect(
+        _rawRows(
+          ctx.databasePath,
+          'SELECT $_legacyTrackColumns FROM tracks ORDER BY id',
+        ),
+        tracksBefore,
+      );
+      for (final entry in otherBefore.entries) {
+        expect(
+          _rawRows(ctx.databasePath, 'SELECT * FROM ${entry.key}'),
+          entry.value,
+          reason: entry.key,
+        );
+      }
+    },
+  );
 }
