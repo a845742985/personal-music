@@ -26,6 +26,12 @@ jobs:
           dart pub get
           dart analyze
           dart test
+      - name: pm_client
+        working-directory: packages/pm_client
+        run: |
+          dart pub get
+          dart analyze
+          dart test
       - name: pm_domain
         working-directory: packages/pm_domain
         run: |
