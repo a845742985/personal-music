@@ -14,6 +14,7 @@ import 'errors.dart';
 import 'ids.dart';
 import 'models.dart';
 import 'sort_keys.dart';
+import '../tags/tag_write_storage.dart';
 import '../upload/upload_dir_validation.dart';
 import '../upload/upload_models.dart';
 import '../upload/upload_platform.dart';
@@ -2577,6 +2578,17 @@ class LibraryStore {
       );
       return true;
     });
+  }
+
+  /// Runs [action] inside this store's single-writer queue and passes a direct
+  /// storage session for tag write-back. Scans, ingest and upload writes are
+  /// queued behind it, so they cannot observe a half-written tag file. The
+  /// session must not call serialized LibraryStore methods (deadlock); it is
+  /// intended for TagWriteService internals.
+  Future<T> runExclusive<T>(
+    Future<T> Function(TagWriteStoreSession session) action,
+  ) {
+    return _serialized(() => action(TagWriteStoreSession(_db, _coverCache)));
   }
 
   Future<T> _serialized<T>(Future<T> Function() action) {

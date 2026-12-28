@@ -1,8 +1,8 @@
 # pc_core
 
-personal-music 的 PC 端服务（Dart + shelf + drift）。当前包含：**S0-06 服务端探针**（手动 PIN 配对、Bearer token、带 Range 的字节流）、**S1-01 曲库存储/手动扫描/稳定 track ID**、**S1-02 曲库查询/排序/键集分页/定位/手动排序/专辑/路径查找**、**S1-03 离线播放状态持久化**（单行 `playback_state`），**S1-05 歌单持久层**（`playlists` / `playlist_items`，版本冲突与创建请求去重），**S1-06 PC 本地收藏**（`favorite_tracks`）与“曲目所属歌单”查询，以及 **S2-04 封面分级缓存/清理、最近播放（`recent_plays`）与 3000 首性能基线**、**PC9-C 上传状态机/HTTP 五端点/恢复清理**（见文末 PC9-C 章；本包在 PC9-A 后为 drift/SQLite schema v7，见 PC9-A 章；此前各章记录的 v6 为当时状态）；**不含 UI、Android 客户端或音频解码**；队列/四模式/重启恢复的播放器实现在 `packages/pm_domain` 与 `apps/pc`（本包只提供 schema v6 的曲库/播放状态/歌单/本地收藏/最近播放持久化 API 与封面缓存，不含歌单 HTTP 路由、If-Match/412 映射、收藏/最近 UI、“添加到歌单”选择器或封面 HTTP 路由）。
+personal-music 的 PC 端服务（Dart + shelf + drift）。当前包含：**S0-06 服务端探针**（手动 PIN 配对、Bearer token、带 Range 的字节流）、**S1-01 曲库存储/手动扫描/稳定 track ID**、**S1-02 曲库查询/排序/键集分页/定位/手动排序/专辑/路径查找**、**S1-03 离线播放状态持久化**（单行 `playback_state`），**S1-05 歌单持久层**（`playlists` / `playlist_items`，版本冲突与创建请求去重），**S1-06 PC 本地收藏**（`favorite_tracks`）与“曲目所属歌单”查询，以及 **S2-04 封面分级缓存/清理、最近播放（`recent_plays`）与 3000 首性能基线**、**PC9-C 上传状态机/HTTP 五端点/恢复清理**、**WB-A 标签写回服务（平台接口/状态机/恢复/封面暂存）**（见文末 PC9-C 与 WB-A 章；本包在 PC9-A 后为 drift/SQLite schema v7，见 PC9-A 章；此前各章记录的 v6 为当时状态）；**不含 UI、Android 客户端或音频解码**；队列/四模式/重启恢复的播放器实现在 `packages/pm_domain` 与 `apps/pc`（本包只提供 schema v6 的曲库/播放状态/歌单/本地收藏/最近播放持久化 API 与封面缓存，不含歌单 HTTP 路由、If-Match/412 映射、收藏/最近 UI、“添加到歌单”选择器或封面 HTTP 路由）。
 
-> 状态：S0-06 服务端探针与 S1-01 的 Dart 曲库模块已实现并通过本机测试。lead 已在本目录之外接入 `apps/pc`（FRB 元数据、SQLite/LibraryPage、120 文件派生测试库）并判定 **S1-01 功能通过（带素材/身份限制）**，详见 [PC 曲库 S1-01 验证](../../docs/evidence/2026-12-25-pc-library-s1-01.md)。**不代表 S0-06、真实个人曲库 100+ 首使用或 S0/S1 全部验收通过**；Android 真机播放、局域网/防火墙仍未验证，真实用户曲库与其余 S1 功能未完成。S1-02 的 Dart 侧 schema v2 与查询/排序/键集分页/定位/手动排序/专辑/路径查找已实现并通过本机测试（36 项新测试，当前共 153 tests，见下方 S1-02 章节）。lead 已在 `apps/pc` 接入 HomeShell/AllSongsPage/LibraryHomeView、排序偏好与真实单曲播放，并完成 5 项新 Windows 集成测试（整套 11 项通过）与 120 文件真实录音派生库查询验证，判定 **S1-02 功能通过（带范围限制）**，详见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。不代表真实用户曲库日常使用（S1-07）或 S1 全部通过；本轮 UI/FRB 集成后的验证状态以该证据为准。S1-03 的 schema v3/`playback_state` 已在 `apps/pc` 的 `PlaybackController` 中接入（队列/当前/进度/模式/音量持久化、暂停态重启恢复），lead 判定 **S1-03 功能通过（带范围限制）**，详见 [PC 播放队列 S1-03 验证](../../docs/evidence/2026-12-25-pc-playback-s1-03.md)。本包只负责持久化 API；队列/四模式/UI 的测试与范围限制以该证据为准。S1-05 的 Dart 侧歌单持久层已实现并通过本机测试（新增 28 项：26 个歌单行为测试 + 1 个 schema + 1 个迁移；当前共 196 tests，见下方 S1-05 章节）。本包不包含歌单 HTTP 路由/412 映射与 UI 接入；歌单功能的端到端验收与范围限制以 lead 后续的集成与证据为准，不能由本包测试推断 S1-05 已验收。lead 随后已在 `apps/pc` 接入 UI 并判定 **S1-05 功能通过（带范围限制）**，详见 [PC 歌单 S1-05 验证](../../docs/evidence/2026-12-25-pc-playlists-s1-05.md)。S1-06 的 Dart 侧 PC 本地收藏（`favorite_tracks`）与 `playlistIdsContainingTrack` 已实现并通过本机测试（新增 13 项：`favorites_test.dart` 11 + schema 1 + 迁移 1；当时共 **209 tests**，见下方 S1-06 章节）；本包不包含收藏 UI（心形按钮/收藏页）或“添加到歌单”选择器，S1-06 的端到端验收以 lead 后续的集成与证据为准，不能由本包测试推断 S1-06 已验收。lead 随后已在 `apps/pc` 接入 收藏控制器/心形（Now Playing、PlayerBar、AllSongs、Playlist 行同步）、正在播放页与“添加到歌单”弹层，并判定 **S1-06 功能通过（带范围限制）**，详见 [PC 播放页心形与＋号 S1-06 验证](../../docs/evidence/2026-12-25-pc-now-playing-s1-06.md)；本包测试仍不推断 UI/端到端已验收。**S2-04（本包部分）** 已实现封面 128/256/512 分级缓存与未引用清理、schema v6 最近播放 Store API、3000 首性能基线与证据 JSON（见下方 S2-04 章节；QA 修订后当前共 **228 tests**）；本包不包含 `apps/pc` 的收藏/最近页与封面 UI 接入，不单独声称 S2-04 或 S2 验收通过。（PC9-A 后当前为 schema v7、共 **275 tests**，见文末 PC9-A 章。**PC9-C 后当前共 359 tests**：新增 UploadService/HTTP/恢复清理 84 项，`apiVersion` 升为 `s2-05`，见文末 PC9-C 章。）
+> 状态：S0-06 服务端探针与 S1-01 的 Dart 曲库模块已实现并通过本机测试。lead 已在本目录之外接入 `apps/pc`（FRB 元数据、SQLite/LibraryPage、120 文件派生测试库）并判定 **S1-01 功能通过（带素材/身份限制）**，详见 [PC 曲库 S1-01 验证](../../docs/evidence/2026-12-25-pc-library-s1-01.md)。**不代表 S0-06、真实个人曲库 100+ 首使用或 S0/S1 全部验收通过**；Android 真机播放、局域网/防火墙仍未验证，真实用户曲库与其余 S1 功能未完成。S1-02 的 Dart 侧 schema v2 与查询/排序/键集分页/定位/手动排序/专辑/路径查找已实现并通过本机测试（36 项新测试，当前共 153 tests，见下方 S1-02 章节）。lead 已在 `apps/pc` 接入 HomeShell/AllSongsPage/LibraryHomeView、排序偏好与真实单曲播放，并完成 5 项新 Windows 集成测试（整套 11 项通过）与 120 文件真实录音派生库查询验证，判定 **S1-02 功能通过（带范围限制）**，详见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。不代表真实用户曲库日常使用（S1-07）或 S1 全部通过；本轮 UI/FRB 集成后的验证状态以该证据为准。S1-03 的 schema v3/`playback_state` 已在 `apps/pc` 的 `PlaybackController` 中接入（队列/当前/进度/模式/音量持久化、暂停态重启恢复），lead 判定 **S1-03 功能通过（带范围限制）**，详见 [PC 播放队列 S1-03 验证](../../docs/evidence/2026-12-25-pc-playback-s1-03.md)。本包只负责持久化 API；队列/四模式/UI 的测试与范围限制以该证据为准。S1-05 的 Dart 侧歌单持久层已实现并通过本机测试（新增 28 项：26 个歌单行为测试 + 1 个 schema + 1 个迁移；当前共 196 tests，见下方 S1-05 章节）。本包不包含歌单 HTTP 路由/412 映射与 UI 接入；歌单功能的端到端验收与范围限制以 lead 后续的集成与证据为准，不能由本包测试推断 S1-05 已验收。lead 随后已在 `apps/pc` 接入 UI 并判定 **S1-05 功能通过（带范围限制）**，详见 [PC 歌单 S1-05 验证](../../docs/evidence/2026-12-25-pc-playlists-s1-05.md)。S1-06 的 Dart 侧 PC 本地收藏（`favorite_tracks`）与 `playlistIdsContainingTrack` 已实现并通过本机测试（新增 13 项：`favorites_test.dart` 11 + schema 1 + 迁移 1；当时共 **209 tests**，见下方 S1-06 章节）；本包不包含收藏 UI（心形按钮/收藏页）或“添加到歌单”选择器，S1-06 的端到端验收以 lead 后续的集成与证据为准，不能由本包测试推断 S1-06 已验收。lead 随后已在 `apps/pc` 接入 收藏控制器/心形（Now Playing、PlayerBar、AllSongs、Playlist 行同步）、正在播放页与“添加到歌单”弹层，并判定 **S1-06 功能通过（带范围限制）**，详见 [PC 播放页心形与＋号 S1-06 验证](../../docs/evidence/2026-12-25-pc-now-playing-s1-06.md)；本包测试仍不推断 UI/端到端已验收。**S2-04（本包部分）** 已实现封面 128/256/512 分级缓存与未引用清理、schema v6 最近播放 Store API、3000 首性能基线与证据 JSON（见下方 S2-04 章节；QA 修订后当前共 **228 tests**）；本包不包含 `apps/pc` 的收藏/最近页与封面 UI 接入，不单独声称 S2-04 或 S2 验收通过。（PC9-A 后当前为 schema v7、共 **275 tests**，见文末 PC9-A 章。**PC9-C 后当前共 359 tests**（新增 UploadService/HTTP/恢复清理 84 项，`apiVersion` 升为 `s2-05`），**WB-A 后当前共 465 tests**（新增标签写回服务 106 项），见文末 PC9-C 与 WB-A 章。）
 
 ## 运行
 
@@ -1057,4 +1057,181 @@ dart format lib test; dart analyze; dart test -r compact
 - **FRB**：`inspectUpload` 目前按路径扩展名；本兼容方案不需要改 FRB 即可工作。若未来给 Rust `inspect_upload` 增加显式期望扩展名/忽略扩展名参数或让适配器支持 `.part` 内容探测，请同步通知 pc_core 收紧 fallback（例如仅在 temp 探测接受时走原设计，或直接比较 `detectedFormat` 与 task 扩展名）；`FileIdentity` 必须 16/32 小写 hex 或 null；`sha256File` 必须流式。
 - **S3-02**：在 `apps/pc` 内嵌 `PcCoreServer` 时注入已组装好的 `UploadService`（`LibraryStore.open(..., uploadPlatform: FrbUploadPlatform(), ...)` + `AudioMetadataReader` + `UploadWriteProbe`）；`start()` 会自动 `recoverAndCleanup()`（重复调用幂等）；上传路由与现有 info/pair/stream 共用同一 server/端口；远端地址策略用默认 shelf_io `connection_info`（绑定 0.0.0.0 时仅私网/链路本地可上传）；恢复顺序建议 `LibraryStore.open` → `UploadService.recoverAndCleanup` → 允许 HTTP/扫描；token 仍仅内存，PC 重启后需重新配对，任务/临时文件保留。
 - **WB（S4-03）**：写回成功后更新 `content_sha256`/身份/版本，与上传懒查重/回填共享同一列；`cleanup` 不删除任何 tracks/媒体文件。
+
+## WB-A 标签写回服务：平台接口、状态机、恢复与封面暂存（2026-12-28）
+
+本章实现设计 §5（tag write-back design）的 Dart 侧全部服务逻辑：`lib/src/tags/`（模型/异常、平台抽象、存储会话、`TagWriteService`）。不使用真实曲库/真实音频文件；文件原语和 lofty 由注入的 `TagWritePlatform` 提供，测试用真实临时文件 + 假平台。`apps/pc`、`native/rust_core`、`upload/*` 业务文件、HTTP 与 UI 未改。
+
+### 交付文件
+
+- `lib/src/tags/tag_write_models.dart`：字段白名单/三态规范化、请求/快照/能力/结果 DTO、异常、稳定错误码、指纹/字段 JSON。
+- `lib/src/tags/tag_write_platform.dart`：`TagWritePlatform` 抽象 + `TagWritePlatformException`。
+- `lib/src/tags/tag_write_storage.dart`：`TagWriteStoreSession`（直接读写 tag 表/tracks/cover_stage、原子认领 stage、条件提交 finalizing、终态清理、封面缓存物化）。
+- `lib/src/tags/tag_write_service.dart`：`TagWriteService`（apply 状态机、recover、封面暂存、清理、路径/指纹/身份校验）。
+- `lib/src/library/library_store.dart`：只新增 `runExclusive<T>(Future<T> Function(TagWriteStoreSession))`（11 行方法 + 1 行 import，保留 PC9-C 的 `repairUploadTaskOffset`/`updateUploadTaskMergingTarget` 等方法）。
+- `lib/pc_core.dart`：导出 4 个 tags 文件。
+- `test/tags/`：`tag_write_test_utils.dart` + 5 个测试文件（106 项）。
+- 文档：本章 + `docs/evidence/2026-12-28-wb-a-tag-service.md`。
+
+### 实现决策与设计偏离（集成前必读）
+
+1. **全局串行而非按 track 并行**：`apply` 从读版本/原文件指纹到 DB 提交和清理全程持有 `LibraryStore` 写队列（`runExclusive` → `_serialized`）。扫描/入库/上传写入因此不能与写回交错；不同曲目也先串行（设计允许“图简单先全局串行”）。`editSnapshot` 不持写队列：一次 `getTrackFileState` 读字段+版本，再单独读 capabilities。
+2. **校验顺序**：请求形状/字段 → requestId 查重（幂等先于当前状态校验，故已完成任务的 stage 已删也能重放）→ 同曲目未决任务恢复/TRACK_BUSY → 新请求的 stage 校验（存在/未过期/未认领/文件哈希）→ 412（附最新快照）→ 路径边界 → 能力 → 文件指纹 → 空间/同卷 → 原文件哈希 → 原子插入 job + 认领 stage。设计 §5.3 第 1 步的“track 可写能力”实际在 412 之后才查，以便 412 总能返回带真实能力的快照。
+3. **新增异常/API**：增加了 `TagWriteNotFoundException`（`TRACK_NOT_FOUND`，HTTP 应为 404）、`cleanupTerminalJobs({DateTime? now})`、`TagWriteResult { snapshot, replayed }`、`TagWriteService.jobIdGenerator`（测试固定 jobId 用）、新的 409 冲突码 `COVER_STAGE_IN_USE`（stage 已被其他 job 认领）。设计给出的 5 类异常均保留；`TagWriteConflictException` 另有可选 `reason`（例如 `ENCODING_SUSPECTED`/`FIELD_NOT_WRITABLE:artist`）。
+4. **stage 生命周期**：预替换失败（写 temp/回读/替换前复核失败）**释放** stage（`claimed_by_job_id=NULL`，可在 TTL 内复用）；进入 ReplaceFileW 后的终态失败/rolled_back/completed **删除**本 job 认领的 stage 行与文件。stage 与 job 在同一 SQLite 事务里“插入 job + 条件认领 stage”，claim 失败整事务回滚；不会出现 job 未建却 stage 已被认领。
+5. **preparing 且目标已==written**：正常 apply 在 ReplaceFileW 之前必然已持久化 `replacing` + `written_sha256`，因此该状态只会来自异常/旧 journal。恢复时仅当 journal 里已有 `written_sha256` 且目标哈希匹配、backup 匹配原始时才先把 job 置 `replacing` 再前滚；否则按“未知目标 + 原 backup”回滚，无有效 backup 标 ambiguous。**不会把任意新目标内容当成 written 接受**。
+6. **replacing 且目标==written**：backup 不存在也允许前滚（target 已完整验证）；若 backup 存在但不等同原始哈希/身份，则在前滚 DB 提交前标 ambiguous，不删任何文件。目标未知/缺失 + 有效原 backup → 立即置 `rolling_back` 并回滚；无有效 backup → 保留 target/backup/temp 全部文件、回 `replacing` + ambiguous。
+7. **清理前验证**：completed 前重新流式校验 target hash（+ 若记录则最终身份）、先验证 backup 是否原始，再删 temp/backup/stage。backup 只有哈希（+记录的身份）证明等于原始才删；未知/篡改 backup 永远保留。completed 前 stage 清理失败也会保持 `finalizing` + ambiguous（strict），不把未清理干净的任务报成功。
+8. **终态自动清理**：`completed/rolled_back/failed` 行只清理 own temp、经原始证明的 backup、本 job 认领的 stage；不动 target/tracks。对 `failed/rolled_back` 也清理“已验证为原始”的 backup（比 §5.4 表的字面稍宽，但满足“不可证明不删”的安全前提）。终端行保留 7 天（按 `terminal_at`，缺失时 `updated_at`），由 `recover`/`cleanupTerminalJobs` 删除；非终态行绝不按时间删除。
+9. **路径安全（P2-3）**：journal 只存 root_id + root 相对 posix target + 由 jobId 派生的 `.pm-writeback-<jobId>.tmp/.bak`；恢复/apply 都重新查 root，`probeDirectory` 取 canonical root/parent，要求 `canonicalParent == canonicalRoot/相对目录` 且在 canonical root 内；root 或 parent 的 `isReparsePoint` 为真即拒绝（比“解析后仍等于预期”更严格，junction 根也只能 fail-closed）；target/temp/backup 若本身是链接拒绝操作。任一校验失败：非终态只写 `error_code=RECOVERY_AMBIGUOUS`，不移动/删除任何文件；终态跳过文件操作。
+10. **同卷（P2-1）**：apply 前用 parent 目录与 target 的 `fileIdentity` 卷序列号比较；不同卷抛 `CROSS_VOLUME`（在创建 job/temp 之前）。若平台暂时取不到身份，则依赖“temp/backup 必与 target 同目录”的结构保证；不依赖 ReplaceFileW 返回 17/1175。
+11. **身份（P3-1）**：按设计 §5.3 第 4 步，DB 已记录身份时比较实时 `FILE_ID_INFO`，无身份时用 size/mtime 降级；§5.3 第 7 步（替换前）始终再比 preflight 记录的原身份/大小/mtime。前滚 completed 前用 journal 的 `final_*` 身份比对；回滚完成前用 `original_*` 身份比对；无身份文件系统退化为内容哈希。身份不符保持 finalizing/replacing 或 rolling_back + ambiguous，不清理 backup。
+12. **字段值不做隐式裁剪**：title/artist/album/genre 精确写入请求值（仅拒绝空/纯空白/控制字符/超长），因此 title 前后空格会保留在文件与 DB；现有扫描 `_resolveTitle` 会 trim title，带前后空格的 title 在下一次真实扫描后可能触发 metadata_version+1。HTTP/UI 应在提交前 trim title（本任务不改扫描/契约）。
+
+### 公共 API（精确签名）
+
+```dart
+class TagWriteService {
+  TagWriteService({
+    required LibraryStore store,
+    required TagWritePlatform platform,
+    required String coverStageDir,
+    DateTime Function()? clock,
+    String Function()? jobIdGenerator, // 测试/注入用，默认 UUIDv4
+  });
+  final String coverStageDir; // 规范化绝对路径
+  Future<TrackEditSnapshot> editSnapshot(String trackId);
+  Future<TagWriteResult> apply(TagWriteRequest request);
+  Future<CoverStageInfo> stageCover(Uint8List bytes, String contentType);
+  Future<void> recover();
+  Future<void> cleanupCoverStages();
+  Future<int> cleanupTerminalJobs({DateTime? now});
+}
+```
+
+- `TagWriteRequest { requestId, trackId, baseVersion, Map<String,String?> fields, TagCoverAction coverAction = keep, String? coverStageId }`。fields 三态：缺 key=不改、null=清空、值为规范文本（year 1000..9999、trackNumber 1..9999，均无前导零）。
+- `TagWriteResult { TrackEditSnapshot snapshot; bool replayed }`；`replayed` 仅在命中已完成 job 的重放时为 true。
+- `TrackEditSnapshot { trackId, metadataVersion, fields{title/artist/album/genre/year/trackNumber}, coverSha256, capabilities }`。
+- `TagCapabilities`（别名 `TagCapabilitiesView`）：`readable/writable/playable/format/reason/encodingStatus/encodingSuspiciousFrames/coverWritable/coverReason/fields`；编码状态字符串按 WB-B 传递（如 `clean`/`suspected_gbk`/`invalid_utf8`/`unknown`/`unverified`），服务不二次解释。
+- `CoverStageInfo { stageId, sha256, mime='image/jpeg', sizeBytes, expiresAt }`。
+- 平台：`TagWritePlatform` 方法 `capabilities(path)`、`writeTemp(sourcePath, tempPath, TagFieldChanges changes, TagCoverWrite cover)`、`readWrittenCover(path)`、`sha256File(path)`、`fileIdentity(path)`、`freeBytes(path)`、`probeDirectory(path)`、`replaceTarget(targetPath, tempPath, backupPath)`、`rollback(backupPath, targetPath)`。`TagCoverWrite.keep()/remove()/set(path)`；`TagWriteTempResult { writtenSha256, sizeBytes, format, changedFields, coverAction }`；`TagReplaceOutcome { succeeded, win32Code, hresult }`。`TagWritePlatformException { code, message?, osCode? }`；`message` 不得含完整路径/标签原文/封面字节。
+
+### 字段、封面与临时文件校验
+
+- 白名单只有 `title/artist/album/genre/year/trackNumber`；title/artist/album ≤512 Unicode scalar，genre ≤255；禁止空/纯空白、C0/C1 控制字符；year 规范十进制 1000..9999；trackNumber 1..9999。清空用 `null`；title 清空后 DB 回退为相对路径去扩展名（与扫描一致）。
+- `changeFields`/`coverAction` 全程校验：`set` 必须有合法 UUIDv4 stageId；keep/remove 不允许 stageId；fields 为空且 keep 视为无改动。请求 fingerprint 是 trackId + baseVersion + 规范化 fields + cover action + stageId(set) 的 SHA-256。
+- `stageCover`：Content-Type 仅 `image/jpeg`/`image/png`/`image/webp`（允许参数）；原始 ≤10 MiB；`package:image` 解码、`bakeOrientation`、清空 EXIF、最长边 ≤4096（单边 copyResize 保持比例）、JPEG q85、输出 ≤5 MiB。生成自己的 UUIDv4 stageId、`<stageId>.jpg`、sha256、TTL 2 小时；写文件用临时同名 + rename，DB 插入失败删文件。失败（类型/空/解码/尺寸上限）在落盘前抛出。
+- `writeTemp` 返回后独立校验：written sha 合法、size>0、changedFields 集合等于请求 keys、coverAction 等于请求动作、temp 为常规文件且大小/独立流式 sha 等于结果、set 时回读封面 hash==stage hash、remove 时回读封面为 null（keep 依赖 native 回读，不重复校验以防多图片选图差异）。随后 set 把 stage JPEG 写入 `CoverCache`（内容寻址 + 128/256/512 派生）。
+- 临时/备份名必须是 `.pm-writeback-<jobId>.tmp/.bak`；apply 新建 job 前要求这两个路径都不存在；恢复时允许本 job 的残留 temp。
+
+### apply 状态机
+
+1. 形状校验（requestId 8–64 `[A-Za-z0-9_-]`、trackId/baseVersion、fields、cover/stage 组合）。
+2. 幂等：`findJobByRequestId`；指纹不同 → 409 `REQUEST_ID_CONFLICT`；completed → 返回当前 snapshot（`replayed=true`，不再 +1/不写）；failed/rolled_back → 按存储的 `error_code` 抛对应类型；非终态 → 先恢复该 job 再决定。
+3. 同曲目其他未决 job → 先恢复；仍非终态 → 409 `TRACK_BUSY`。
+4. 新请求 stage 校验；track 存在；版本比对 → 412 `StaleVersionException(current)`（不建 job、不认领/删 stage）。
+5. 生成 jobId，校验路径边界、target 是常规文件、temp/backup 不存在、能力（409 `NOT_WRITABLE` + reason）、DB 指纹（身份/大小 mtime）、同卷、空间（`freeBytes < size + 64 MiB` → 507 `DISK_FULL`）、原文件流式 sha/身份。
+6. 单事务插入 `preparing` job + 原子认领 stage（`claimed_by_job_id` 为空且未过期）。
+7. `writeTemp` → 独立校验 → 封面缓存物化 → 替换前复核版本/原文件身份大小 mtime → 更新 job `replacing`（written_sha/cover_sha）；失败在此前则删 temp、释放 stage、job `failed`，原文件/DB 不变。
+8. `replaceTarget` 返回码仅用作诊断；重读 target hash+身份（有身份则必取）与 original/written 比对：
+   - ==written → 前滚；
+   - ==original → 清 temp、按证明删 backup、清 stage、job `failed`（错误码由返回码映射/`REPLACE_FAILED`）；原文件/DB 不变；
+   - 缺失/未知 + backup==original → 先持久化 `rolling_back` 再回滚；回滚失败保持 `rolling_back`；
+   - 缺失/未知 + 无有效 backup → 保留全部文件，job `replacing` + `RECOVERY_AMBIGUOUS`。
+9. 前滚：重读 target hash；backup 若在必须证明 original；确保封面缓存（set 缺失时从仍存在的 stage 重新物化）；在同一 SQLite 事务条件更新 tracks（`id + metadata_version = baseVersion`）→ 字段/排序键/search_text/title 回退/封面字段/metadata_version+1/size/mtime/身份/content_sha256/updated_at/last_seen_at，并把 job 置 `finalizing` + final 身份 + recovered 标记；条件更新 0 行 → 回滚事务，job `replacing`/`finalizing` + ambiguous，不覆盖 DB、不清 backup。
+10. 清理：验证 target hash+最终身份 → 验证 backup 原始 → 删 temp → 删 backup → 删 stage（strict）→ job `completed`。任一步失败保持 `finalizing` + `RECOVERY_AMBIGUOUS`，不报成功。
+11. 返回新快照（沿用本次已读 capabilities）；`apply` 结束后在写队列外 best-effort 调 `pruneUnreferencedCovers`（失败不影响结果）。
+
+### recover 与清理矩阵
+
+`recover()` 一次持写队列，按 `created_at,id` 依次处理所有行，再清理 stage 与 7 天前终态行；单行异常被捕获并标 ambiguous，不阻断其他行。核心判定：
+
+| 当前 state | 目标/备份事实 | 动作 |
+| --- | --- | --- |
+| malformed（未知 state、坏 JSON、字段/名称/哈希非法、路径越界/重解析/缺根） | 任意 | 非终态只写 `RECOVERY_AMBIGUOUS`，不移动/删除；终态跳过文件操作 |
+| preparing | target==original | 有未知 backup 则 ambiguous 保留全部；否则删 temp、按证明删 backup/stage、`failed WRITE_INTERRUPTED` |
+| preparing | target==written（journal 有 written_sha）且 backup==original | 先置 `replacing` 再前滚（无 written_sha 或 backup 无效则按未知处理/ambiguous） |
+| preparing | target 未知/缺失 + backup==original | 先置 `rolling_back` 再回滚，成功后 `rolled_back REPLACE_FAILED` |
+| replacing | target==written，backup 缺失或==original | 前滚；backup 在但不==original → ambiguous（不提交、不删） |
+| replacing | target==written，DB 已是 targetVersion 且 content_sha256==written | 异常 normalize：置 `finalizing`，只做清理并 completed（不再改 tracks） |
+| replacing | target==original | 按证明清理后 `failed REPLACE_FAILED`（未知 backup → ambiguous） |
+| replacing | target 缺失/未知 + backup==original | `rolling_back` → 回滚 → `rolled_back REPLACE_FAILED` |
+| replacing | target 缺失/未知 + 无有效 backup | 保留全部文件，`replacing` + ambiguous |
+| rolling_back | DB 版本不是 baseVersion | ambiguous，不动文件 |
+| rolling_back | target==original | 清理 temp/按证明删 backup/stage → `rolled_back`（即使 backup 已消失） |
+| rolling_back | backup==original | 调 `rollback(backup, target)`；成功后验证 target==original+身份；失败保持 `rolling_back`；成功后清理并 `rolled_back` |
+| rolling_back | backup 缺失/未证明 original 且 target 非原始 | ambiguous 保留文件 |
+| finalizing | DB 已是 targetVersion 且 content_sha==written；target==written + 最终身份匹配；backup 缺失/==original | 清理 temp/backup/stage → `completed`；任一不符/备份未知 → ambiguous 保留全部 |
+| completed/rolled_back/failed | 路径验证通过 | 不动 target/DB；删 own temp、仅经原始证明的 backup、本 job 认领的 stage；状态不变 |
+| 终态行 | `terminal_at`（缺失用 `updated_at`）< now-7d | 删除 job 行（不动文件）；非终态永不按时间删 |
+
+- `rolling_back` 在每次移动前先持久化；移动后即使进程被杀，重跑会走“target==original”分支完成，不会被降级为 failed（P2-2）。
+- `error_code` 中的 `STALE_VERSION` 重放时重新取当前快照抛 412；`WRITE_INTERRUPTED`/`RECOVERY_AMBIGUOUS`/平台错误码重放抛 `TagWriteIoException` 或相应 validation/conflict；同一 requestId 失败任务不重做。
+- `cleanupCoverStages` 清理：未认领且 `now >= expires_at`、owner 已终态/不存在的已认领 stage、stage 目录内无 DB 行的 `<uuid>.jpg` 与超过 2 小时的 `<uuid>.jpg.tmp`；不跟随链接、不进入子目录、非 UUID 文件不动；`relPath` 不是 `<id>.jpg`/含分隔符/在目录外/非 JPEG mime 的行不删文件也不删行。`recover` 内也会跑同一清理。
+- `cleanupTerminalJobs` 只删终端行；`recover` 默认也会做 7 天清理。
+
+### 错误码 / HTTP 映射建议（WB-C/D）
+
+服务不返回 HTTP 状态；建议映射：
+
+| 异常 / 条件 | 建议 HTTP |
+| --- | --- |
+| `StaleVersionException` | 412，body 含 `current` 快照 |
+| `TagWriteNotFoundException` / `TRACK_NOT_FOUND` | 404 |
+| `TagWriteConflictException`：`REQUEST_ID_CONFLICT`/`TRACK_BUSY`/`TRACK_CHANGED_EXTERNALLY`/`NOT_WRITABLE`/`COVER_STAGE_IN_USE` | 409，body code + 可选 reason |
+| `TagWriteValidationException`：`INVALID_FIELDS`/`COVER_INVALID` | 422；`COVER_TOO_LARGE` → 413；`UNSUPPORTED_COVER` → 415（stage 上传） |
+| `CoverStageExpiredException` | 410 `COVER_STAGE_EXPIRED` |
+| `TagWriteIoException`：`DISK_FULL` | 507 |
+| `TagWriteIoException` 其他（`ACCESS_DENIED`/`FS_ERROR`/`COPY_FAILED`/`TAG_WRITE_FAILED`/`READBACK_MISMATCH`/`REPLACE_FAILED`/`CROSS_VOLUME`/`RECOVERY_AMBIGUOUS`…） | 500（可按 UI 需要区分 code） |
+
+平台 capability 错误码 `TRACK_MISSING/UNSUPPORTED_FORMAT/FORMAT_NOT_WRITABLE/ENCODING_SUSPECTED/ENCODING_UNVERIFIED/SHARED_FILE_READONLY` 在 apply 能力检查统一成 `NOT_WRITABLE` + `reason=平台码`；在 `writeTemp` 返回同样的 capability 码也走 `NOT_WRITABLE`。其余平台码 / `TagWritePlatformException` 转为 `TagWriteIoException(code)`。`editSnapshot` 不抛 capability 异常，而是返回不可用能力视图（reason=平台码/`FS_ERROR`）。
+
+### 平台适配（FRB）与 WB-C/D 接入点
+
+- **FRB 适配器（另任务）** 实现 `TagWritePlatform`：`capabilities` ← `tagCapabilities(path)`（`TagCapabilitiesDto` + `TagEncodingReportDto`，注意 `capabilities` 可能返回 `value=null,error`，转 `TagWritePlatformException`）；`writeTemp` ← `tagWriteTemp(source,temp,changes,cover)`，把 `TagFieldChanges` 映射为 WB FRB 的 `TagChangesInput`（title..track_number 与 changedFields 标志；set 时 cover path 传 stage 绝对路径）；`readWrittenCover` ← `readCover`/`readWrittenCover`（返回字节或 null）；`replaceTarget` ← `tagReplace` 的 `TagReplaceResult`（outcome 的 `FsReplaceOutcome` → `TagReplaceOutcome`；`error` → 平台异常）；`rollback` ← `tagRollback`；`sha256File/fileIdentity/freeBytes/probeDirectory` 用 fs_ops/FRB 对应流式 SHA、`FILE_ID_INFO`（16/32 小写 hex 或 null）、卷空闲字节和目录探针（`isReparsePoint`/`canonicalPath` 要真实）。**不要**在 adapter 里吞掉 ACCESS_DENIED/SHARED 等码。
+- **WB-C（HTTP 集成）**：启动时在打开 LibraryStore 后注入 `TagWriteService` 并调用 `recover()`（幂等；随后再启动扫描）；封面暂存目录放在应用数据目录（非曲库）；`POST /api/covers/stage` 做 Content-Type/大小前置检查后调用 `stageCover`（`415/413/422` 映射）；`PATCH /api/tracks/<id>/edit` 用 `If-Match` 作 baseVersion、`Idempotency-Key` 作 requestId（8–64 安全字符；否则 422）；412 写回 `current`；`GET edit` 用 `editSnapshot` 的 capabilities 序列化为约定 shape（encoding 状态从平铺字段重组）；编辑成功后用返回快照/重查刷新 UI；失败保留 App 草稿。不额外写 tracks/标签；所有标签写回必须走本服务。
+- **WB-D（PC 编辑 UI）**：依赖 `editSnapshot` 的 capabilities/fields/version 和 `apply` 错误类型；保存成功后重新拉列表/专辑/搜索（或至少用返回快照更新行）；封面 set 先 stage 再 PATCH，keep/remove 不带 stage；412 更新本地快照并提示重载，409 `TRACK_CHANGED_EXTERNALLY` 提示重扫，`NOT_WRITABLE` 按 reason 展示只读/编码可疑/字段不可写；507 显示空间不足；不要自行生成 requestId 冲突或重试 failed 同 requestId。
+- **扫描/上传**：继续通过 LibraryStore 写队列；`recover`/`apply` 均不调用会重入队列的 store 方法（除队列外 `pruneUnreferencedCovers`）。外部直接改文件后请先用扫描更新 DB（version+1/content_sha=null/身份清空），再允许写回。
+
+### store / DB 增量
+
+- `LibraryStore.runExclusive<T>(Future<T> Function(TagWriteStoreSession))`：在 `_serialized` 内构造 session；回调必须把它当“短事务 DSL”，不要在回调内调用 `getTrack/listTracks/rescanRoot/pruneUnreferencedCovers` 等序列化方法（会死锁）。
+- `TagWriteStoreSession` 公共方法：`readTrackRow/readRootRow/findJobByRequestId/findJobById/listAllJobs/findActiveJobForTrack`、`readCoverStage/listCoverStages/listCoverStagesClaimedByJob/insertCoverStage/deleteCoverStage/releaseCoverStage`、`insertJobClaimingStage`、`setJobReplacing`（可选 `markRecovered`）、`setJobRollingBack`、`setJobError`（非终态任意 state，含未知 state）、`setJobFailed`、`setJobRolledBack`、`markJobFinalizing`、`commitFinalizing`、`setJobCompleted`、`deleteTerminalJobsBefore`、`hasCachedCover`、`storeCover`（返回 `StoredCover?`）、`coverCacheDir`。
+- `commitFinalizing` 是唯一更新 tracks 的入口：条件 `id+metadata_version=baseVersion` 更新 + job `replacing→finalizing` 同一 SQLite 事务；任何一行失败整事务回滚。没有修改 `app_database.dart/.g.dart` schema（使用 PC9-A 的 v7 `tag_write_jobs/cover_stage`）。
+
+### 测试与命令
+
+新增 **106** 项（`test/tags/`，全部使用真实临时 DB/文件 + 假平台，无真实曲库）：
+
+| 文件 | 项数 | 内容 |
+| --- | --- | --- |
+| `tag_write_models_test.dart` | 10 | 字段三态/边界/控制字符/数字规范、requestId/UUID/sha、指纹、字段 JSON、cover wire |
+| `tag_write_service_test.dart` | 28 | editSnapshot、正常文本/清空/title 回退、sort/search、rescan unchanged、content_sha、扫描排队、封面 set/keep/remove/共享不 prune、412、能力门禁、外部改/文件缺失/跨卷/空间/备份或 temp 存在、替换前外部改、幂等重放/冲突/失败重放、并发同 baseVersion（一成功一 412）、并发同 requestId、未决 job TRACK_BUSY、收藏/歌单/手动顺序/最近/播放队列不变 |
+| `tag_write_failure_test.dart` | 24 | writeTemp 各码/验证码/能力码/写后失败/通用异常、结果错配（hash/fields/cover/size/缺 temp）、回读封面错、独立 temp sha 失败、原文件 sha 失败、ReplaceFileW 失败码 5/32/17/1175/1176/1177/183/0、成功返回但未替换、抛异常但目标已写、rollback 各分支、替换后 target sha 读失败回滚、清理失败 finalizing 恢复、P3-1 final 身份不符、SQLite 触发器提交失败恢复、版本竞争 |
+| `tag_write_recovery_test.dart` | 32 | preparing/replacing/rolling_back/finalizing 全状态分支、缺 backup/未知目标/篡改 backup/temp/stage 残留、DB 已新异常、封面缓存从 stage 物化/缺 stage、终态清理与 7 天保留、坏 JSON/未知 state/坏名称/坏路径/绝对路径/../反斜杠/重解析 root+parent/缺根/canonical 越界不删文件、重复 recover 幂等与 updated_at 稳定 |
+| `tag_write_cover_test.dart` | 12 | JPEG/PNG/WebP 归一化、Content-Type 参数、EXIF 方向/去元数据、4096 缩放不放大、类型/空/原始>10MiB/坏图/输出>5MiB 不落盘、2h 边界 410、缺行/缺文件/篡改 422、stage 被占 409、过期/终态/孤儿/tmp 清理、路径畸形行与目录外诱饵不删 |
+
+命令（仓库根）与本次结果：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -Command ". .\scripts\env.ps1; Set-Location services\pc_core; dart format --output=none --set-exit-if-changed lib test; dart analyze; dart test -r compact"
+```
+
+- `dart format`：Formatted 71 files (0 changed)。
+- `dart analyze`：No issues found。
+- `dart test -r compact`：**+465 All tests passed**（既有 359 项全部保留 + 新增 106；约 9 秒；本任务新增测试 0 skip）。
+- 仅跑 WB-A：`dart test test\tags -r compact`（106 项，约 3 秒）。测试临时目录经 `createLibraryFixture` 使用安全 helper（`PM_TEST_TMP` 或 `<package>/.dart_tool/pm_test_tmp`），不依赖受保护的系统 TEMP；DB 故障/版本竞争用文件型临时 SQLite + 第二连接触发器/UPDATE；P3-1 用身份调用注入；checkpoint 状态用测试种子/故障注入构造，不接触真实曲库。
+
+### 未验证 / 限制 / 交接
+
+- **未接 FRB/真实 lofty**：本任务只交付 pc_core 服务 + 假平台测试；真实 `tagCapabilities/tagWriteTemp/tagReplace`、GBK 编码门禁、各格式写回与 ReplaceFileW/FileID 行为仍由 WB-B/FRB 集成验证。本任务不声称真实标签文件端到端通过。
+- **未做 OS 进程强杀**：恢复测试用“种子在检查点 + 外部故障注入（写后 hook、target sha 调用失败、SQLite 触发器、第二连接改版本/身份、rollback 返回 false）”构造状态并验证两次 recover 幂等；不是实际 `TerminateProcess` 测试。设计 §7.3 的真实子进程每个转换后强杀仍建议在 WB-C/集成测试补充。
+- **未做真实第二卷**：`CROSS_VOLUME` 用假平台卷序列号显式失败用例；没有第二物理卷，也未在 SMB/非 NTFS 上验证 `FILE_ID_INFO` 缺失路径（假平台覆盖 null 身份）。P2-1 的 CI 第二卷门禁仍需集成环境提供（不可用时应 fail/阻断）。
+- **身份降级边界**：按设计仅“有身份比 FILE_ID_INFO、无身份比 size/mtime”；若外部程序原地改写并保留 FileID（且 DB 已有身份），第 4 步不会被身份门禁识别（第 7 步也只比本次 preflight 记录值）。此类场景应先重扫；不在本任务暗中加内容哈希比较以免偏离设计/增加每次写回成本。
+- **路径严格拒绝 reparse 根**：root 或 parent 的 `isReparsePoint=true` 一律 fail-closed（即使 canonical 路径与预期一致）；使用 junction 指向音乐目录的用户会看到写回 ambiguous/不可写，尚未提供“解析后仍等于预期时放行”的开关。
+- **文件权限/共享占用**：服务只信平台能力；假平台不模拟真实 Windows ACL/共享读写句柄。真实 `ACCESS_DENIED`/共享冲突行为由 FRB/WB-C 验证；`SHARED_FILE_READONLY` 码尚未由本服务主动产生（留给未来 CUE/共享文件场景）。
+- **标题 trim**：见上文第 12 条；HTTP/UI 提交前 trim title，或用普通无首尾空白值。
+- **stage 图片资源**：`package:image` 先完整解码再缩边；10 MiB 高压缩图片可能占用较大内存，未增加像素总量预检/超时；真实恶意图片拒绝服务风险未评估。
+- **性能**：写回是全局串行 + 每步流式哈希 2–3 次；未在大文件/3000 首库上做性能测量；`_pruneCoverCacheBestEffort` 在每次 apply/recover 后等待 prune（失败忽略），极端大库可能增加尾延迟。
+- **未改**：`apps/pc`、`native/rust_core`、HTTP 路由/`upload_service.dart`/`server.dart`/`pm_contract`、设计/计划/根 README、真实曲库。WB-C/D 不得绕过本服务直接写标签/内容列；扫描仍负责外部改动的 version+1 与懒哈希。
 
