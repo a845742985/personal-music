@@ -11,6 +11,8 @@ import 'config.dart';
 import 'media.dart';
 import 'pairing.dart';
 import 'range.dart';
+import 'tags/tag_write_models.dart';
+import 'tags/tag_write_service.dart';
 import 'upload/upload_models.dart';
 import 'upload/upload_service.dart';
 
@@ -22,9 +24,11 @@ class PcCoreServer {
     DateTime Function()? now,
     UploadService? uploadService,
     UploadRemoteAddressResolver? uploadRemoteAddressResolver,
+    TagWriteService? tagWriteService,
   }) : _logSink = logSink ?? _defaultLogSink,
        _now = now ?? DateTime.now,
        _uploadService = uploadService,
+       _tagWriteService = tagWriteService,
        _uploadRemoteAddressResolver =
            uploadRemoteAddressResolver ?? defaultUploadRemoteAddressResolver;
 
@@ -32,6 +36,7 @@ class PcCoreServer {
   final void Function(String line) _logSink;
   final DateTime Function() _now;
   final UploadService? _uploadService;
+  final TagWriteService? _tagWriteService;
   final UploadRemoteAddressResolver _uploadRemoteAddressResolver;
 
   HttpServer? _httpServer;
@@ -41,6 +46,37 @@ class PcCoreServer {
   static const String _streamTemplate = '/api/stream/<trackId>';
   static const String _unmatchedTemplate = '<unmatched>';
   static const int _maxPairBodyBytes = 4096;
+
+  /// Capability reasons that surface as the 409 error code itself instead of
+  /// the umbrella `NOT_WRITABLE` code.
+  static const Set<String> _tagCapabilityConflictCodes = <String>{
+    TagWriteErrorCodes.unsupportedFormat,
+    TagWriteErrorCodes.formatNotWritable,
+    TagWriteErrorCodes.encodingSuspected,
+    TagWriteErrorCodes.encodingUnverified,
+    TagWriteErrorCodes.sharedFileReadonly,
+  };
+
+  /// WB-A IO/DB codes forwarded as HTTP 500 error codes. Unknown platform
+  /// codes collapse to `INTERNAL_ERROR`; `DISK_FULL` is handled as HTTP 507.
+  static const Set<String> _tagIoErrorCodes = <String>{
+    ApiErrorCodes.accessDenied,
+    ApiErrorCodes.fileLocked,
+    ApiErrorCodes.fsError,
+    ApiErrorCodes.copyFailed,
+    ApiErrorCodes.tagWriteFailed,
+    ApiErrorCodes.readbackMismatch,
+    ApiErrorCodes.replaceFailed,
+    ApiErrorCodes.fsyncFailed,
+    ApiErrorCodes.crossVolume,
+    ApiErrorCodes.backupExists,
+    ApiErrorCodes.alreadyExists,
+    ApiErrorCodes.journalError,
+    ApiErrorCodes.dbError,
+    ApiErrorCodes.recoveryAmbiguous,
+    ApiErrorCodes.writeInterrupted,
+    ApiErrorCodes.internalError,
+  };
 
   static void _defaultLogSink(String line) => stdout.writeln(line);
 
@@ -66,6 +102,12 @@ class PcCoreServer {
     final uploadService = _uploadService;
     if (uploadService != null) {
       await uploadService.recoverAndCleanup();
+    }
+    // Journal convergence and expired cover-stage cleanup must finish before
+    // the tag edit routes can serve requests.
+    final tagWriteService = _tagWriteService;
+    if (tagWriteService != null) {
+      await tagWriteService.recover();
     }
     final router = _buildRouter();
     final server = await shelf_io.serve(
@@ -227,6 +269,49 @@ class PcCoreServer {
           ),
         );
     }
+    if (_tagWriteService != null) {
+      router
+        ..get(
+          ApiPaths.trackEditTemplate,
+          (Request request) => _loggedTag(
+            request,
+            ApiPaths.trackEditTemplate,
+            () => _handleTrackEditSnapshot(request),
+          ),
+        )
+        ..patch(
+          ApiPaths.trackEditTemplate,
+          (Request request) => _loggedTag(
+            request,
+            ApiPaths.trackEditTemplate,
+            () => _handleTrackEditPatch(request),
+          ),
+        )
+        ..post(
+          ApiPaths.coverStage,
+          (Request request) => _loggedTag(
+            request,
+            ApiPaths.coverStageTemplate,
+            () => _handleCoverStage(request),
+          ),
+        )
+        ..all(
+          ApiPaths.trackEditTemplate,
+          (Request request) => _logged(
+            request,
+            ApiPaths.trackEditTemplate,
+            () async => _methodNotAllowed('GET, PATCH'),
+          ),
+        )
+        ..all(
+          ApiPaths.coverStage,
+          (Request request) => _logged(
+            request,
+            ApiPaths.coverStageTemplate,
+            () async => _methodNotAllowed('POST'),
+          ),
+        );
+    }
     return router;
   }
 
@@ -285,7 +370,10 @@ class PcCoreServer {
       service: ApiMetadata.serviceName,
       version: ApiMetadata.serviceVersion,
       apiVersion: ApiMetadata.apiVersion,
-      capabilities: ServerCapabilities(upload: _uploadService != null),
+      capabilities: ServerCapabilities(
+        upload: _uploadService != null,
+        tagEdit: _tagWriteService != null,
+      ),
       trackCount: tracks.length,
     );
     return _jsonResponse(200, info.toJson());
@@ -506,16 +594,20 @@ class PcCoreServer {
   }
 
   void _ensureUploadRemoteAllowed(Request request) {
+    _ensureRemoteAllowed(request, _uploadForbiddenRemote);
+  }
+
+  void _ensureRemoteAllowed(Request request, _RequestFailure forbidden) {
     final address = _uploadRemoteAddressResolver(request);
     if (address == null) {
       // A loopback-only bind cannot receive remote connections; when the
       // context has no connection info (custom hosts/tests) this is the only
       // safe fallback. Non-loopback binds must resolve a LAN address.
       if (_isLoopbackBindHost(config.host)) return;
-      throw _uploadForbiddenRemote;
+      throw forbidden;
     }
     if (!isAllowedUploadRemoteAddress(address)) {
-      throw _uploadForbiddenRemote;
+      throw forbidden;
     }
   }
 
@@ -777,6 +869,312 @@ class PcCoreServer {
     return int.tryParse(raw);
   }
 
+  // -----------------------------------------------------------------------
+  // Tag edit endpoints (WB-D). Only mounted when a TagWriteService is
+  // injected. Authentication and the remote allow-list share the upload
+  // helpers; logs never contain real track ids, field values or file names.
+  // -----------------------------------------------------------------------
+
+  Future<Response> _loggedTag(
+    Request request,
+    String template,
+    Future<Response> Function() handler,
+  ) {
+    return _logged(request, template, () async {
+      _authenticate(request);
+      _ensureRemoteAllowed(request, _forbiddenRemote);
+      return handler();
+    });
+  }
+
+  Future<Response> _handleTrackEditSnapshot(Request request) async {
+    final trackId = _decodeTrackId(request.params['trackId']!);
+    try {
+      final snapshot = await _tagWriteService!.editSnapshot(trackId);
+      return _tagSnapshotResponse(200, snapshot);
+    } on TagWriteException catch (error) {
+      throw _tagHttpFailure(error);
+    }
+  }
+
+  Future<Response> _handleTrackEditPatch(Request request) async {
+    final trackId = _decodeTrackId(request.params['trackId']!);
+    final baseVersion = parseTagEditIfMatch(request.headers['if-match']);
+    if (baseVersion == null) throw _invalidIfMatch;
+    final requestId = request.headers['idempotency-key'];
+    if (requestId == null ||
+        !TagEditLimits.requestIdPattern.hasMatch(requestId)) {
+      throw _invalidIdempotencyKey;
+    }
+    final Object? decoded;
+    try {
+      decoded = await _readJsonBody(
+        request,
+        maxBytes: TagEditLimits.maxPatchBodyBytes,
+      );
+    } on FormatException {
+      throw _invalidTagPatchBody;
+    }
+    final TagEditPatchRequest patch;
+    try {
+      patch = TagEditPatchRequest.fromJson(decoded);
+    } on TagEditRequestException catch (error) {
+      if (error.code == ApiErrorCodes.invalidFields) {
+        throw _invalidTagPatchFields;
+      }
+      if (error.code == ApiErrorCodes.coverInvalid) {
+        throw _invalidTagPatchCover;
+      }
+      throw _invalidTagPatchBody;
+    }
+    final tagRequest = TagWriteRequest(
+      requestId: requestId,
+      trackId: trackId,
+      baseVersion: baseVersion,
+      fields: patch.fields,
+      coverAction: switch (patch.cover.mode) {
+        TagEditCoverMode.keep => TagCoverAction.keep,
+        TagEditCoverMode.remove => TagCoverAction.remove,
+        TagEditCoverMode.set => TagCoverAction.set,
+      },
+      coverStageId: patch.cover.stageId,
+    );
+    try {
+      final result = await _tagWriteService!.apply(tagRequest);
+      return _tagSnapshotResponse(200, result.snapshot);
+    } on StaleVersionException catch (error) {
+      return _jsonResponse(412, <String, Object?>{
+        'error': <String, Object?>{
+          'code': ApiErrorCodes.preconditionFailed,
+          'message':
+              'The track changed since it was loaded; reload the current '
+              'snapshot.',
+        },
+        'current': _tagSnapshotJson(error.current),
+      });
+    } on TagWriteException catch (error) {
+      throw _tagHttpFailure(error);
+    }
+  }
+
+  Future<Response> _handleCoverStage(Request request) async {
+    final rawContentType = request.headers['content-type'];
+    if (rawContentType == null) throw _unsupportedCoverType;
+    final baseMime = rawContentType.split(';').first.trim().toLowerCase();
+    if (!TagEditLimits.coverInputMimeTypes.contains(baseMime)) {
+      throw _unsupportedCoverType;
+    }
+    final bytes = await _readBoundedBody(
+      request,
+      maxBytes: TagEditLimits.maxCoverUploadBytes,
+      tooLarge: _coverStageTooLarge,
+    );
+    try {
+      final info = await _tagWriteService!.stageCover(bytes, baseMime);
+      return _jsonResponse(
+        201,
+        CoverStageResponse(
+          stageId: info.stageId,
+          sha256: info.sha256,
+          mime: info.mime,
+          sizeBytes: info.sizeBytes,
+          expiresAt: info.expiresAt,
+        ).toJson(),
+      );
+    } on TagWriteValidationException catch (error) {
+      if (error.code == TagWriteErrorCodes.coverTooLarge) {
+        throw const _RequestFailure(
+          413,
+          ApiErrorCodes.coverTooLarge,
+          'The normalized cover exceeds 5 MiB.',
+        );
+      }
+      if (error.code == TagWriteErrorCodes.unsupportedCover) {
+        throw _unsupportedCoverType;
+      }
+      throw const _RequestFailure(
+        422,
+        ApiErrorCodes.coverInvalid,
+        'The cover is invalid.',
+      );
+    } on TagWriteException catch (error) {
+      throw _tagHttpFailure(error);
+    }
+  }
+
+  Response _tagSnapshotResponse(int status, TrackEditSnapshot snapshot) {
+    return _jsonResponse(
+      status,
+      _tagSnapshotJson(snapshot),
+      headers: <String, String>{'etag': '"${snapshot.metadataVersion}"'},
+    );
+  }
+
+  /// Stable snapshot JSON built through the contract DTO. `fields` always
+  /// contains the six editable keys in whitelist order; capabilities expose
+  /// the flat encoding status/frame count as a nested `encoding` object. No
+  /// path, file name or raw tag value beyond the editable values is included.
+  Map<String, Object?> _tagSnapshotJson(TrackEditSnapshot snapshot) {
+    final caps = snapshot.capabilities;
+    return TagEditSnapshot(
+      trackId: snapshot.trackId,
+      metadataVersion: snapshot.metadataVersion,
+      fields: <String, Object?>{
+        for (final field in TagEditLimits.editableFields)
+          field: snapshot.fields[field],
+      },
+      coverSha256: snapshot.coverSha256,
+      capabilities: TagEditCapabilities(
+        readable: caps.readable,
+        writable: caps.writable,
+        reason: caps.reason,
+        encoding: TagEditEncoding(
+          status: caps.encodingStatus,
+          suspiciousFrames: caps.encodingSuspiciousFrames,
+        ),
+        coverWritable: caps.coverWritable,
+        coverReason: caps.coverReason,
+        playable: caps.playable,
+      ),
+    ).toJson();
+  }
+
+  /// Reads at most [maxBytes] of the request body. Bytes beyond the limit are
+  /// drained without being buffered so the client can read the 413 response
+  /// and the connection stays reusable.
+  Future<Uint8List> _readBoundedBody(
+    Request request, {
+    required int maxBytes,
+    required _RequestFailure tooLarge,
+  }) async {
+    final builder = BytesBuilder(copy: false);
+    var exceeded = false;
+    try {
+      await for (final chunk in request.read()) {
+        if (exceeded) continue;
+        if (builder.length + chunk.length > maxBytes) {
+          exceeded = true;
+          builder.clear();
+          continue;
+        }
+        builder.add(chunk);
+      }
+    } catch (_) {
+      throw const _RequestFailure(
+        400,
+        ApiErrorCodes.invalidRequest,
+        'The request body could not be read.',
+      );
+    }
+    if (exceeded) throw tooLarge;
+    return builder.takeBytes();
+  }
+
+  /// Maps a tag write service exception to HTTP. Messages are fixed safe
+  /// strings and never echo raw field values, cover bytes, paths or stacks.
+  _RequestFailure _tagHttpFailure(TagWriteException error) {
+    if (error is TagWriteNotFoundException) {
+      return const _RequestFailure(
+        404,
+        ApiErrorCodes.trackNotFound,
+        'Track not found.',
+      );
+    }
+    if (error is TagWriteConflictException) {
+      final code = _tagConflictCode(error);
+      return _RequestFailure(409, code, _tagConflictMessage(code));
+    }
+    if (error is TagWriteValidationException) {
+      final code = _tagValidationCode(error.code);
+      return _RequestFailure(422, code, _tagValidationMessage(code));
+    }
+    if (error is CoverStageExpiredException) {
+      return const _RequestFailure(
+        410,
+        ApiErrorCodes.coverStageExpired,
+        'The cover stage is missing or expired; upload the cover again.',
+      );
+    }
+    if (error is TagWriteIoException) {
+      if (error.code == TagWriteErrorCodes.diskFull) {
+        return const _RequestFailure(
+          507,
+          ApiErrorCodes.diskFull,
+          'Not enough free space to write tags.',
+        );
+      }
+      final code = _tagIoErrorCodes.contains(error.code)
+          ? error.code
+          : ApiErrorCodes.internalError;
+      return _RequestFailure(500, code, 'Tag write failed.');
+    }
+    return const _RequestFailure(
+      500,
+      ApiErrorCodes.internalError,
+      'An internal error occurred.',
+    );
+  }
+
+  /// Capability reasons that surface as the 409 error code itself; every
+  /// other NOT_WRITABLE conflict keeps the `NOT_WRITABLE` code.
+  static String _tagConflictCode(TagWriteConflictException error) {
+    final reason = error.reason;
+    if (reason != null && _tagCapabilityConflictCodes.contains(reason)) {
+      return reason;
+    }
+    return error.code;
+  }
+
+  static String _tagConflictMessage(String code) {
+    switch (code) {
+      case ApiErrorCodes.requestIdConflict:
+        return 'The Idempotency-Key was already used with a different '
+            'request.';
+      case ApiErrorCodes.trackBusy:
+        return 'Another tag write for this track is in progress.';
+      case ApiErrorCodes.trackChangedExternally:
+        return 'The track file changed outside the library; rescan it '
+            'before editing.';
+      case ApiErrorCodes.coverStageInUse:
+        return 'The cover stage is already in use.';
+      case ApiErrorCodes.unsupportedFormat:
+        return 'The track format is not supported for tag editing.';
+      case ApiErrorCodes.formatNotWritable:
+        return 'The track format cannot be written.';
+      case ApiErrorCodes.encodingSuspected:
+        return 'The track encoding is suspected to be legacy or invalid and '
+            'is read-only.';
+      case ApiErrorCodes.encodingUnverified:
+        return 'The track encoding could not be verified and is read-only.';
+      case ApiErrorCodes.sharedFileReadonly:
+        return 'The track is read-only because its file is shared.';
+      default:
+        return 'The track or the requested fields are read-only.';
+    }
+  }
+
+  static String _tagValidationCode(String code) {
+    if (code == TagWriteErrorCodes.coverInvalid) {
+      return ApiErrorCodes.coverInvalid;
+    }
+    if (code == TagWriteErrorCodes.coverTooLarge) {
+      return ApiErrorCodes.coverTooLarge;
+    }
+    if (code == TagWriteErrorCodes.unsupportedCover) {
+      return ApiErrorCodes.unsupportedCover;
+    }
+    return ApiErrorCodes.invalidFields;
+  }
+
+  static String _tagValidationMessage(String code) {
+    if (code == ApiErrorCodes.coverInvalid) return 'The cover is invalid.';
+    if (code == ApiErrorCodes.coverTooLarge) return 'The cover is too large.';
+    if (code == ApiErrorCodes.unsupportedCover) {
+      return 'The cover type is not supported.';
+    }
+    return 'One or more fields are invalid.';
+  }
+
   Response _methodNotAllowed(String allow) => _errorResponse(
     405,
     ApiErrorCodes.methodNotAllowed,
@@ -866,6 +1264,54 @@ const _RequestFailure _uploadForbiddenRemote = _RequestFailure(
   403,
   ApiErrorCodes.uploadForbiddenRemote,
   'Uploads are only allowed from loopback or private networks.',
+);
+
+const _RequestFailure _forbiddenRemote = _RequestFailure(
+  403,
+  ApiErrorCodes.forbiddenRemote,
+  'Tag editing is only allowed from loopback or private networks.',
+);
+
+const _RequestFailure _invalidIfMatch = _RequestFailure(
+  400,
+  ApiErrorCodes.invalidRequest,
+  'If-Match must be a quoted positive integer metadata version.',
+);
+
+const _RequestFailure _invalidIdempotencyKey = _RequestFailure(
+  400,
+  ApiErrorCodes.invalidRequest,
+  'Idempotency-Key must be 8-64 characters of [A-Za-z0-9_-].',
+);
+
+const _RequestFailure _invalidTagPatchBody = _RequestFailure(
+  400,
+  ApiErrorCodes.invalidRequest,
+  'Request body must be a JSON object.',
+);
+
+const _RequestFailure _invalidTagPatchFields = _RequestFailure(
+  422,
+  ApiErrorCodes.invalidFields,
+  'One or more fields are invalid.',
+);
+
+const _RequestFailure _invalidTagPatchCover = _RequestFailure(
+  422,
+  ApiErrorCodes.coverInvalid,
+  'The cover instruction is invalid.',
+);
+
+const _RequestFailure _coverStageTooLarge = _RequestFailure(
+  413,
+  ApiErrorCodes.coverTooLarge,
+  'The cover body exceeds 10 MiB.',
+);
+
+const _RequestFailure _unsupportedCoverType = _RequestFailure(
+  415,
+  ApiErrorCodes.unsupportedCover,
+  'Cover must be image/jpeg, image/png or image/webp.',
 );
 
 /// Resolves the remote peer address used by the upload allow-list. Tests can

@@ -4,6 +4,8 @@ personal-music 的 PC 端服务（Dart + shelf + drift）。当前包含：**S0-
 
 > 状态：S0-06 服务端探针与 S1-01 的 Dart 曲库模块已实现并通过本机测试。lead 已在本目录之外接入 `apps/pc`（FRB 元数据、SQLite/LibraryPage、120 文件派生测试库）并判定 **S1-01 功能通过（带素材/身份限制）**，详见 [PC 曲库 S1-01 验证](../../docs/evidence/2026-12-25-pc-library-s1-01.md)。**不代表 S0-06、真实个人曲库 100+ 首使用或 S0/S1 全部验收通过**；Android 真机播放、局域网/防火墙仍未验证，真实用户曲库与其余 S1 功能未完成。S1-02 的 Dart 侧 schema v2 与查询/排序/键集分页/定位/手动排序/专辑/路径查找已实现并通过本机测试（36 项新测试，当前共 153 tests，见下方 S1-02 章节）。lead 已在 `apps/pc` 接入 HomeShell/AllSongsPage/LibraryHomeView、排序偏好与真实单曲播放，并完成 5 项新 Windows 集成测试（整套 11 项通过）与 120 文件真实录音派生库查询验证，判定 **S1-02 功能通过（带范围限制）**，详见 [PC 所有歌曲 S1-02 验证](../../docs/evidence/2026-12-25-pc-all-songs-s1-02.md)。不代表真实用户曲库日常使用（S1-07）或 S1 全部通过；本轮 UI/FRB 集成后的验证状态以该证据为准。S1-03 的 schema v3/`playback_state` 已在 `apps/pc` 的 `PlaybackController` 中接入（队列/当前/进度/模式/音量持久化、暂停态重启恢复），lead 判定 **S1-03 功能通过（带范围限制）**，详见 [PC 播放队列 S1-03 验证](../../docs/evidence/2026-12-25-pc-playback-s1-03.md)。本包只负责持久化 API；队列/四模式/UI 的测试与范围限制以该证据为准。S1-05 的 Dart 侧歌单持久层已实现并通过本机测试（新增 28 项：26 个歌单行为测试 + 1 个 schema + 1 个迁移；当前共 196 tests，见下方 S1-05 章节）。本包不包含歌单 HTTP 路由/412 映射与 UI 接入；歌单功能的端到端验收与范围限制以 lead 后续的集成与证据为准，不能由本包测试推断 S1-05 已验收。lead 随后已在 `apps/pc` 接入 UI 并判定 **S1-05 功能通过（带范围限制）**，详见 [PC 歌单 S1-05 验证](../../docs/evidence/2026-12-25-pc-playlists-s1-05.md)。S1-06 的 Dart 侧 PC 本地收藏（`favorite_tracks`）与 `playlistIdsContainingTrack` 已实现并通过本机测试（新增 13 项：`favorites_test.dart` 11 + schema 1 + 迁移 1；当时共 **209 tests**，见下方 S1-06 章节）；本包不包含收藏 UI（心形按钮/收藏页）或“添加到歌单”选择器，S1-06 的端到端验收以 lead 后续的集成与证据为准，不能由本包测试推断 S1-06 已验收。lead 随后已在 `apps/pc` 接入 收藏控制器/心形（Now Playing、PlayerBar、AllSongs、Playlist 行同步）、正在播放页与“添加到歌单”弹层，并判定 **S1-06 功能通过（带范围限制）**，详见 [PC 播放页心形与＋号 S1-06 验证](../../docs/evidence/2026-12-25-pc-now-playing-s1-06.md)；本包测试仍不推断 UI/端到端已验收。**S2-04（本包部分）** 已实现封面 128/256/512 分级缓存与未引用清理、schema v6 最近播放 Store API、3000 首性能基线与证据 JSON（见下方 S2-04 章节；QA 修订后当前共 **228 tests**）；本包不包含 `apps/pc` 的收藏/最近页与封面 UI 接入，不单独声称 S2-04 或 S2 验收通过。（PC9-A 后当前为 schema v7、共 **275 tests**，见文末 PC9-A 章。**PC9-C 后当前共 359 tests**（新增 UploadService/HTTP/恢复清理 84 项，`apiVersion` 升为 `s2-05`），**WB-A 后当前共 465 tests**（新增标签写回服务 106 项），见文末 PC9-C 与 WB-A 章。）
 
+> **WB-D（2026-12-28）**：新增标签编辑 HTTP 三端点（`GET/PATCH /api/tracks/<trackId>/edit`、`POST /api/covers/stage`）、`PcCoreServer.tagWriteService` 可选注入与 `start()` 启动恢复、`capabilities.tagEdit`、pm_contract 标签编辑契约/错误码/DTO。当前共 **492 tests**（WB-A 465 + WB-D 27；未改既有测试）；pm_contract **25 tests**。详见文末 WB-D 章与 [WB-D 证据](../../docs/evidence/2026-12-28-wb-d-http.md)。
+
 ## 运行
 
 要求：Dart SDK（本机实测 3.14.4，Windows x64），无需 Flutter、Rust、数据库或真实音频。从仓库根目录：
@@ -57,7 +59,7 @@ dart run bin/pc_core_server.dart --host 0.0.0.0 --port 8765 --media E:\fixtures\
 }
 ```
 
-`trackCount` 为启动时媒体快照中可流式访问的曲目数。`apiVersion` 在 PC9-C 按 S2-05 冻结口径从 `s0-06` 升为 `s2-05`；`capabilities.upload` 仅当 `PcCoreServer` 注入了 `UploadService` 时为 `true`（CLI 探针不注入），`capabilities.tagEdit` 当前恒为 `false`；旧客户端忽略未知键、新客户端对缺失键按 `false`。
+`trackCount` 为启动时媒体快照中可流式访问的曲目数。`apiVersion` 在 PC9-C 按 S2-05 冻结口径从 `s0-06` 升为 `s2-05`；`capabilities.upload` 仅当 `PcCoreServer` 注入了 `UploadService` 时为 `true`（CLI 探针不注入），`capabilities.tagEdit` 仅当注入了 `TagWriteService` 时为 `true`（WB-D；CLI 探针不注入，仍为 `false`）；旧客户端忽略未知键、新客户端对缺失键按 `false`。
 
 ### `POST /api/pair`
 
@@ -137,7 +139,7 @@ PIN 与锁定规则（状态全部在内存中、单 isolate 同步更新）：
 
 - 启动行仅含绑定地址、实际端口和曲目数：`pc_core listening on http://127.0.0.1:<port> (tracks: <n>)`。
 - 每个请求只记录一行：`<METHOD> <路径模板> <HTTP 状态码> <耗时>ms`，例如 `GET /api/stream/<trackId> 206 3ms`。
-- S0 探针路径模板只可能是 `/api/info`、`/api/pair`、`/api/stream/<trackId>`、`<unmatched>`；注入上传服务后额外出现 `/api/upload/init`、`/api/upload/<taskId>/chunk`、`/api/upload/<taskId>/status`、`/api/upload/<taskId>/complete`、`/api/upload/<taskId>/abort`（仍不含真实 taskId、文件名、查询值）。
+- S0 探针路径模板只可能是 `/api/info`、`/api/pair`、`/api/stream/<trackId>`、`<unmatched>`；注入上传服务后额外出现 `/api/upload/init`、`/api/upload/<taskId>/chunk`、`/api/upload/<taskId>/status`、`/api/upload/<taskId>/complete`、`/api/upload/<taskId>/abort`；注入标签写回服务（WB-D）后额外出现 `/api/tracks/<trackId>/edit`、`/api/covers/stage`（不含真实 trackId/stageId、字段值、文件名、查询值）。
 - 不记录 PIN、token、Authorization 头、deviceName、查询串、原始未知路径、trackId 的真实值/文件名、媒体目录或完整文件路径、请求头、响应体、异常文本或栈。
 - 测试用错误 PIN、成功配对、Range 206、401、416、404、405 和带秘密查询串的请求验证：所有日志行严格为四段格式，且不含 PIN、token、Bearer/Authorization、设备名、临时目录路径、文件名和查询秘密。
 
@@ -179,7 +181,7 @@ dart test -r expanded
 - **非真实音频**：测试全部使用合成字节，不证明 MP3/FLAC/WAV 等实际解码或播放器兼容；Content-Type 仅按扩展名映射。
 - **安全边界**：LAN 明文 HTTP + Bearer，无 TLS；只适用于受信局域网。`--pin` 通过命令行传入，本机进程列表可见；PIN/锁定状态仅在内存，重启后重新开始。服务没有通用速率限制/审计日志，只有配对错误锁定。
 - **配对/设备管理缺口**：token 无过期、无单独撤销接口、无设备列表/解除配对/持久化；重启后全部失效。重复配对同一设备会得到多个有效 token（在各自进程生命周期内）。
-- **未实现的端点/能力**：曲库、专辑、搜索、歌单、标签写回、封面、SSE、mDNS、QR 码、CORS、转码、多段 Range、条件请求等均不在本探针内（上传五端点在 PC9-C 通过注入 `UploadService` 挂载到 `PcCoreServer`；S0 CLI 探针不注入，故能力位为 `false`、路由 404）。
+- **未实现的端点/能力**：曲库、专辑、搜索、歌单、封面、SSE、mDNS、QR 码、CORS、转码、多段 Range、条件请求等均不在本探针内；上传五端点（PC9-C）与标签编辑三端点（WB-D）分别通过注入 `UploadService` / `TagWriteService` 挂载到 `PcCoreServer`，S0 CLI 探针不注入，故对应能力位为 `false`、路由 404。
 - **未验证/已知限制（S0 探针可接受，V1 前处理）**：大文件、高并发、慢客户端、客户端中途断开、运行中同名替换媒体文件（需重启）、Windows 非本机网卡/防火墙；未做内存与背压压测。`_readJsonBody` 对超限请求体只丢弃不设总上限/读取超时；`close()` 默认非 force，流式连接可能拖慢退出；单一内存 PIN 的全局 60s 锁定可被未认证请求用于 DoS；多段/非 `bytes` Range 统一按本探针契约返回 416（不是完整 RFC 行为）。
 - **独立 QA 复核（2026-12-25）**：首轮发现“启动后删除文件时响应流异步异常把完整路径/栈写到 stderr”的 P1，已改为先打开 `RandomAccessFile` 再发响应、流内异常只结束流并始终关闭句柄，新增 1 个 HTTP 测试并用真实 CLI 删除文件复核 JSON 404 + stderr 0 字节。聚焦复评确认 3 个 P1 关闭、无新 P0/P1，并发现 HEAD 残留文件句柄的 P2；已修复并新增 `head_http_test.dart`（3 个用例，总计 92）。其余 P2 仍记录为 S0 探针限制，V1 前处理。
 
@@ -198,14 +200,16 @@ services/pc_core/
   lib/src/pairing.dart          TokenStore（仅 SHA-256 摘要）+ PIN 状态机
   lib/src/media.dart            启动时媒体快照、扩展名/Content-Type、非泄露错误
   lib/src/range.dart            单一 bytes Range 解析
-  lib/src/server.dart           shelf_router 路由、JSON envelope、Range 流、脱敏日志
+  lib/src/server.dart           shelf_router 路由、JSON envelope、Range 流、脱敏日志；WB-D 标签编辑三端点/快照与封面暂存 JSON/错误映射/If-Match 与幂等头解析
   lib/src/upload/               UploadPlatform 合同、目录校验/默认目录、任务存储封装、UploadService（状态机/去重/改名/入库/恢复清理）
+  lib/src/tags/                 WB-A TagWritePlatform 合同、TagWriteService（状态机/恢复/封面暂存）、模型/错误码/存储会话（HTTP 层在 server.dart）
   lib/src/library/               drift AppDatabase、LibraryStore、模型（含歌单）、封面缓存、ID、排序键
   lib/src/library/sort_keys.dart   S1-02：NFC/全半角/大小写/拼音/自然数字/搜索键归一化
   lib/src/library/app_database.g.dart   drift 生成物（勿手改）
   test/                         package:test 单元与真实 HTTP 测试
   test/library/                 S1-01/S1-02/S1-03/S1-05/S1-06/S2-04 行为测试（扫描/身份/封面及变体/DB/查询排序分页/定位专辑/手动排序/迁移/路径/播放状态/歌单/收藏/最近播放）
   test/upload/                  PC9-A 目录/设置/任务存储/入库/扫描排除 + PC9-C UploadService/HTTP 五端点/恢复清理测试
+  test/tags/                    WB-A 标签写回服务 106 项 + WB-D 标签编辑 HTTP 27 项（真实临时库/文件 + 假平台 + 真实 HTTP 客户端）
   test/support/harness.dart     临时夹具与 HTTP 测试辅助
   test/support/sqlite_test_setup.dart  Windows SQLite DLL override 测试辅助
 ```
@@ -1235,3 +1239,202 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ". .\scripts\env.ps1; Set
 - **性能**：写回是全局串行 + 每步流式哈希 2–3 次；未在大文件/3000 首库上做性能测量；`_pruneCoverCacheBestEffort` 在每次 apply/recover 后等待 prune（失败忽略），极端大库可能增加尾延迟。
 - **未改**：`apps/pc`、`native/rust_core`、HTTP 路由/`upload_service.dart`/`server.dart`/`pm_contract`、设计/计划/根 README、真实曲库。WB-C/D 不得绕过本服务直接写标签/内容列；扫描仍负责外部改动的 version+1 与懒哈希。
 
+
+## WB-D 标签编辑 HTTP 三端点、If-Match/幂等与 pm_contract 契约（2026-12-28）
+
+> 状态：Dart/pc_core 侧 WB-D 已实现并通过本机测试（新增 27 项 HTTP 测试，当前共 **492 tests** 全绿；既有 465 项全部保留；pm_contract 25 tests；`dart format --output=none --set-exit-if-changed` 0 changed、`dart analyze` 无 issue）。本包交付 `PcCoreServer` 可选的 `TagWriteService` 注入与启动恢复、三个标签编辑 HTTP 端点（Bearer + 远端私网限制 + ETag/If-Match/Idempotency-Key/412 current/统一错误封套 + 模板日志）、`capabilities.tagEdit`、pm_contract 标签编辑路径/错误码/DTO/解析。**不包含** `apps/pc` App3 标签编辑 UI、真实 FRB 平台、真实曲库/音频写回端到端验证；测试全部使用真实临时库 + WB-A `TagWriteService` + 文件级假平台 + 真实 HTTP。完整结果/偏离见 [WB-D 证据](../../docs/evidence/2026-12-28-wb-d-http.md)。
+
+### 交付文件
+
+- 修改：`lib/src/server.dart`（`PcCoreServer({..., TagWriteService? tagWriteService})`；`start()` 先 `uploadService.recoverAndCleanup()`（如有）再 `tagWriteService.recover()`（如有）后监听；`/api/info` 的 `capabilities.tagEdit`；三路由与 `405 Allow`；快照/封面序列化；错误映射；复用 `_authenticate`、远端地址 helper、`_logged` 日志与错误封套）。
+- 新增：`test/tags/tag_write_http_test_utils.dart`（真实 `PcCoreServer` + `HttpClient` 夹具）、`test/tags/tag_write_http_test.dart`（27 项）。
+- 修改契约包：`packages/pm_contract/lib/src/{api.dart,error_codes.dart,models.dart}`、`packages/pm_contract/lib/pm_contract.dart`、新增 `packages/pm_contract/lib/src/tag_edit.dart`、`packages/pm_contract/test/pm_contract_test.dart`（18 → 25 项）、`packages/pm_contract/README.md`。
+- 文档：本章 + `docs/evidence/2026-12-28-wb-d-http.md`。
+- 未改：`apps/pc/**`、`native/rust_core/**`、`lib/src/tags/**` 业务逻辑（TagWriteService/TagWritePlatform/模型/存储会话保持 WB-A 原样）、`lib/src/upload/**`、`lib/src/library/**`、schema/`app_database(.g).dart`、既有测试文件（info/pair/stream/upload 等 465 项全量回归通过）；未提交 git；未访问真实曲库。
+
+### 构造、注入与启动恢复
+
+```dart
+final server = PcCoreServer(
+  config: config,
+  logSink: logs.add,
+  now: () => clock.now,
+  uploadService: uploadService,            // PC9-C，可选
+  uploadRemoteAddressResolver: resolver,   // 上传与标签编辑共用，可选
+  tagWriteService: tagWriteService,        // WB-D，可选
+);
+await server.start(); // 先 upload recoverAndCleanup（如有），再 tagWriteService.recover()（如有），然后监听
+```
+
+- 未注入 `tagWriteService` 时：不注册任何标签编辑路由（三个端点均 404 `NOT_FOUND`，日志模板 `<unmatched>`），`/api/info` 的 `capabilities.tagEdit=false`；已注入时 `tagEdit=true`。`capabilities.upload` 仍只由 `uploadService` 决定，两者互不影响（可同时注入）。
+- `start()` 在监听前 `await tagWriteService.recover()`（幂等）：收敛未决 journal、清理过期/孤儿封面暂存、删除 7 天前终态任务行；恢复失败（如 DB 不可用）会让 `start()` 抛错而不开始服务，避免带未收敛 journal 提供 HTTP 写回。恢复顺序：上传恢复 → 标签恢复 → 监听（上传恢复失败同样终止启动）。
+- 复用上传的 Bearer 校验（缺失/格式错误/未知 token → 401 `UNAUTHORIZED` + `WWW-Authenticate: Bearer`，先于路由逻辑）与远端允许表（回环/私网/链路本地允许；公网 → 403）。标签路由的 403 码为新增的 `FORBIDDEN_REMOTE`；上传路由保持 `UPLOAD_FORBIDDEN_REMOTE` 不变。构造参数名 `uploadRemoteAddressResolver` 不变（兼容 C 测试），标签路由同样使用它；默认读取 shelf_io `connection_info`，无连接信息时回环绑定放行、非回环拒绝（与上传一致）。
+
+### 端点契约（仅注入 `TagWriteService` 后存在）
+
+| 方法与路径 | 鉴权 | 成功响应 |
+| --- | --- | --- |
+| `GET /api/tracks/<trackId>/edit` | Bearer + 远端允许表 | 200 快照 JSON；`ETag: "<metadataVersion>"` |
+| `PATCH /api/tracks/<trackId>/edit` | Bearer + 远端允许表 | 200 新快照 JSON；`ETag: "<metadataVersion>"`（仅成功提交/幂等重放；412 不带 ETag） |
+| `POST /api/covers/stage` | Bearer + 远端允许表 | 201 封面暂存 JSON（无 ETag）；不修改轨道/版本 |
+
+其他方法返回 405 `METHOD_NOT_ALLOWED` + `Allow`（edit 路由 `GET, PATCH`；stage 路由 `POST`）；405 在鉴权包装之前判定（与上传路由一致）。未知路径/多段路径/服务未注入 → 404 `NOT_FOUND`。`trackId` 按单个路径段 URL 解码（同 stream 路由）；不存在的 id → 404 `TRACK_NOT_FOUND`。
+
+#### `GET /api/tracks/<trackId>/edit`
+
+- 调 `tagWriteService.editSnapshot(trackId)`；不写文件/DB、不建 job、不持写锁。
+- 响应体为稳定快照 JSON（字段顺序固定）：
+
+```json
+{
+  "trackId": "<id>",
+  "metadataVersion": 1,
+  "fields": {"title": "...", "artist": null, "album": "...", "genre": null, "year": 2001, "trackNumber": 2},
+  "coverSha256": "<64 lowercase hex 或 null>",
+  "capabilities": {
+    "readable": true,
+    "writable": true,
+    "reason": null,
+    "encoding": {"status": "clean", "suspiciousFrames": 0},
+    "coverWritable": true,
+    "coverReason": null,
+    "playable": true
+  }
+}
+```
+
+- `fields` 恒含 6 个可编辑键（按 `title, artist, album, genre, year, trackNumber` 顺序）：title/artist/album/genre 为 string 或 null；**year/trackNumber 为整数或 null**（WB-A `TrackEditSnapshot.fields` 的 DB 表示，原样序列化）。
+- `capabilities` 由 WB-A `TagCapabilities` 重组：`encodingStatus`/`encodingSuspiciousFrames` → `encoding{status, suspiciousFrames}`；`suspiciousFrames` 本实现始终输出（契约解析允许缺省按 0）。`reason`/`coverReason` 保留平台码（`TRACK_MISSING`/`UNSUPPORTED_FORMAT`/`FORMAT_NOT_WRITABLE`/`ENCODING_SUSPECTED`/`ENCODING_UNVERIFIED`/`SHARED_FILE_READONLY`/`FS_ERROR`/`INVALID_PATH`/`NOT_WRITABLE`/`FIELD_NOT_WRITABLE:<field>` 等，或 null）。`format`/`fields` 能力明细**不在**本版快照 JSON 中（设计列出的 7 项之外不输出；白名单固定为 6 字段）。
+- 能力探测失败时 `editSnapshot` 仍 200，返回不可用能力视图（如 `readable=false`、`reason=TRACK_MISSING`、`encoding.status=unknown`），不泄漏路径。
+- 响应体不含绝对路径/相对曲库路径/文件名/目录/stage 路径；`tagId` 之外没有内部标识。`coverSha256` 是内容哈希（可为 null）。
+
+#### `PATCH /api/tracks/<trackId>/edit`
+
+必须头（先校验头，再读/解析 body）：
+
+- `If-Match`：严格解析 `"<n>"` 或 `<n>`（正十进制、1–18 位、无前导零；允许首尾 OWS）。缺失/非法（`*`、`W/"n"`、`0`、`01`、负数、列表、非数字等）→ 400 `INVALID_REQUEST`。解析值作为 `TagWriteRequest.baseVersion`。
+- `Idempotency-Key`：8–64 个 `[A-Za-z0-9_-]`（与上传 requestId 相同形状）。缺失/非法 → 400 `INVALID_REQUEST`（WB-A 服务自身对非法 requestId 抛 422 的路径在 HTTP 层被前置 400 取代，按 WB-D lead 指示）。作为 `requestId`。
+- 没有 `Content-Type` 强制要求（按 JSON 解析）。
+
+Body：`application/json`，UTF-8，**≤ 64 KiB**（`TagEditLimits.maxPatchBodyBytes`；超出 `_readJsonBody` 读完丢弃并返回 413 `PAYLOAD_TOO_LARGE`；空 body/非法 JSON/非对象/非 UTF-8 → 400 `INVALID_REQUEST`）：
+
+```json
+{
+  "fields": {"title": "New", "artist": null, "year": "2020", "trackNumber": "3"},
+  "cover": {"mode": "set", "stageId": "<uuidv4>"}
+}
+```
+
+- `fields` 三态：缺键=不改、`null`=清除、string=设置。**year/trackNumber 在请求里必须是规范十进制字符串**（`"2020"`、`"3"`；WB-A `TagWriteRequest.fields` 为 `Map<String,String?>`），与快照数字类型不同，客户端需转换；非 string/null 值 → 422 `INVALID_FIELDS`。未知字段 → 422 `INVALID_FIELDS`；`fields` 非对象/为 null → 422 `INVALID_FIELDS`；省略 `fields` 等价 `{}`。空串/纯空白/过长/控制字符/非规范数字/空改动（fields 空且 cover=keep）由服务校验 → 422 `INVALID_FIELDS`。HTTP 层不做 trim。
+- `cover`：省略或 `null` → keep；`{"mode":"keep"}`、`{"mode":"remove"}`、`{"mode":"set","stageId":"..."}`；`keep`/`remove` 带非 null `stageId`、未知/缺失 mode、`set` 缺非空字符串 stageId → 422 `COVER_INVALID`；`set` 的 stageId 须为 UUIDv4、存在、未过期（now < expiresAt）、未被认领、文件哈希一致，否则分别由服务映射 422 `COVER_INVALID` / 410 `COVER_STAGE_EXPIRED` / 409 `COVER_STAGE_IN_USE`。`cover` 非对象/字符串 → 422 `COVER_INVALID`。
+- 顶层未知键忽略（向前兼容）。
+- 请求体 → `TagWriteRequest(trackId, baseVersion=If-Match, requestId=Idempotency-Key, fields, coverAction/coverStageId)` → `tagWriteService.apply`。文本、封面在同一请求/同一事务提交，版本最多 +1。
+- 成功（含 completed 幂等重放）→ 200 新快照 JSON + `ETag: "<metadataVersion>"`；`TagWriteResult.snapshot` 原样序列化。失败不推进版本。
+- **412**：`StaleVersionException` → `{"error":{"code":"PRECONDITION_FAILED","message":"The track changed since it was loaded; reload the current snapshot."},"current":<快照 JSON>}`；`current` 与 GET 快照同形（含 6 字段、coverSha256、完整 capabilities），**不含路径/文件名**；不建 job、不碰文件、不认领/删除 stage。412 不设 ETag。
+- **幂等重放**：同一 `Idempotency-Key` + 相同 `If-Match`/`fields`/`cover` → completed 重放 200 当前快照（版本不 +1、不写文件）；同 key 不同指纹（含用新 `If-Match` 重发、改字段/封面）→ 409 `REQUEST_ID_CONFLICT`；失败任务同 key 重放返回记录的错误（同错不重试）；新请求请用新 key。
+- **可重试失败**：412/400/413/409/410/422/507/500 均不推进版本；因校验/能力/空间失败而**未建 job** 的请求（400/409/410/422/507）可用同一 `Idempotency-Key` 修正条件后重试；已建 job 的失败（如 500 IO）保留 failed 记录，同 key 重放同错，修改后须换新 key。
+
+#### `POST /api/covers/stage`
+
+- `Content-Type`：取 `;` 前基础类型（trim、小写），必须为 `image/jpeg`、`image/png` 或 `image/webp`；允许参数（如 `IMAGE/PNG; charset=binary`）。缺失/其他类型 → 415 `UNSUPPORTED_COVER`（在读取 body 前判定）。
+- 原始 body **≤ 10 MiB**（`TagEditLimits.maxCoverUploadBytes`）；`_readBoundedBody` 只缓冲至上限，超出部分继续丢弃（不缓冲）后返回 413 `COVER_TOO_LARGE`；读取错误 → 400 `INVALID_REQUEST`。不要求 Content-Length。
+- 调 `tagWriteService.stageCover(bytes, baseMime)`：仅接受 JPEG/PNG/WebP 字节；`package:image` 解码、`bakeOrientation`、去 EXIF、最长边 ≤4096（不放大）、JPEG q85、输出 ≤5 MiB；生成 UUIDv4 `stageId`、`<stageId>.jpg`（在服务配置的 coverStageDir，非曲库目录）、sha256、TTL 2h；失败不落盘/不写行。
+- 201：`{"stageId":"<uuidv4>","sha256":"<64 lowercase hex>","mime":"image/jpeg","sizeBytes":<int>,"expiresAt":"<UTC ISO-8601 无毫秒>"}`（键集固定）；`expiresAt` 用与上传相同的时间格式（`formatUploadTimestamp`：UTC、无小数秒、以 `Z` 结尾，例如 `2026-01-01T14:00:00Z`；`expiresAt = createdAt + 2h`，秒精度）。不设 ETag/Location。
+- 错误：空字节/损坏图片/非图片/无法归一化 → 422 `COVER_INVALID`；归一化后 >5 MiB → 413 `COVER_TOO_LARGE`（服务抛 `COVER_TOO_LARGE`）；内容类型服务校验 → 415 `UNSUPPORTED_COVER`；IO/DB/未知 → 500（`FS_ERROR`/`DB_ERROR`/`INTERNAL_ERROR`）。本路由不修改轨道/版本，不创建 job。
+- 暂存后由 PATCH 的 `cover.set` 认领；过期（`now >= expiresAt`，即恰好 2h）/缺失/文件消失 → 410 `COVER_STAGE_EXPIRED`；被其他 job 认领 → 409 `COVER_STAGE_IN_USE`；过期/终态/孤儿清理由 `recover()`/`cleanupCoverStages()` 负责（`start()` 已调用 recover）。
+
+### 错误映射（`TagWriteException` → HTTP）
+
+| WB-A 服务异常/条件 | HTTP | `error.code` | 备注 |
+| --- | --- | --- | --- |
+| `StaleVersionException` | 412 | `PRECONDITION_FAILED` | 顶层另含 `current` 快照；无 ETag |
+| `TagWriteNotFoundException` | 404 | `TRACK_NOT_FOUND` | 固定消息 |
+| `TagWriteConflictException` `REQUEST_ID_CONFLICT` | 409 | `REQUEST_ID_CONFLICT` | 幂等键指纹冲突 |
+| `TagWriteConflictException` `TRACK_BUSY` | 409 | `TRACK_BUSY` | 同曲目有未决/待恢复 job |
+| `TagWriteConflictException` `TRACK_CHANGED_EXTERNALLY` | 409 | `TRACK_CHANGED_EXTERNALLY` | 外部改文件/身份或大小 mtime 不符 |
+| `TagWriteConflictException` `COVER_STAGE_IN_USE` | 409 | `COVER_STAGE_IN_USE` | stage 已被其他 job 认领 |
+| `TagWriteConflictException` 能力 `reason` ∈ {`UNSUPPORTED_FORMAT`,`FORMAT_NOT_WRITABLE`,`ENCODING_SUSPECTED`,`ENCODING_UNVERIFIED`,`SHARED_FILE_READONLY`} | 409 | 该 `reason` 码本身 | 仍为 409；便于 App 区分只读原因 |
+| `TagWriteConflictException` 其余（`NOT_WRITABLE`，含 reason `NOT_WRITABLE`/`TRACK_MISSING`/`INVALID_PATH`/`FIELD_NOT_WRITABLE:<field>`/null 等） | 409 | `NOT_WRITABLE` | 不输出 reason 字段 |
+| `CoverStageExpiredException` | 410 | `COVER_STAGE_EXPIRED` | 缺失/过期/文件缺失 |
+| `TagWriteValidationException`（PATCH） | 422 | 异常原码：`INVALID_FIELDS`/`COVER_INVALID`/`COVER_TOO_LARGE`/`UNSUPPORTED_COVER` | 含平台 writeTemp 抛出的校验码 |
+| `TagWriteValidationException`（stage） | 413/415/422 | `COVER_TOO_LARGE`(413)、`UNSUPPORTED_COVER`(415)、其余 `COVER_INVALID`(422) | 与设计 stage 的 415/413/422 一致 |
+| `TagWriteIoException` `DISK_FULL` | 507 | `DISK_FULL` | 空间预检失败，未建 job/未改文件 |
+| `TagWriteIoException` 其他稳定码（`ACCESS_DENIED`/`FILE_LOCKED`/`FS_ERROR`/`COPY_FAILED`/`TAG_WRITE_FAILED`/`READBACK_MISMATCH`/`REPLACE_FAILED`/`FSYNC_FAILED`/`CROSS_VOLUME`/`BACKUP_EXISTS`/`ALREADY_EXISTS`/`JOURNAL_ERROR`/`DB_ERROR`/`RECOVERY_AMBIGUOUS`/`WRITE_INTERRUPTED`/`INTERNAL_ERROR`） | 500 | 该稳定码 | 消息固定 `Tag write failed.`；未知平台码折叠为 `INTERNAL_ERROR` |
+| 其他 `TagWriteException`/未知异常 | 500 | `INTERNAL_ERROR` | 不记录/不返回异常文本、路径、栈 |
+| 非 `TagWriteException`（如 store 意外错误） | 500 | `INTERNAL_ERROR` | `_logged` 通用 catch |
+
+所有错误为统一信封 `{"error":{"code","message"}}`（412 额外带 `current`）；消息全部为**固定安全英文短句**，不回显字段值、原始标签、封面字节、文件路径、异常消息或堆栈。
+
+### 与 WB-A / 设计 / lead 指示的差异与实现决定（集成前必读）
+
+1. **`FORBIDDEN_REMOTE` 新码**：标签路由复用上传的远端允许表与鉴权顺序，但 403 使用契约新增的 `FORBIDDEN_REMOTE`（不是 `UPLOAD_FORBIDDEN_REMOTE`）；上传路由/错误码/错误码测试不变。
+2. **能力原因码直接作为 409 `error.code`**：按 lead 指示，`NOT_WRITABLE` 冲突若 `reason` 为 `UNSUPPORTED_FORMAT`/`FORMAT_NOT_WRITABLE`/`ENCODING_*`/`SHARED_FILE_READONLY` 之一，响应码用该原因码（HTTP 仍 409）；设计 §5.5 只写 409 `NOT_WRITABLE`，这是对 lead 指示的落实，客户端如需“统一只读”可同时判断 409 码集合。其余只读原因（含字段不可写、`TRACK_MISSING`、`INVALID_PATH`）保持 `NOT_WRITABLE`。`COVER_STAGE_IN_USE` 为 WB-A 新增冲突码，一并透传。
+3. **`If-Match` / `Idempotency-Key` 失败为 400**（lead 指定）：WB-A README 曾建议非法 requestId → 422；HTTP 层现在在调用服务前返回 400 `INVALID_REQUEST`（服务自身 8–64 校验仍保留，直接调用服务时仍抛 422 `INVALID_FIELDS`）。`If-Match` 接受带引号与裸数字两种形式，严格拒绝通配/弱校验/前导零/列表/非正数。
+4. **PATCH 校验全部 422**：`INVALID_FIELDS`/`COVER_INVALID`/`COVER_TOO_LARGE`/`UNSUPPORTED_COVER` 在 PATCH 上均为 422（按 lead 指示）；这些 `COVER_TOO_LARGE`/`UNSUPPORTED_COVER` 只会在平台写入器抛校验码时出现（stage 预检已过滤）。stage 上按设计使用 413/415/422。
+5. **stage 超限码**：原始 body >10 MiB 与归一化 JPEG >5 MiB 均返回 413 `COVER_TOO_LARGE`（不是通用 `PAYLOAD_TOO_LARGE`）；PATCH JSON >64 KiB 返回 413 `PAYLOAD_TOO_LARGE`。原始 body 超限在读取阶段拦截并丢弃剩余（内存有界；丢弃过程会读完连接上的剩余字节，不保证时间上界）。
+6. **Content-Type 规则**：按 `;` 前基础类型、trim、小写；允许参数（与 WB-A `stageCover` 的既有实现一致）；缺失/其他 → 415 `UNSUPPORTED_COVER`（未引入 `UNSUPPORTED_MEDIA_TYPE` 契约码）。
+7. **500 码透传白名单**：WB-A IO/DB 稳定码原样返回（便于 App 显示/诊断），白名单外平台码折叠 `INTERNAL_ERROR`；所有 500 消息固定。507 仅 `DISK_FULL`。
+8. **序列化放在 HTTP 层**：WB-A 模型无 `toJson`；`server.dart` 通过 pm_contract 的 `TagEditSnapshot`/`TagEditCapabilities`/`TagEditEncoding`/`CoverStageResponse` DTO 构造线 JSON（同时由契约测试固定形状），未改 WB-A 模型/服务。`fields` 恒 6 键；`capabilities` 仅 7 项（不含 `format`/`fields`）；`encoding.suspiciousFrames` 始终输出。`expiresAt` 使用与上传相同的 `formatUploadTimestamp`（UTC 无毫秒）。
+9. **请求 body 类型边界**：顶层非对象/空/非法 JSON → 400；`fields` 非对象/未知字段/非 string|null 值 → 422 `INVALID_FIELDS`；`cover` 形态错误 → 422 `COVER_INVALID`；语义值校验（空白、长度、控制字符、数字规范、空改动）留给 WB-A 服务 → 422（原码）。DTO 校验字段白名单与 number 字段的“请求必须 string”规则（快照输出 number）。`cover: null` 视为 keep；`fields: null` 视为非法（422）。
+10. **原样透传字段值**：HTTP 层不 trim `title` 等值（WB-A 说明 title 首尾空白可能被下一次真实扫描 trim 并 +1 版本）。**App 客户端提交前应 trim title**（见下交接）。
+11. **405 与鉴权顺序**：与上传一致，错误方法在路由匹配阶段直接 405 + `Allow`，不要求 Bearer；405/404 不暴露真实 trackId。标签路由仅在注入服务时注册（未注入 → 404 `NOT_FOUND`）。
+12. **启动恢复顺序**：`start()` 先上传恢复再标签恢复再监听；标签恢复在 `start()` 内 `await`，无新增后台定时器；`recover()` 幂等（重复启动/调用安全）。`recover()` 抛错会阻止服务启动（fail-closed）。
+13. **共享 helper**：`_loggedTag` 复用 `_authenticate`、`_logged`（`_RequestFailure`→错误封套）、`_ensureRemoteAllowed`（由 `_ensureUploadRemoteAllowed` 抽出）与 `_decodeTrackId`；`_readJsonBody` 用于 PATCH（64 KiB）；stage 使用新增 `_readBoundedBody`（10 MiB，丢弃超出部分）。未改上传行为。
+
+### 日志与安全
+
+- 每个请求一行：`<METHOD> <模板> <状态码> <耗时>ms`；标签模板只有 `/api/tracks/<trackId>/edit` 与 `/api/covers/stage`（其余既有模板不变）。不记录真实 trackId/stageId、token、`Authorization`、`If-Match`/`Idempotency-Key` 头、请求体、字段值、sha256、文件名、媒体路径、临时目录、异常文本或栈。`405` 与未知路径分别使用上述模板与 `<unmatched>`。
+- 鉴权/远端检查在 handler 与 body 读取之前；PATCH 先校验头再读 body；stage 先校验 Content-Type 再读 body，避免为非法请求缓冲大 body。
+- 响应：错误消息固定；412 的 `current` 是快照（含可编辑字段当前值/coverSha256/能力，按设计），不含任何路径/文件名；GET/PATCH 成功体同形；stage 响应只含 stageId/sha256/mime/sizeBytes/expiresAt。
+- 请求体读取有界：PATCH 64 KiB、stage 10 MiB；超出部分丢弃不缓冲（连接仍可复用，测试覆盖 10 MiB+1 后继续成功）。`package:image` 解码内存/像素上限仍继承 WB-A 限制（未新增像素总量预检）。
+
+### 测试与命令（WB-D）
+
+新增 **27** 项 HTTP 测试（`test/tags/tag_write_http_test.dart`；真实 `PcCoreServer`/shelf_io/`HttpClient` + 真实临时 SQLite/文件库 + WB-A `TagWriteService` + 假平台 `TagWriteTestPlatform`（真实文件复制/替换/哈希，无真实音频）；测试临时目录沿用安全 helper `safeTestTempBase()`（`PM_TEST_TMP` 或 `<package>/.dart_tool/pm_test_tmp`），不依赖系统 TEMP、不碰真实曲库；新增夹具 `test/tags/tag_write_http_test_utils.dart`）：
+
+| 分组 | 项数 | 覆盖 |
+| --- | --- | --- |
+| 鉴权/远端/能力位 | 3 | 三端点 401（无/错/未知 token、`WWW-Authenticate`、先于 body 处理）；403 公网地址（GET/PATCH/stage，先 401 后 403；私网与回环允许）；`/api/info` tagEdit 注入 true/未注入 false + 三端点 404 + 日志 `<unmatched>` |
+| GET 快照 | 3 | 200 键集/字段值/类型/顺序、ETag `"1"`、coverSha256、capabilities/encoding、响应不含路径/文件名、不产生 job；只读/编码可疑能力与平台能力异常（200 不可用视图）；未知/畸形 trackId → 404 `TRACK_NOT_FOUND` |
+| PATCH 成功/混合/412/幂等 | 5 | 文本修改（中文、null 清除、year/trackNumber 字符串→数字）、版本+1、ETag、DB/假平台参数、未加引号 If-Match、清 title 回退 stem；stage→set+文本混合一次 +1、stage 消耗、keep（省略/显式）、remove、GET 复核；412（旧/超前版本）含 current 快照、无 ETag、无新 job/无写入/无路径；completed 幂等重放不 +1/不再写、同 key 改 body 或改 If-Match → 409 `REQUEST_ID_CONFLICT` |
+| PATCH 冲突/校验/空间/IO | 9 | `TRACK_BUSY`（未决 replacing job）；`TRACK_CHANGED_EXTERNALLY`（文件外部改+身份轮换）；能力原因码 409（5 种 reason、plain `NOT_WRITABLE`、字段不可写、封面只读）；`COVER_STAGE_IN_USE`；422 字段/封面/结构（12 种非法字段、空改动、6 种非法 cover、3 种 fields 结构、平台 writeTemp 4 种校验码、无副作用）；400 头/JSON（缺/12 种非法 If-Match、缺/4 种非法 key、8 种非法 body、无副作用）、64 KiB 边界（恰好成功/65537 → 413）；507 边界（0、恰好少 1 字节、恰好够）与同 key 重试成功；500 `ACCESS_DENIED` 固定消息/失败 job/重放不重试/未知平台码折叠 `INTERNAL_ERROR`；stage 目录为文件 → 500 `FS_ERROR` |
+| POST stage | 5 | JPEG/PNG/WebP/带参数 Content-Type → 201 固定 5 字段、规范化 JPEG 落盘/DB 行/claimed null/sha/大小/TTL/expiresAt 字符串、不改版本/不建 job；415（5 种不支持类型+缺失）；10 MiB+1 → 413 无落盘、恰好 10 MiB → 422（大小门禁通过后解码失败）、连接复用；损坏/空字节 → 422、噪声 JPEG 归一化 >5 MiB → 413；TTL 1h59m 可 set、恰好 2h → 410（stage 未消费、版本不变）、未知 UUID → 410；启动 recover（3h 后）清理过期 stage + preparing job → failed `WRITE_INTERRUPTED` |
+| 方法/日志/卫生 | 2 | 405 + `Allow`（edit `GET, PATCH`、stage `POST`、无 Bearer 也 405）、未知/多段路径 404 `<unmatched>`、405/404 模板正确；混合请求后所有日志严格 4 段、模板白名单、不含 token/trackId/stageId/sha/requestId/标题/非法值/路径/文件名/头名/`Bearer`；错误信封不含原始值/路径/栈；412 含当前标题但不含路径；410/415 固定文案 |
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -Command ". .\scripts\env.ps1; Set-Location services\pc_core; dart format --output=none --set-exit-if-changed lib test; dart analyze; dart test -r compact"
+powershell -NoProfile -ExecutionPolicy Bypass -Command ". .\scripts\env.ps1; Set-Location packages\pm_contract; dart format --output=none --set-exit-if-changed lib test; dart analyze; dart test -r compact"
+```
+
+2026-12-28（Windows x64 + Dart 3.14.4；SQLite 3.55.0）：
+
+- `services/pc_core`：`dart format --output=none --set-exit-if-changed lib test` → 73 files 0 changed；`dart analyze` → No issues found；`dart test -r compact` → **+492: All tests passed!**（既有 465 项全部通过 + 新增 27；约 10 秒；无 skip）。仅跑标签 HTTP：`dart test test\tags\tag_write_http_test.dart -r compact` → 27 项（约 4 秒）。
+- `packages/pm_contract`：format 0 changed、analyze 0 issue、`dart test -r compact` → **+25: All tests passed!**（既有 18 + 新增 7）。
+- 新增测试文件均使用真实临时 DB/文件与临时端口 HTTP；未接真实 FRB/音频。
+
+### 未验证 / 限制 / 交接
+
+- **未接 App/UI/FRB/真实音频**：不验证 App3 草案/UI 流程、真实 Rust `tagWriteTemp` 写回、GBK 门禁、真实封面归一化质量；HTTP 层行为由假平台驱动的真实服务覆盖。真实 FRB/格式写回仍由 WB-B/集成验证。
+- **未做真实网络/防火墙/多客户端压测**：全部请求经 `127.0.0.1` 临时端口；远端允许表用注入 resolver 验证；未验证真实 LAN/公网/防火墙、并发多客户端、慢客户端、10 MiB 上限外的超长流耗时。
+- **未验证 `apps/pc` 启动 HTTP**：`PcCoreServer` 集成仍由 S3-02 宿主完成（PC 当前不启 HTTP）。
+- **能力快照不含 `format`/`fields` 明细**（设计 7 项之外）；若 App 需要按字段可写性提示，须后续扩契约（当前只读/编码原因通过 `reason`/`writable`/`fields` 错误 409 体现）。
+- **不支持 `OPTIONS`/CORS**；不支持批量编辑、歌词、albumArtist/discNumber、重命名/格式转换、回滚下载（设计范围外）。
+- **错误消息固定英文**（与现有 pc_core 上传/探针一致）；客户端逻辑应以 `code` 为准，不要解析 `message`。
+- **500 透传白名单外平台码折叠**为 `INTERNAL_ERROR`，可能丢失低层诊断；平台码清单变化需同步 `ApiErrorCodes`/白名单。
+- **writeTemp 阶段才抛出的能力码在 failed 重放时降为 `NOT_WRITABLE`**：若平台在预检之后才报告能力原因（例如预检后文件被外部改动导致 `ENCODING_SUSPECTED`），首次响应为 409 原因码，但 WB-A job 只记录 `error_code=NOT_WRITABLE`（不保存 reason），同 key 重放返回 409 `NOT_WRITABLE`；两种情况都不写文件。重试应换新 key，并在重扫/重新 GET 后提交。
+- **412 不带 ETag**（版本在 `current.metadataVersion`）；如客户端依赖 412 的 ETag 需后续扩展（当前测试固定为 null）。
+- **`title` 不自动 trim**（见差异 10）；`fields` 请求为字符串、快照为数字的类型不对称（见差异 9）。
+- **stage 归一化资源上限**：继承 WB-A `package:image` 先解码再 resize，无像素总量/内存/超时预检；恶意大压缩图风险未评估。
+- **未做 OS 强杀/第二卷/真实 ACL**：继承 WB-A 覆盖范围；HTTP 层 start recover 仅验证过期 stage 清理与 preparing job 收敛两例。
+- **既有回归**：info/pair/stream/upload、schema/迁移、tags 106 项全部复跑通过（未改既有测试断言）。
+
+### 给 S3 App3 客户端与宿主的交接
+
+- **能力发现**：先看 `GET /api/info` 的 `capabilities.tagEdit`；false（旧服务/未注入）时不要调用三个端点。
+- **读取/草稿**：`GET /api/tracks/<trackId>/edit` 保存 `ETag` 或 `metadataVersion` 作为草稿 baseVersion；`fields` 的 year/trackNumber 为数字（可能 null），PATCH 时转为规范十进制字符串；提交前可 trim title。
+- **保存**：`PATCH` 头 `If-Match: "<baseVersion>"`、`Idempotency-Key: <每次新请求的唯一 8–64 位安全字符>`；body 只放改动字段（清空用 null）与可选 cover；成功用返回快照 + 新 ETag 更新草稿；**网络重试必须原样重发相同头与 body**（同 key + 同 baseVersion/内容才是幂等重放；同 key 换 baseVersion/内容 → 409 `REQUEST_ID_CONFLICT`）。
+- **412**：从 `current` 替换本地快照/草稿 baseVersion，提示用户重新核对后**用新 key** 再提交；不要复用旧 key。
+- **409**：`REQUEST_ID_CONFLICT` → 换新 key/检查重试逻辑；`TRACK_BUSY` → 稍后重试或先恢复；`TRACK_CHANGED_EXTERNALLY` → 提示重扫曲库后重新 GET；`NOT_WRITABLE`/`UNSUPPORTED_FORMAT`/`FORMAT_NOT_WRITABLE`/`ENCODING_*`/`SHARED_FILE_READONLY` → 只读展示（按原因文案）；`COVER_STAGE_IN_USE` → 重新暂存封面。
+- **封面**：先 `POST /api/covers/stage`（JPEG/PNG/WebP ≤10 MiB）拿 `stageId` 与 `expiresAt`（2h）；同一次 PATCH 里 `cover:{mode:'set',stageId}` 与文本一起提交（一次版本 +1）；只换封面时 `fields:{}`；清除 `cover:{mode:'remove'}`；不改 `cover` 省略或 keep。取消/失败草稿可丢弃 stage（TTL 自动清理）；410 重新上传。
+- **错误**：`error.code` 为准；400 修正请求（头/JSON）；413 缩小 body；415 换 JPEG/PNG/WebP；422 修正字段/封面；507 提示释放空间；500 可重试读请求但失败任务同 key 不重做（换 key）。
+- **S3-02 宿主**：在 `apps/pc` 组装 `TagWriteService`（`LibraryStore` + FRB `TagWritePlatform` + 应用数据目录下的 `coverStageDir`，**不要**放在曲库根内），构造 `PcCoreServer(tagWriteService: ...)`；`start()` 会自动 `recover()`（幂等）；token/配对/stream/上传共用同一服务与端口；远端允许表沿用 `uploadRemoteAddressResolver`；恢复顺序建议 store → tag recover（server.start 内）→ 扫描/HTTP。

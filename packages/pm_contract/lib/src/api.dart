@@ -38,6 +38,19 @@ abstract final class ApiPaths {
   static String stream(String trackId) =>
       '$streamPrefix${Uri.encodeComponent(trackId)}';
 
+  /// Tag edit endpoints (WB-D / S4-03).
+  static const String trackEditPrefix = '/api/tracks/';
+  static const String coverStage = '/api/covers/stage';
+
+  /// Request-log route templates for the tag edit endpoints. They never
+  /// contain a real track id.
+  static const String trackEditTemplate = '/api/tracks/<trackId>/edit';
+  static const String coverStageTemplate = '/api/covers/stage';
+
+  /// Builds the edit path for [trackId], percent-encoding it as one segment.
+  static String trackEdit(String trackId) =>
+      '$trackEditPrefix${Uri.encodeComponent(trackId)}/edit';
+
   /// Builds the chunk path for [taskId]; when [offset] is given, appends the
   /// `offset` query parameter.
   static String uploadChunk(String taskId, {int? offset}) {

@@ -100,8 +100,8 @@ class ServerCapabilities {
   /// clients must treat as `false`.
   final bool upload;
 
-  /// Tag editing endpoints are available. No write-back service is mounted in
-  /// this revision, so the server advertises `false`.
+  /// Tag editing endpoints are mounted and usable (a tag write-back service is
+  /// injected). Absent in old servers, which clients must treat as `false`.
   final bool tagEdit;
 
   Map<String, Object?> toJson() => <String, Object?>{

@@ -29,11 +29,57 @@ abstract final class ApiErrorCodes {
   static const String uploadChecksumMismatch = 'UPLOAD_CHECKSUM_MISMATCH';
   static const String uploadIoError = 'UPLOAD_IO_ERROR';
   static const String uploadInsufficientSpace = 'UPLOAD_INSUFFICIENT_SPACE';
+
+  // Tag edit protocol (WB-D / S4-03). TRACK_NOT_FOUND above is shared with
+  // stream requests; TRACK_BUSY etc. are specific to tag editing.
+  static const String trackBusy = 'TRACK_BUSY';
+  static const String preconditionFailed = 'PRECONDITION_FAILED';
+  static const String coverStageExpired = 'COVER_STAGE_EXPIRED';
+  static const String coverStageInUse = 'COVER_STAGE_IN_USE';
+  static const String coverInvalid = 'COVER_INVALID';
+  static const String coverTooLarge = 'COVER_TOO_LARGE';
+  static const String unsupportedCover = 'UNSUPPORTED_COVER';
+  static const String invalidFields = 'INVALID_FIELDS';
+  static const String requestIdConflict = 'REQUEST_ID_CONFLICT';
+  static const String trackChangedExternally = 'TRACK_CHANGED_EXTERNALLY';
+  static const String notWritable = 'NOT_WRITABLE';
+  static const String unsupportedFormat = 'UNSUPPORTED_FORMAT';
+  static const String formatNotWritable = 'FORMAT_NOT_WRITABLE';
+  static const String encodingSuspected = 'ENCODING_SUSPECTED';
+  static const String encodingUnverified = 'ENCODING_UNVERIFIED';
+  static const String sharedFileReadonly = 'SHARED_FILE_READONLY';
+
+  /// Remote address rejected for tag edit endpoints (HTTP 403). Upload
+  /// endpoints keep their historical `UPLOAD_FORBIDDEN_REMOTE` code.
+  static const String forbiddenRemote = 'FORBIDDEN_REMOTE';
+
+  /// Not enough free space for the temporary copy (HTTP 507).
+  static const String diskFull = 'DISK_FULL';
+
+  // Stable server-side tag write failure codes (HTTP 500; DISK_FULL above is
+  // the only 507 code). Unknown platform failures collapse to INTERNAL_ERROR.
+  static const String accessDenied = 'ACCESS_DENIED';
+  static const String fileLocked = 'FILE_LOCKED';
+  static const String fsError = 'FS_ERROR';
+  static const String copyFailed = 'COPY_FAILED';
+  static const String tagWriteFailed = 'TAG_WRITE_FAILED';
+  static const String readbackMismatch = 'READBACK_MISMATCH';
+  static const String replaceFailed = 'REPLACE_FAILED';
+  static const String fsyncFailed = 'FSYNC_FAILED';
+  static const String crossVolume = 'CROSS_VOLUME';
+  static const String backupExists = 'BACKUP_EXISTS';
+  static const String alreadyExists = 'ALREADY_EXISTS';
+  static const String journalError = 'JOURNAL_ERROR';
+  static const String dbError = 'DB_ERROR';
+  static const String recoveryAmbiguous = 'RECOVERY_AMBIGUOUS';
+  static const String writeInterrupted = 'WRITE_INTERRUPTED';
 }
 
-/// Error envelope returned for every non-success JSON response.
+/// Error envelope returned for non-success JSON responses.
 ///
-/// Wire shape: `{"error": {"code": "...", "message": "..."}}`.
+/// Wire shape: `{"error": {"code": "...", "message": "..."}}`. The 412
+/// `PRECONDITION_FAILED` response additionally carries a top-level `current`
+/// snapshot object: `{"error": {...}, "current": {...}}`.
 class ApiErrorEnvelope {
   const ApiErrorEnvelope({required this.code, required this.message});
 
