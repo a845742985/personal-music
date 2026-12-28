@@ -300,6 +300,39 @@ mod tests {
     }
 
     #[test]
+    fn ape_and_opus_fixtures_report_audio_properties() {
+        // lofty 0.26 reads Monkey's Audio and Ogg/Opus natively. The library
+        // scanner needs at least a usable duration and sample rate/channels so
+        // newly allowed .ape/.opus files ingest without metadata errors.
+        let ape = read_track_metadata(&untagged_fixture("tone_44100_stereo.ape"), true)
+            .expect("read APE fixture with lofty");
+        assert_eq!(ape.title, None);
+        assert_eq!(ape.artist, None);
+        assert_eq!(ape.album, None);
+        assert_eq!(ape.cover_bytes, None);
+        assert_eq!(ape.sample_rate, Some(44_100), "APE sample rate");
+        assert_eq!(ape.channels, Some(2), "APE channels");
+        assert_eq!(ape.bit_depth, Some(16), "APE bit depth");
+        let ape_duration = ape.duration_ms.expect("APE duration must be available");
+        assert!(
+            (1_450..=1_550).contains(&ape_duration),
+            "unexpected APE duration_ms {ape_duration}"
+        );
+
+        let opus = read_track_metadata(&untagged_fixture("tone_48000_stereo.opus"), true)
+            .expect("read Opus fixture with lofty");
+        assert_eq!(opus.title, None);
+        assert_eq!(opus.cover_bytes, None);
+        assert_eq!(opus.sample_rate, Some(48_000), "Opus sample rate");
+        assert_eq!(opus.channels, Some(2), "Opus channels");
+        assert_eq!(opus.bit_depth, None, "Opus is lossy: no PCM bit depth");
+        let opus_duration = opus.duration_ms.expect("Opus duration must be available");
+        assert!(
+            (1_450..=1_600).contains(&opus_duration),
+            "unexpected Opus duration_ms {opus_duration}"
+        );
+    }
+    #[test]
     fn malformed_and_missing_files_error_with_only_the_file_name() {
         let dir = std::env::temp_dir().join("pm_audio_metadata_secret_dir");
         std::fs::create_dir_all(&dir).unwrap();

@@ -16,7 +16,11 @@ void main() {
     await f.writeAudio('a.flac', length: 11, seed: 2);
     await f.writeAudio('nested/c.WAV', length: 12, seed: 3);
     await f.writeAudio('nested/a.mp3', length: 13, seed: 4);
+    await f.writeAudio('d.APE', length: 14, seed: 5);
+    await f.writeAudio('nested/e.opus', length: 15, seed: 6);
     await f.writeAudio('ignored.txt', length: 5);
+    // .ogg stays outside the allowlist: the sidecar only decodes Ogg Opus,
+    // so a generic .ogg could be Ogg Vorbis and unplayable after ingestion.
     await f.writeAudio('ignored.ogg', length: 5);
     await f.writeAudio('nested/ignored.jpg', length: 5);
 
@@ -32,7 +36,7 @@ void main() {
     }
 
     final summary = await f.store.rescanRoot(root.id, reader);
-    expect(summary.added, 4);
+    expect(summary.added, 6);
     expect(summary.updated, 0);
     expect(summary.unchanged, 0);
     expect(summary.missing, 0);
@@ -44,11 +48,13 @@ void main() {
     expect(fake.calls, <String>[
       'a.flac',
       'b.mp3',
+      'd.APE',
       'nested/a.mp3',
       'nested/c.WAV',
+      'nested/e.opus',
     ]);
     expect(fake.includeCoverFlags, everyElement(isTrue));
-    expect(absolutePaths, hasLength(4));
+    expect(absolutePaths, hasLength(6));
     expect(absolutePaths.every((path) => p.isAbsolute(path)), isTrue);
     expect(absolutePaths.every((path) => File(path).existsSync()), isTrue);
 
@@ -56,19 +62,65 @@ void main() {
     expect(tracks.map((track) => track.relativePath).toList(), <String>[
       'a.flac',
       'b.mp3',
+      'd.APE',
       'nested/a.mp3',
       'nested/c.WAV',
+      'nested/e.opus',
     ]);
     expect(tracks.map((track) => track.fileName).toList(), <String>[
       'a.flac',
       'b.mp3',
+      'd.APE',
       'a.mp3',
       'c.WAV',
+      'e.opus',
     ]);
     expect(tracks.every((track) => uuidV4Pattern.hasMatch(track.id)), isTrue);
     expect(tracks.map((track) => track.rootId).toSet(), <String>{root.id});
     expect((await f.store.listRoots()).single.lastScanAt, isNotNull);
   });
+
+  test(
+    'scans .ape/.opus (case-insensitive) and keeps .ogg/.oga ignored',
+    () async {
+      final f = await createLibraryFixture();
+      await f.writeAudio('a.ape', length: 10, seed: 1);
+      await f.writeAudio('b.APE', length: 11, seed: 2);
+      await f.writeAudio('c.opus', length: 12, seed: 3);
+      await f.writeAudio('d.OPUS', length: 13, seed: 4);
+      await f.writeAudio('e.mp3', length: 14, seed: 5);
+      await f.writeAudio('ignored.ogg', length: 15, seed: 6);
+      await f.writeAudio('ignored.oga', length: 16, seed: 7);
+      await f.writeAudio('ignored.ogg.bak', length: 17, seed: 8);
+      await f.writeAudio('nested/ignored.ogg', length: 18, seed: 9);
+
+      final root = await f.addRoot();
+      final fake = FakeMetadataReader(f.rootDir);
+      final summary = await f.store.rescanRoot(root.id, fake.call);
+      expect(summary.added, 5);
+      expect(summary.errors, 0);
+      expect(fake.calls, <String>[
+        'a.ape',
+        'b.APE',
+        'c.opus',
+        'd.OPUS',
+        'e.mp3',
+      ]);
+      final tracks = await f.store.listTracks();
+      expect(tracks.map((track) => track.relativePath).toList(), <String>[
+        'a.ape',
+        'b.APE',
+        'c.opus',
+        'd.OPUS',
+        'e.mp3',
+      ]);
+      expect(
+        tracks.where((track) => track.relativePath.endsWith('.ogg')),
+        isEmpty,
+        reason: '.ogg is intentionally not scanned',
+      );
+    },
+  );
 
   test(
     'maps metadata, trims the title, and falls back to the file stem',

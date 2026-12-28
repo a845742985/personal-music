@@ -29,4 +29,11 @@ Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue
 $env:RUSTUP_TOOLCHAIN = 'stable-x86_64-pc-windows-msvc'
 # Dev-only FFmpeg for synthetic fixture encoding; NOT a product sidecar and never shipped.
 $env:PM_DEV_FFMPEG = 'D:\toolchains\ffmpeg-dev\node_modules\@ffmpeg-installer\win32-x64\ffmpeg.exe'
+# Dev-only FFmpeg sidecar override used by Rust tests, pm-audio and pc-build.ps1
+# (which copies and pinned-verifies this package into the Windows build output).
+# PM_FFMPEG_SIDECAR skips pinned SHA-256 verification by design, so product
+# builds/installers must not inherit it; bundled ffmpeg/ is verified at runtime.
+if ([string]::IsNullOrWhiteSpace($env:PM_FFMPEG_SIDECAR)) {
+    $env:PM_FFMPEG_SIDECAR = 'D:\toolchains\ffmpeg-sidecar\bin'
+}
 Write-Output 'personal-music PC env loaded (Rust MSVC, VS Build Tools/CMake/Ninja, FRB 2.13.0).'

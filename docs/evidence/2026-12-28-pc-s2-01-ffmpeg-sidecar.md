@@ -97,9 +97,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-ffmpeg-sidecar
   - `--disable-postproc` 与 libpostproc 在 FFmpeg 9.1 已不存在（源码无该目录/选项），删除该参数。
   - configure 的 muxer 组件名是 `pcm_s16le,pcm_f32le`（不是运行期 `-f` 名 `s16le,f32le`）；最初写错时 configure 未报错但只启用了 `wav`，已修正并验证 `-muxers` 列出 `f32le`/`s16le`/`wav`。
   - 调用 MSYS2 bash 执行 configure 时**不能**全局设 `MSYS2_ARG_CONV_EXCL=*`，否则 configure 传给原生 gcc 的 `/tmp/...` 不转换路径而编译测试失败（`gcc is unable to create an executable file`）；脚本未设置该变量。
-  - `make V=1` 的链接目标是 `ffmpeg_g.exe`/`ffprobe_g.exe`，随后 `strip -o ffmpeg.exe ffmpeg_g.exe`；链接命令记录在 `compliance/relink/ffmpeg-link-command.txt`（2 行，2,122 B），strip 命令在 `ffmpeg-strip-command.txt`。
+  - `make V=1` 的链接目标是 `ffmpeg_g.exe`/`ffprobe_g.exe`，随后 `strip -o ffmpeg.exe ffmpeg_g.exe`；链接命令记录在 `compliance/relink/ffmpeg-link-command.txt`（2 行，2,174 B = 1,274 + 898 B + 两个换行；2026-12-28 修订：原文误写 2,122 B），strip 命令在 `ffmpeg-strip-command.txt`。
   - GNU strip 会写入当前时间戳，起初导致每次 relink 哈希变化；`-Wl,--no-insert-timestamp` 只保证 `_g.exe` 时间戳为 0，strip 输出还需 `SOURCE_DATE_EPOCH=0`（已在脚本与 relink helper 中设置）。修复后连续两次运行与 relink helper 重建哈希一致。
-- 已知复现性边界：FFmpeg tarball、MSYS2 base 与下载的测试工具已固定哈希；**MSYS2 pacman 包为滚动仓库**，未来重建可能拿到更新的补丁版本（当前精确版本记录在 `compliance/config/toolchain-versions.txt`）；要严格 bit-for-bit 复现需归档这些包或固定 package 版本（未做）。`manifest.json`/`SHA256SUMS.txt` 含构建时间/日志，每次运行哈希会变；二进制本身稳定。
+- 已知复现性边界：FFmpeg tarball、MSYS2 base 与下载的测试工具已固定哈希；**MSYS2 pacman 包为滚动仓库**，未来重建可能拿到更新的补丁版本（当前精确版本记录在 `compliance/config/toolchain-versions.txt`）；要严格 bit-for-bit 复现需归档这些包或固定 package 版本（未做）。`manifest.json`/`SHA256SUMS.txt` 含构建时间/日志，每次运行哈希会变；二进制本身稳定。**2026-12-28 修订（P3-2）**：测试夹具 Opus 编码脚本原先未加 `-fflags +bitexact`，Ogg muxer 的随机 stream serial 使夹具哈希每次重跑都变；现已在 `scripts/ffmpeg_sidecar_probe.py` 的输入前与输出前都加 `-fflags +bitexact`，两次 `-Force` 重跑（临时 TestDir `D:\s201-fix-tmp\probe-run`、`probe-run-2`，均 26/26）生成的 `synth_libopus_128k_48000.opus` 均为 **207,870 B / SHA-256 `aee0f758525e3bc48d554dcf009b2a4115bbbcc461fb186a72ba06e544f98a07`**（旧值 207,886 B / `7a4e2eba…` 是未加 `+bitexact` 的一次性结果）；`results.json` 仍含耗时/路径/生成的夹具哈希，因此其自身哈希不固定。
 
 ## 5. LGPL 合规材料（本地归档）
 
@@ -111,7 +111,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-ffmpeg-sidecar
 | `compliance\licenses\` | `LICENSE.md` 4,352 B；`COPYING.LGPLv2.1` 26,517 B；`COPYING.LGPLv3` 7,651 B；`COPYING.GPLv2` 18,092 B；`COPYING.GPLv3` 35,147 B（GPL 未启用，保留仅为源码树完整性） |
 | `compliance\source\` | `ffmpeg-9.1.tar.xz`（官方源码包）、`.asc`、`ffmpeg-devel.asc`、`SOURCE.txt`（URL/哈希/指纹/许可证），以及 `ffmpeg-9.1\` 完整构建树：11,835 文件、168.4 MiB，含全部源码、`.o`、`.a`、`ffmpeg_g.exe`/`ffprobe_g.exe`、生成的 config；该目录合计约 180.4 MiB |
 | `compliance\config\` | configure.args.txt / configure.log / build.log / relink.log / install.log / gpg-verify.log / relink-helper-test.log；config.h / config.asm / config_components.h / config_components.asm / config.mak / config.log；toolchain-versions.txt；ffmpeg-version/buildconf/license/decoders/encoders/demuxers/muxers/protocols/filters/formats/pe-imports、ffprobe-version/pe-imports（约 0.77 MiB） |
-| `compliance\relink\libs\` | 安装的 6 个静态库：libavcodec.a 4,063,952 B、libavfilter.a 1,515,298 B、libavformat.a 3,204,196 B、libavutil.a 4,395,854 B、libswresample.a 620,660 B、libswscale.a 9,398,674 B（共 23,198,634 B） |
+| `compliance\relink\libs\` | 安装的 6 个静态库：libavcodec.a 4,063,984 B、libavfilter.a 1,515,330 B、libavformat.a 3,204,228 B、libavutil.a 4,395,886 B、libswresample.a 620,692 B、libswscale.a 9,398,706 B（共 23,198,826 B；2026-12-28 修订：原数字各少 32 B，实测见 QA P3-1） |
 | `compliance\relink\include\` | 安装的 FFmpeg 头文件（143 文件，约 1.28 MiB） |
 | `compliance\relink\ffmpeg-link-command.txt` | `make V=1` 捕获的精确 gcc 链接命令 2 行（分别生成 ffmpeg_g.exe / ffprobe_g.exe；1,274 B 与 898 B） |
 | `compliance\relink\ffmpeg-strip-command.txt` | `strip -o ffmpeg.exe ffmpeg_g.exe` 与 `strip -o ffprobe.exe ffprobe_g.exe` |
@@ -136,7 +136,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-ffmpeg-sidecar
 | --- | --- | ---: | --- |
 | `synth_44100_stereo_8s.wav` | Python 合成；44.1 kHz/2ch/16-bit，352,800 帧；PCM data sha256 `797caf04dcaf286a3d1e9e1cb315e96edab93d6ba1e60242dae8561338bb6423` | 1,411,244 | `78dd7952bf3b770fbc644ec8675fc18f96fba29cad577012f0a980c188200756` |
 | `synth_48000_stereo_8s.wav` | Python 合成；48 kHz/2ch/16-bit，384,000 帧；PCM data sha256 `5d13e0e6a7c2799253a11fe4f35bc01de72b882c2a1fc8819d11fd900b69f3e3` | 1,536,044 | `1ee28f2827fa10bbe8d5fc3b23deb50a7fc9f9ee9148537fec6cad3c7233a008` |
-| `synth_libopus_128k_48000.opus` | 开发 FFmpeg：`-c:a libopus -b:a 128k -f opus`（exit 0，90.2 ms） | 207,886 | `7a4e2eba298c2e6a95cc1a2423886fb942c1315cf0d9bfefaba5b6c628020727` |
+| `synth_libopus_128k_48000.opus` | 开发 FFmpeg：`-fflags +bitexact -i … -c:a libopus -b:a 128k -fflags +bitexact -f opus`（2026-12-28 修订后；两次 `-Force` 重跑一致） | 207,870 | `aee0f758525e3bc48d554dcf009b2a4115bbbcc461fb186a72ba06e544f98a07`（修订前未加 `+bitexact` 的旧值：207,886 B / `7a4e2eba…`） |
 | `synth_monkey_c2000_44100.ape` | `MAC.exe <wav> <ape> -c2000`（exit 0，37.5 ms） | 361,336 | `30ab8ecd2370c2d9a73835b24b4a1f334e5add8bd689d79f23beeaeeabf902e4` |
 | `synth_monkey_c5000_44100.ape` | `MAC.exe <wav> <ape> -c5000`（exit 0，94.2 ms） | 337,328 | `a9cfd8dd972f0f6bdbd56e253a5a9119f1e017033ebec5070013296f1ccca502` |
 | `truncated_50pct.ape` | c2000 APE 的前 50% 字节 | 180,668 | `e6e6dfade5acfed23d642ee55cf7b067a60fb90c3d080f66b1db8453e6e58afd` |
@@ -259,3 +259,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-ffmpeg-sidecar.
 ```
 
 产物校验：`D:\toolchains\ffmpeg-sidecar\SHA256SUMS.txt`（51 行；`sha256sum -c` 通过）；结果 JSON：`D:\toolchains\ffmpeg-sidecar\tests\results.json`；合规说明：`D:\toolchains\ffmpeg-sidecar\compliance\README.md`。
+
+## 6. 2026-12-28 QA 修订勘误
+
+> QA 报告 `docs/evidence/2026-12-28-pc-s2-01-qa.md` 未改；完整修复/证据见 `docs/evidence/2026-12-28-pc-s2-01-s2-04-fixes.md`。
+
+- **P3-1**：`compliance/relink/ffmpeg-link-command.txt` 实测 **2,174 B**（两行 1,274 + 898 B 加两个换行；原文 2,122 B 有误，已在上文修正）；6 个静态库实测各比原文多 32 B（`libavcodec.a` 4,063,984、`libavfilter.a` 1,515,330、`libavformat.a` 3,204,228、`libavutil.a` 4,395,886、`libswresample.a` 620,692、`libswscale.a` 9,398,706），合计 **23,198,826 B**（原文 23,198,634 B）；已在上文修正。
+- **P3-2**：`scripts/ffmpeg_sidecar_probe.py` 的 Opus 编码命令已加 `-fflags +bitexact`（输入前与输出前各一次）；用 `test-ffmpeg-sidecar.ps1 -TestDir D:\s201-fix-tmp\probe-run -Force` 与 `probe-run-2` 两次重跑均 **26/26 passed**，两次 `synth_libopus_128k_48000.opus` 均为 207,870 B / SHA-256 `aee0f758525e3bc48d554dcf009b2a4115bbbcc461fb186a72ba06e544f98a07`（旧值 207,886 B / `7a4e2eba…` 未加 `+bitexact`）。已在上文更新。
+- **未重跑/未改**：本轮未重跑 `build-ffmpeg-sidecar.ps1`（D: 的 bin 哈希、manifest、SHA256SUMS、compliance 与 `tests/results.json` 均未改写；`tests/results.json` 仍是 2026-12-28 旧构建的 26/26 结果；新重跑结果只在 D: 临时目录，已清理注意事项见 fixes 证据）；`SHA256SUMS.txt` 51 行及二进制哈希不变。

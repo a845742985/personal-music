@@ -381,8 +381,12 @@ def main():
 
     opus_path = os.path.join(fixtures_dir, "synth_libopus_128k_48000.opus")
     if args.force or not os.path.isfile(opus_path):
-        cmd = [args.dev_ffmpeg, "-hide_banner", "-y", "-i", wav_opus, "-map", "0:a:0", "-vn",
-               "-c:a", "libopus", "-b:a", "128k", "-f", "opus", opus_path]
+        # +bitexact before the input and before the output keeps the Ogg stream
+        # serial and muxer metadata deterministic so the fixture hash can be
+        # compared across runs (P3-2).
+        cmd = [args.dev_ffmpeg, "-hide_banner", "-y", "-fflags", "+bitexact", "-i", wav_opus,
+               "-map", "0:a:0", "-vn", "-c:a", "libopus", "-b:a", "128k",
+               "-fflags", "+bitexact", "-f", "opus", opus_path]
         proc, elapsed = run_cmd(cmd, timeout=180)
         results["fixtures"]["opus_encode"] = {
             "cmd": cmd, "exit_code": proc.returncode, "elapsed_ms": elapsed,

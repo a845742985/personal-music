@@ -1,4 +1,4 @@
-﻿{
+{
     "generated_at_utc":  "2026-12-28T02:58:05Z",
     "generator":  "scripts/gen-audio-fixtures.ps1",
     "description":  "Synthetic 440 Hz sine fixtures for the Rust audio probe (S0-04 + S2-01 APE/Opus). ffmpeg and Monkey\u0027s Audio CLI are development-only fixture encoders, not product dependencies or the product sidecar.",

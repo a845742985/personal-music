@@ -16,6 +16,7 @@ pub mod decode;
 pub mod dsp;
 pub mod endpoints;
 pub mod engine;
+pub mod hash;
 pub mod logging;
 pub mod metadata;
 pub mod output;

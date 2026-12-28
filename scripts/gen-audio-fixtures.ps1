@@ -277,6 +277,8 @@ $meta = [ordered]@{
     files            = $manifest
 }
 $manifestPath = Join-Path $OutDir 'manifest.json'
-$meta | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+# Write UTF-8 without BOM so strict JSON readers in any language can parse it.
+$manifestText = ($meta | ConvertTo-Json -Depth 5) + [Environment]::NewLine
+[System.IO.File]::WriteAllText($manifestPath, $manifestText, (New-Object System.Text.UTF8Encoding($false)))
 Write-Host "[ok] manifest: $manifestPath"
 Write-Host ("done: {0} fixture file(s) + manifest -> {1}" -f $manifest.Count, $OutDir)

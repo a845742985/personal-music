@@ -104,7 +104,47 @@ class CoverCache {
     return variantRelativePath(sha, size);
   }
 
-  String pathFor(String relativePath) => p.join(directoryPath, relativePath);
+  /// Whether [relativePath] is a single safe file name inside the cache.
+  ///
+  /// Accepted names have no path separators (`/` or `\`), no drive or colon
+  /// prefix, no NUL/control characters, are not `.` or `..`, and do not end
+  /// with a dot or space (Win32 strips those, which could turn a name into a
+  /// parent-directory reference). Content-addressed names (`<sha256>.<ext>`)
+  /// and legacy top-level names such as `legacy.png` are accepted; nested
+  /// legacy paths are not.
+  static bool isSafeCoverFileName(String relativePath) {
+    if (relativePath.isEmpty || relativePath == '.' || relativePath == '..') {
+      return false;
+    }
+    if (relativePath.endsWith('.') || relativePath.endsWith(' ')) {
+      return false;
+    }
+    for (final unit in relativePath.codeUnits) {
+      if (unit < 0x20 || unit == 0x7f) return false;
+      // '/', '\\' and ':' (drive letter or NTFS alternate data stream).
+      if (unit == 0x2f || unit == 0x5c || unit == 0x3a) return false;
+    }
+    return !p.isAbsolute(relativePath) &&
+        p.basename(relativePath) == relativePath &&
+        p.dirname(relativePath) == '.';
+  }
+
+  /// Normalized absolute path for [relativePath] under the cache directory.
+  ///
+  /// Throws [ArgumentError] when [relativePath] is not a single safe file name
+  /// (see [isSafeCoverFileName]), so no caller can obtain a path outside the
+  /// cache directory through this method. Cover queries validate first and
+  /// return `null` instead of throwing.
+  String pathFor(String relativePath) {
+    if (!isSafeCoverFileName(relativePath)) {
+      throw ArgumentError.value(
+        relativePath,
+        'relativePath',
+        'must be a single safe cover file name',
+      );
+    }
+    return p.normalize(p.join(directoryPath, relativePath));
+  }
 
   /// Stores non-empty [bytes] once per (content, mime-derived extension).
   ///

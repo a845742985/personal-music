@@ -18,7 +18,19 @@ import 'sort_keys.dart';
 /// Maximum length of a stored scan error text.
 const int maxScanErrorTextLength = 4000;
 
-const Set<String> _supportedAudioExtensions = <String>{'.mp3', '.flac', '.wav'};
+/// Audio extensions accepted by library scans (case-insensitive).
+///
+/// `.ape` and `.opus` are decoded by the product's FFmpeg sidecar. `.ogg` is
+/// intentionally **not** accepted: the sidecar only decodes Ogg Opus, so
+/// scanning generic `.ogg` files would ingest Ogg Vorbis entries that cannot
+/// be played. Ogg Opus files should use the `.opus` extension.
+const Set<String> _supportedAudioExtensions = <String>{
+  '.mp3',
+  '.flac',
+  '.wav',
+  '.ape',
+  '.opus',
+};
 const Set<String> _supportedPlayModes = <String>{
   'sequential',
   'repeatAll',
@@ -83,6 +95,10 @@ class LibraryStore {
   /// [size] 128, 256, or 512 the derived JPEG variant is returned when it
   /// exists on disk; otherwise (unsupported size, undecodable cover, or a
   /// variant that has not been generated) the original path is returned.
+  ///
+  /// A `coverRelPath` that is not a single safe file name (contains a path
+  /// separator, `..`, a drive/colon prefix, or an absolute path) yields null;
+  /// no file outside the cover cache directory is ever returned.
   String? coverFilePath(LibraryTrack track, {int? size}) =>
       _coverPathFor(track.coverRelPath, track.coverSha256, size);
 
@@ -93,12 +109,14 @@ class LibraryStore {
   /// original. The source digest comes from [AlbumSummary.coverSha256] when
   /// present or is derived from a content-addressed `<sha256>.<ext>`
   /// [AlbumSummary.coverRelPath]; legacy non-content-addressed names fall back
-  /// to the original.
+  /// to the original. Invalid/unsafe relative paths yield null.
   String? albumCoverFilePath(AlbumSummary album, {int? size}) =>
       _coverPathFor(album.coverRelPath, album.coverSha256, size);
 
   String? _coverPathFor(String? relativePath, String? coverSha256, int? size) {
-    if (relativePath == null) return null;
+    if (relativePath == null || !CoverCache.isSafeCoverFileName(relativePath)) {
+      return null;
+    }
     final originalPath = _coverCache.pathFor(relativePath);
     if (size == null) return originalPath;
     final variantRelativePath = CoverCache.variantRelativePathForCover(
