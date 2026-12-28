@@ -1,16 +1,16 @@
 # personal-music 开发记录
 
-> 本文件随开发滚动更新；本次记录覆盖 2026-12-25 首轮 S0 开发。命令/日志索引放 [S0 证据](../evidence/S0.md)，细节文档放 `docs/evidence/`，不把完整日志堆入本文件。
+> 本文件随开发滚动更新；覆盖 2026-12-25 首轮 S0、PC-first 各轮与 2026-12-28 第 10 轮续作。命令/日志索引放 [S0 证据](../evidence/S0.md)，细节文档放 `docs/evidence/`，不把完整日志堆入本文件。
 
 | 字段 | 当前值 |
 | --- | --- |
-| 当前切片 | **PC-first P1（S1 PC 日常核心，PC1/PC3–PC8）**；原始 S0 仍未通过 |
-| 本轮开发 | 2026-12-25（Asia/Shanghai）09:34 起首轮；后续 PC-first 轮 12:17–20:35 左右（多角色，含收尾） |
+| 当前切片 | **PC-first P2（S2 PC 完整与写回预检）进行中**；原始 S0 仍未通过 |
+| 本轮开发 | 2026-12-25（Asia/Shanghai）09:34 起首轮；后续 PC-first 轮 12:17–20:35 左右；**第 10 轮 2026-12-28 10:15 起（多角色）** |
 | 统筹/判定 | 主会话 `lead`（用户授权决定第一阶段做到什么程度） |
-| 本轮状态 | **PC-first P0 通过（带限制）；S1-01 完成；S1-02、S1-03、S1-04、S1-05、S1-06 功能通过（带范围限制）；S2-02 基础 EQ 功能通过（带范围限制）**；S1-07 未关闭（真实用户曲库 1 天/远端 CI 等外部条件）；第 9 轮 S2-03 写回/身份探针 WIP 未完成（20:59 用户要求停止，未提交/未验收，见 §18）；S1/P1 与 P2 未完成；原始 S0 未通过 |
-| 下一个决策点 | S1-07 外部门（所有者真实曲库 1 天 + 远端 CI）；P2 剩余 S2-01/03/04/05；S1 退出点再按真实 100+ 曲库使用 1 天/所有者决定是否继续 |
+| 本轮状态 | **PC-first P0 通过（带限制）；S1-01 完成；S1-02..S1-06 功能通过（带范围限制）；S2-02 基础 EQ 功能通过（带范围限制）；S2-03 写回/身份探针通过（有条件/带明确限制，独立 QA 0 P0/P1，提交 e0726a8）**；S1-07 未关闭（真实用户曲库 1 天/远端 CI）；S2-01/S2-04/S2-05 在办（见 §19）；S1/P1 与 P2 未完成；原始 S0 未通过 |
+| 下一个决策点 | S1-07 外部门（所有者真实曲库 1 天 + 远端 CI）；S2 剩余 S2-01/04/05（片末评审后决定 P3/停止）；第 10 轮以 S2 收口与 P3 预研并行推进 |
 | 当前工作流（2026-12-25 后续） | **PC-first**：所有者指示 App 测试延后，先完成 PC 端开发；见 §9 与 [PC 优先开发计划](PC优先开发计划.md) |
-| 当前待办 | **P1（S1）进行中 / P2 已启动**：S1-01..S1-06 完成（带限制，见 §11–§16）；**S1-07 未关闭（外部条件）**；S2-02 基础 EQ 完成（见 §17）；**S2-03 探针 WIP 未完成（见 §18；用户 20:59 要求停止，goal paused）**；下一步 P2 剩余 S2-01/03/04/05 与 S1-07 外部验收 |
+| 当前待办 | **P2（S2）进行中**：S1-07 未关闭（外部条件）；S2-02 完成；S2-03 通过（带限制，提交 e0726a8）；S2-01 sidecar 构建完成待接入/验收、S2-04 pc_core 完成待 UI/验收、S2-05 未做（见 §19）；P3 的 PC2 更新核心与合规材料在并行预研；下一步收口 S2，再进入 P3 |
 
 ## 1. 本轮范围判定（主会话）
 
@@ -223,3 +223,13 @@
 - **停止前观察（WIP 初步，非验收）**：ReplaceFileW 成功时目标 FileID 变为替换文件 FileID（`f28d05…`→`f48d05…`）、backup 保留原内容/原 FileID、temp 消耗；检查点 A（替换后 DB 前真实 abort）recover→`rolled_forward`（DB 1→2、再次 recover `already_terminal`）；检查点 B（DB 提交后清理前 abort）recover→`completed_after_db_commit`（DB 2→2 不重复 +1）；unknown target+原 backup→`rolled_back_from_backup`、`failed_original_intact`、`redid_db_commit`、`recovery_failed` 分支在 11 通过那轮通过；`std::fs::rename` 会覆盖已存在目标，`MoveFileExW(flags=0)` 拒绝（183 ERROR_ALREADY_EXISTS），同卷改名成功、跨卷失败 17 ERROR_NOT_SAME_DEVICE；失败场景实际观察 2/32/32/5/0/1175（1176/1177 未实际触发，仅映射+未运行单测）。详见 [S2-03 WIP 记录](../evidence/2026-12-25-pc-s2-03-wip.md)。
 - **已知偏差/待复核**：安全优先（DB 新但目标原/未知、finalizing 未知目标→recovery_failed 保留文件）；人工 `failed_original_intact` 场景 FileID 可能仍为替换文件 ID（正常崩溃点不可达）；`run` 拒绝覆盖非终态 journal；跨卷 backup 返回 1175 为本机观察、测试硬编码需复核；`.personal-music-incoming` 扫描排除属 S4 未实现；fake DB 为 JSON 非 SQLite/WAL，未做 lofty 写回、SMB/UNC、断电级故障；WIP 代码较大未 QA。
 - **恢复步骤**：重跑 fmt/完整 cargo test/clippy；确认/修复 `cross_volume...` 与 1175 断言；补 README/JSON 契约/恢复表/最终 probe 日志；独立只读 QA；证据定稿（替换或追加 WIP 记录）；更新计划/技术决策/根 README；通过后再提交/tag `pc-s2-03-2026-12-25`。本次只记录文档，WIP 三文件原样未提交。
+
+## 19. 第 10 轮：S2-03 收尾与 S2 并行推进（2026-12-28 10:15 起，进行中）
+
+- **用户指令与统筹**：用户要求查看开发计划、开发记录后按计划完成剩余开发；主会话统筹，以多角色 agent 完成，每环节由主会话集合信息后判定；第一阶段做到什么程度由主会话按进度决定；及时更新开发记录。主会话（lead）继续 PC-first 工作流：先收口 S2，再推进 P3；S1-07 外部条件保持未关闭，原始 S0 不追认通过。
+- **S2-03 收尾（提交 `e0726a8`，切片 tag `pc-s2-03-2026-12-28`）**：`s2-03-finisher` 完成 WIP 收尾：修复 clippy `manual_range_patterns`、新增 2 个安全优先分支集成测试（集成 14，总 **102 tests**：lib 84 + bin 4 + 集成 14 + doc 0）、实际运行 identity/run/检查点 A/B/recover/rollback/recovery_failed/rename-tests/replace-failure-tests 并保存 [s2-03-probe-run.log](../evidence/s2-03-probe-run.log)；补 native/rust_core/README.md 的 S2-03 节与 [最终证据](../evidence/2026-12-28-pc-s2-03-writeback.md)。独立只读 QA `qa-s203` 复跑 fmt/clippy/102 tests 并在全新 D:/E: 目录重跑探针，结论 **有条件通过：0 P0 / 0 P1 / 3 P2 / 6 P3**，不阻塞提交（报告：[S2-03 QA](../evidence/2026-12-28-pc-s2-03-qa.md)）；P2 为缺第二卷时跨卷测试静默 return、恢复过程崩溃幂等未验证、journal 绝对路径无边界校验，均转 S4-03 设计前置。lead 修正文档措辞（MoveFileExW 的 183/17 不归入 ReplaceFileW 失败码、覆盖声明、.gitignore 说明），`.gitignore` 增加 `!docs/evidence/*.log` 后提交。限制：探针 fake JSON DB 非 SQLite/WAL、无 lofty/真实音频、非原子/仅进程 abort 检查点、1176/1177 未实际触发、跨卷 1175 与 `std::fs::rename` 覆盖为本机观察、无 `.personal-music-incoming` 扫描排除、无远端 CI。
+- **S2-04 pc_core（已完成，待 UI 与组合验收）**：`s2-04-core` 交付封面 128/256/512 变体缓存与回退/`pruneUnreferencedCovers`/`albumCoverFilePath`、schema v6 `recent_plays` 与 `recordRecentPlay`/`listRecentTrackIds`/`listRecentTracks`/`clearRecentPlays`（`invalidRecent`）；新增 `image 4.15.1`（MIT，连带 archive/posix MIT、ffi BSD-3，无 GPL）；**pc_core 224 tests**（+15）、format/analyze 通过，lead 独立复跑 224 passed；3000 首性能基线 [JSON](../evidence/2026-12-28-pc-s2-04-performance.json)（合成小文件/假 reader）：首扫 1.62 s、排序首页 p50 0.65–2.14 ms/末页 0.96–1.77 ms、搜索查询 p50 1.03–2.48 ms、locate 0.17–2.21 ms、listAlbums p50 28.5 ms、loadManualOrder 35.4 ms、saveManualOrder p50 88.6 ms、v5→v6 迁移 6.4 ms。待办：`s2-04-ui`（收藏/最近页、播放记录、封面变体、测试）与组合 QA/提交。
+- **S2-01 阶段一（sidecar 构建，待定稿验收）**：`s2-01-builder` 用 MSYS2 从固定源码构建 FFmpeg 9.1 LGPL-only sidecar（`--disable-gpl --disable-nonfree --disable-version3`，仅 ape/opus 解码、ape/ogg demux、f32le/s16le/wav 输出、file/pipe 协议）；静态 `ffmpeg.exe` 2,935,296 B + `ffprobe.exe` 2,712,064 B 位于 `D:\toolchains\ffmpeg-sidecar`，含静态库/头文件/链接脚本/源码/configure/许可证/可复跑脚本。最终版本/哈希/测试/许可证标识以 builder 证据定稿为准；阶段二 `s2-01-integrator` 正在接入 native/rust_core 路由与真实 APE/Opus 播放/seek。
+- **P3 并行预研（未验收）**：`pc2-update-core` 实现纯 Dart `packages/pm_update`（SemVer、固定 GitHub Releases、平台资产匹配、状态/冷却/重试/限流、每版本一次提醒）；`compliance-dev` 编写可复跑 SBOM/第三方声明生成器与学习/免责/隐私/许可法律文本。两者均在进行中，未纳入任何完成判断。
+- **结论与下一步**：本轮至今 **S2-03 通过（有条件/带限制）**；S2-04 pc_core 通过 lead 独立回归但 UI/组合验收未完成；S2-01/S2-04/S2-05 未完成，S2/P2 退出门未关闭；S1-07 外部条件仍未关闭。下一步依次收口 S2-04 UI、S2-01 接入、S2-05 片末评审，再推进 P3（PC2 更新 UI、PC9 上传目录/协议、S4-03 写回、发布合规）；新增切片在完成证据与 QA 前不宣称通过。
+
