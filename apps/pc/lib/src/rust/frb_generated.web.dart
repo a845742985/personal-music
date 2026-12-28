@@ -7,7 +7,9 @@
 // ignore_for_file: argument_type_not_assignable
 
 import 'api/audio.dart';
+import 'api/fs_ops.dart';
 import 'api/metadata.dart';
+import 'api/upload.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -49,16 +51,78 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  FsDirProbe dco_decode_box_autoadd_fs_dir_probe(dynamic raw);
+
+  @protected
+  FsErrorInfo dco_decode_box_autoadd_fs_error_info(dynamic raw);
+
+  @protected
+  FsFileIdentity dco_decode_box_autoadd_fs_file_identity(dynamic raw);
+
+  @protected
+  FsMoveOutcome dco_decode_box_autoadd_fs_move_outcome(dynamic raw);
+
+  @protected
+  FsReplaceOutcome dco_decode_box_autoadd_fs_replace_outcome(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_16(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  UploadInspection dco_decode_box_autoadd_upload_inspection(dynamic raw);
+
+  @protected
+  UploadProbeErrorInfo dco_decode_box_autoadd_upload_probe_error_info(
+    dynamic raw,
+  );
+
+  @protected
   double dco_decode_f_32(dynamic raw);
 
   @protected
   double dco_decode_f_64(dynamic raw);
+
+  @protected
+  FsBoolResult dco_decode_fs_bool_result(dynamic raw);
+
+  @protected
+  FsDirProbe dco_decode_fs_dir_probe(dynamic raw);
+
+  @protected
+  FsErrorInfo dco_decode_fs_error_info(dynamic raw);
+
+  @protected
+  FsFileIdentity dco_decode_fs_file_identity(dynamic raw);
+
+  @protected
+  FsFreeBytesResult dco_decode_fs_free_bytes_result(dynamic raw);
+
+  @protected
+  FsMoveOutcome dco_decode_fs_move_outcome(dynamic raw);
+
+  @protected
+  FsMoveResult dco_decode_fs_move_result(dynamic raw);
+
+  @protected
+  FsProbeResult dco_decode_fs_probe_result(dynamic raw);
+
+  @protected
+  FsReplaceOutcome dco_decode_fs_replace_outcome(dynamic raw);
+
+  @protected
+  FsReplaceResult dco_decode_fs_replace_result(dynamic raw);
+
+  @protected
+  FsSha256Result dco_decode_fs_sha_256_result(dynamic raw);
+
+  @protected
+  InspectUploadResult dco_decode_inspect_upload_result(dynamic raw);
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
@@ -85,10 +149,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
+  FsDirProbe? dco_decode_opt_box_autoadd_fs_dir_probe(dynamic raw);
+
+  @protected
+  FsErrorInfo? dco_decode_opt_box_autoadd_fs_error_info(dynamic raw);
+
+  @protected
+  FsFileIdentity? dco_decode_opt_box_autoadd_fs_file_identity(dynamic raw);
+
+  @protected
+  FsMoveOutcome? dco_decode_opt_box_autoadd_fs_move_outcome(dynamic raw);
+
+  @protected
+  FsReplaceOutcome? dco_decode_opt_box_autoadd_fs_replace_outcome(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_16(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  UploadInspection? dco_decode_opt_box_autoadd_upload_inspection(dynamic raw);
+
+  @protected
+  UploadProbeErrorInfo? dco_decode_opt_box_autoadd_upload_probe_error_info(
+    dynamic raw,
+  );
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
@@ -107,6 +197,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  UploadInspection dco_decode_upload_inspection(dynamic raw);
+
+  @protected
+  UploadProbeErrorInfo dco_decode_upload_probe_error_info(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -139,16 +235,92 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  FsDirProbe sse_decode_box_autoadd_fs_dir_probe(SseDeserializer deserializer);
+
+  @protected
+  FsErrorInfo sse_decode_box_autoadd_fs_error_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FsFileIdentity sse_decode_box_autoadd_fs_file_identity(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FsMoveOutcome sse_decode_box_autoadd_fs_move_outcome(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FsReplaceOutcome sse_decode_box_autoadd_fs_replace_outcome(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int sse_decode_box_autoadd_u_16(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  UploadInspection sse_decode_box_autoadd_upload_inspection(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  UploadProbeErrorInfo sse_decode_box_autoadd_upload_probe_error_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   double sse_decode_f_32(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
+
+  @protected
+  FsBoolResult sse_decode_fs_bool_result(SseDeserializer deserializer);
+
+  @protected
+  FsDirProbe sse_decode_fs_dir_probe(SseDeserializer deserializer);
+
+  @protected
+  FsErrorInfo sse_decode_fs_error_info(SseDeserializer deserializer);
+
+  @protected
+  FsFileIdentity sse_decode_fs_file_identity(SseDeserializer deserializer);
+
+  @protected
+  FsFreeBytesResult sse_decode_fs_free_bytes_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FsMoveOutcome sse_decode_fs_move_outcome(SseDeserializer deserializer);
+
+  @protected
+  FsMoveResult sse_decode_fs_move_result(SseDeserializer deserializer);
+
+  @protected
+  FsProbeResult sse_decode_fs_probe_result(SseDeserializer deserializer);
+
+  @protected
+  FsReplaceOutcome sse_decode_fs_replace_outcome(SseDeserializer deserializer);
+
+  @protected
+  FsReplaceResult sse_decode_fs_replace_result(SseDeserializer deserializer);
+
+  @protected
+  FsSha256Result sse_decode_fs_sha_256_result(SseDeserializer deserializer);
+
+  @protected
+  InspectUploadResult sse_decode_inspect_upload_result(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
@@ -179,10 +351,48 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
+  FsDirProbe? sse_decode_opt_box_autoadd_fs_dir_probe(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FsErrorInfo? sse_decode_opt_box_autoadd_fs_error_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FsFileIdentity? sse_decode_opt_box_autoadd_fs_file_identity(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FsMoveOutcome? sse_decode_opt_box_autoadd_fs_move_outcome(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FsReplaceOutcome? sse_decode_opt_box_autoadd_fs_replace_outcome(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer);
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  UploadInspection? sse_decode_opt_box_autoadd_upload_inspection(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  UploadProbeErrorInfo? sse_decode_opt_box_autoadd_upload_probe_error_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -201,6 +411,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  UploadInspection sse_decode_upload_inspection(SseDeserializer deserializer);
+
+  @protected
+  UploadProbeErrorInfo sse_decode_upload_probe_error_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -245,16 +463,115 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_fs_dir_probe(
+    FsDirProbe self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_fs_error_info(
+    FsErrorInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_fs_file_identity(
+    FsFileIdentity self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_fs_move_outcome(
+    FsMoveOutcome self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_fs_replace_outcome(
+    FsReplaceOutcome self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_u_16(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_upload_inspection(
+    UploadInspection self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_upload_probe_error_info(
+    UploadProbeErrorInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_f_32(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_fs_bool_result(FsBoolResult self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_fs_dir_probe(FsDirProbe self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_fs_error_info(FsErrorInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_fs_file_identity(
+    FsFileIdentity self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_fs_free_bytes_result(
+    FsFreeBytesResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_fs_move_outcome(FsMoveOutcome self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_fs_move_result(FsMoveResult self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_fs_probe_result(FsProbeResult self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_fs_replace_outcome(
+    FsReplaceOutcome self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_fs_replace_result(
+    FsReplaceResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_fs_sha_256_result(
+    FsSha256Result self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_inspect_upload_result(
+    InspectUploadResult self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
@@ -299,10 +616,55 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_fs_dir_probe(
+    FsDirProbe? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_fs_error_info(
+    FsErrorInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_fs_file_identity(
+    FsFileIdentity? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_fs_move_outcome(
+    FsMoveOutcome? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_fs_replace_outcome(
+    FsReplaceOutcome? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_16(int? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_upload_inspection(
+    UploadInspection? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_upload_probe_error_info(
+    UploadProbeErrorInfo? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_list_prim_u_8_strict(
@@ -324,6 +686,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_upload_inspection(
+    UploadInspection self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_upload_probe_error_info(
+    UploadProbeErrorInfo self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);

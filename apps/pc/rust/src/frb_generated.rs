@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1743498865;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1780834178;
 
 // Section: executor
 
@@ -430,6 +430,72 @@ fn wire__crate__api__audio__audio_toggle_pause_impl(
         },
     )
 }
+fn wire__crate__api__fs_ops__file_identity_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "file_identity",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::fs_ops::file_identity(api_path))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__fs_ops__free_bytes_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "free_bytes",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::fs_ops::free_bytes(api_path))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__audio__init_app_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -458,6 +524,247 @@ fn wire__crate__api__audio__init_app_impl(
                     let output_ok = Ok::<_, ()>({
                         crate::api::audio::init_app();
                     })?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__upload__inspect_upload_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "inspect_upload",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::upload::inspect_upload(api_path))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__fs_ops__known_music_directory_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "known_music_directory",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::fs_ops::known_music_directory())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__fs_ops__move_no_replace_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "move_no_replace",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_src = <String>::sse_decode(&mut deserializer);
+            let api_dst = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok =
+                        Ok::<_, ()>(crate::api::fs_ops::move_no_replace(api_src, api_dst))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__fs_ops__move_replace_validated_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "move_replace_validated",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_backup = <String>::sse_decode(&mut deserializer);
+            let api_target = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::fs_ops::move_replace_validated(
+                        api_backup, api_target,
+                    ))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__fs_ops__probe_directory_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "probe_directory",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::fs_ops::probe_directory(api_path))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__fs_ops__replace_file_with_backup_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "replace_file_with_backup",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_target = <String>::sse_decode(&mut deserializer);
+            let api_replacement = <String>::sse_decode(&mut deserializer);
+            let api_backup = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::fs_ops::replace_file_with_backup(
+                        api_target,
+                        api_replacement,
+                        api_backup,
+                    ))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__fs_ops__sha256_file_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "sha256_file",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::fs_ops::sha256_file(api_path))?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -655,6 +962,163 @@ impl SseDecode for f64 {
     }
 }
 
+impl SseDecode for crate::api::fs_ops::FsBoolResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_ok = <bool>::sse_decode(deserializer);
+        let mut var_error = <Option<crate::api::fs_ops::FsErrorInfo>>::sse_decode(deserializer);
+        return crate::api::fs_ops::FsBoolResult {
+            ok: var_ok,
+            error: var_error,
+        };
+    }
+}
+
+impl SseDecode for crate::api::fs_ops::FsDirProbe {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_canonicalPath = <String>::sse_decode(deserializer);
+        let mut var_driveKind = <String>::sse_decode(deserializer);
+        let mut var_freeBytes = <u64>::sse_decode(deserializer);
+        let mut var_isReparsePoint = <bool>::sse_decode(deserializer);
+        return crate::api::fs_ops::FsDirProbe {
+            canonical_path: var_canonicalPath,
+            drive_kind: var_driveKind,
+            free_bytes: var_freeBytes,
+            is_reparse_point: var_isReparsePoint,
+        };
+    }
+}
+
+impl SseDecode for crate::api::fs_ops::FsErrorInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <String>::sse_decode(deserializer);
+        let mut var_win32Code = <Option<u32>>::sse_decode(deserializer);
+        let mut var_hresult = <Option<String>>::sse_decode(deserializer);
+        let mut var_message = <String>::sse_decode(deserializer);
+        return crate::api::fs_ops::FsErrorInfo {
+            kind: var_kind,
+            win32_code: var_win32Code,
+            hresult: var_hresult,
+            message: var_message,
+        };
+    }
+}
+
+impl SseDecode for crate::api::fs_ops::FsFileIdentity {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_volumeSerialHex = <String>::sse_decode(deserializer);
+        let mut var_fileIdHex = <String>::sse_decode(deserializer);
+        return crate::api::fs_ops::FsFileIdentity {
+            volume_serial_hex: var_volumeSerialHex,
+            file_id_hex: var_fileIdHex,
+        };
+    }
+}
+
+impl SseDecode for crate::api::fs_ops::FsFreeBytesResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_freeBytes = <Option<u64>>::sse_decode(deserializer);
+        let mut var_error = <Option<crate::api::fs_ops::FsErrorInfo>>::sse_decode(deserializer);
+        return crate::api::fs_ops::FsFreeBytesResult {
+            free_bytes: var_freeBytes,
+            error: var_error,
+        };
+    }
+}
+
+impl SseDecode for crate::api::fs_ops::FsMoveOutcome {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_status = <String>::sse_decode(deserializer);
+        let mut var_osErrorCode = <Option<u32>>::sse_decode(deserializer);
+        return crate::api::fs_ops::FsMoveOutcome {
+            status: var_status,
+            os_error_code: var_osErrorCode,
+        };
+    }
+}
+
+impl SseDecode for crate::api::fs_ops::FsMoveResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_outcome = <Option<crate::api::fs_ops::FsMoveOutcome>>::sse_decode(deserializer);
+        let mut var_error = <Option<crate::api::fs_ops::FsErrorInfo>>::sse_decode(deserializer);
+        return crate::api::fs_ops::FsMoveResult {
+            outcome: var_outcome,
+            error: var_error,
+        };
+    }
+}
+
+impl SseDecode for crate::api::fs_ops::FsProbeResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_probe = <Option<crate::api::fs_ops::FsDirProbe>>::sse_decode(deserializer);
+        let mut var_error = <Option<crate::api::fs_ops::FsErrorInfo>>::sse_decode(deserializer);
+        return crate::api::fs_ops::FsProbeResult {
+            probe: var_probe,
+            error: var_error,
+        };
+    }
+}
+
+impl SseDecode for crate::api::fs_ops::FsReplaceOutcome {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_succeeded = <bool>::sse_decode(deserializer);
+        let mut var_win32Code = <Option<u32>>::sse_decode(deserializer);
+        let mut var_hresult = <Option<String>>::sse_decode(deserializer);
+        return crate::api::fs_ops::FsReplaceOutcome {
+            succeeded: var_succeeded,
+            win32_code: var_win32Code,
+            hresult: var_hresult,
+        };
+    }
+}
+
+impl SseDecode for crate::api::fs_ops::FsReplaceResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_outcome =
+            <Option<crate::api::fs_ops::FsReplaceOutcome>>::sse_decode(deserializer);
+        let mut var_error = <Option<crate::api::fs_ops::FsErrorInfo>>::sse_decode(deserializer);
+        return crate::api::fs_ops::FsReplaceResult {
+            outcome: var_outcome,
+            error: var_error,
+        };
+    }
+}
+
+impl SseDecode for crate::api::fs_ops::FsSha256Result {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_sha256 = <Option<String>>::sse_decode(deserializer);
+        let mut var_error = <Option<crate::api::fs_ops::FsErrorInfo>>::sse_decode(deserializer);
+        return crate::api::fs_ops::FsSha256Result {
+            sha256: var_sha256,
+            error: var_error,
+        };
+    }
+}
+
+impl SseDecode for crate::api::upload::InspectUploadResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_inspection =
+            <Option<crate::api::upload::UploadInspection>>::sse_decode(deserializer);
+        let mut var_error =
+            <Option<crate::api::upload::UploadProbeErrorInfo>>::sse_decode(deserializer);
+        return crate::api::upload::InspectUploadResult {
+            inspection: var_inspection,
+            error: var_error,
+        };
+    }
+}
+
 impl SseDecode for Vec<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -742,6 +1206,67 @@ impl SseDecode for Option<String> {
     }
 }
 
+impl SseDecode for Option<crate::api::fs_ops::FsDirProbe> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::fs_ops::FsDirProbe>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::fs_ops::FsErrorInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::fs_ops::FsErrorInfo>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::fs_ops::FsFileIdentity> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::fs_ops::FsFileIdentity>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::fs_ops::FsMoveOutcome> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::fs_ops::FsMoveOutcome>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::fs_ops::FsReplaceOutcome> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::fs_ops::FsReplaceOutcome>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<u16> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -758,6 +1283,43 @@ impl SseDecode for Option<u32> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<u32>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<u64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<u64>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::upload::UploadInspection> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::upload::UploadInspection>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::upload::UploadProbeErrorInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::upload::UploadProbeErrorInfo>::sse_decode(
+                deserializer,
+            ));
         } else {
             return None;
         }
@@ -808,6 +1370,38 @@ impl SseDecode for () {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {}
 }
 
+impl SseDecode for crate::api::upload::UploadInspection {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_detectedFormat = <Option<String>>::sse_decode(deserializer);
+        let mut var_extensionMatches = <bool>::sse_decode(deserializer);
+        let mut var_playable = <bool>::sse_decode(deserializer);
+        let mut var_tagReadable = <bool>::sse_decode(deserializer);
+        let mut var_reason = <Option<String>>::sse_decode(deserializer);
+        return crate::api::upload::UploadInspection {
+            detected_format: var_detectedFormat,
+            extension_matches: var_extensionMatches,
+            playable: var_playable,
+            tag_readable: var_tagReadable,
+            reason: var_reason,
+        };
+    }
+}
+
+impl SseDecode for crate::api::upload::UploadProbeErrorInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <String>::sse_decode(deserializer);
+        let mut var_win32Code = <Option<u32>>::sse_decode(deserializer);
+        let mut var_message = <String>::sse_decode(deserializer);
+        return crate::api::upload::UploadProbeErrorInfo {
+            kind: var_kind,
+            win32_code: var_win32Code,
+            message: var_message,
+        };
+    }
+}
+
 impl SseDecode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -836,7 +1430,25 @@ fn pde_ffi_dispatcher_primary_impl(
         8 => wire__crate__api__audio__audio_set_gain_impl(port, ptr, rust_vec_len, data_len),
         10 => wire__crate__api__audio__audio_stop_impl(port, ptr, rust_vec_len, data_len),
         11 => wire__crate__api__audio__audio_toggle_pause_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__audio__init_app_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__fs_ops__file_identity_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__fs_ops__free_bytes_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__audio__init_app_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__upload__inspect_upload_impl(port, ptr, rust_vec_len, data_len),
+        16 => {
+            wire__crate__api__fs_ops__known_music_directory_impl(port, ptr, rust_vec_len, data_len)
+        }
+        17 => wire__crate__api__fs_ops__move_no_replace_impl(port, ptr, rust_vec_len, data_len),
+        18 => {
+            wire__crate__api__fs_ops__move_replace_validated_impl(port, ptr, rust_vec_len, data_len)
+        }
+        19 => wire__crate__api__fs_ops__probe_directory_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__fs_ops__replace_file_with_backup_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        21 => wire__crate__api__fs_ops__sha256_file_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1006,6 +1618,309 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::audio::AudioSnapshot>
         self
     }
 }
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::fs_ops::FsBoolResult {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.ok.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::fs_ops::FsBoolResult
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::fs_ops::FsBoolResult>
+    for crate::api::fs_ops::FsBoolResult
+{
+    fn into_into_dart(self) -> crate::api::fs_ops::FsBoolResult {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::fs_ops::FsDirProbe {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.canonical_path.into_into_dart().into_dart(),
+            self.drive_kind.into_into_dart().into_dart(),
+            self.free_bytes.into_into_dart().into_dart(),
+            self.is_reparse_point.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::fs_ops::FsDirProbe
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::fs_ops::FsDirProbe>
+    for crate::api::fs_ops::FsDirProbe
+{
+    fn into_into_dart(self) -> crate::api::fs_ops::FsDirProbe {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::fs_ops::FsErrorInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.win32_code.into_into_dart().into_dart(),
+            self.hresult.into_into_dart().into_dart(),
+            self.message.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::fs_ops::FsErrorInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::fs_ops::FsErrorInfo>
+    for crate::api::fs_ops::FsErrorInfo
+{
+    fn into_into_dart(self) -> crate::api::fs_ops::FsErrorInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::fs_ops::FsFileIdentity {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.volume_serial_hex.into_into_dart().into_dart(),
+            self.file_id_hex.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::fs_ops::FsFileIdentity
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::fs_ops::FsFileIdentity>
+    for crate::api::fs_ops::FsFileIdentity
+{
+    fn into_into_dart(self) -> crate::api::fs_ops::FsFileIdentity {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::fs_ops::FsFreeBytesResult {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.free_bytes.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::fs_ops::FsFreeBytesResult
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::fs_ops::FsFreeBytesResult>
+    for crate::api::fs_ops::FsFreeBytesResult
+{
+    fn into_into_dart(self) -> crate::api::fs_ops::FsFreeBytesResult {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::fs_ops::FsMoveOutcome {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.status.into_into_dart().into_dart(),
+            self.os_error_code.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::fs_ops::FsMoveOutcome
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::fs_ops::FsMoveOutcome>
+    for crate::api::fs_ops::FsMoveOutcome
+{
+    fn into_into_dart(self) -> crate::api::fs_ops::FsMoveOutcome {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::fs_ops::FsMoveResult {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.outcome.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::fs_ops::FsMoveResult
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::fs_ops::FsMoveResult>
+    for crate::api::fs_ops::FsMoveResult
+{
+    fn into_into_dart(self) -> crate::api::fs_ops::FsMoveResult {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::fs_ops::FsProbeResult {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.probe.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::fs_ops::FsProbeResult
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::fs_ops::FsProbeResult>
+    for crate::api::fs_ops::FsProbeResult
+{
+    fn into_into_dart(self) -> crate::api::fs_ops::FsProbeResult {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::fs_ops::FsReplaceOutcome {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.succeeded.into_into_dart().into_dart(),
+            self.win32_code.into_into_dart().into_dart(),
+            self.hresult.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::fs_ops::FsReplaceOutcome
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::fs_ops::FsReplaceOutcome>
+    for crate::api::fs_ops::FsReplaceOutcome
+{
+    fn into_into_dart(self) -> crate::api::fs_ops::FsReplaceOutcome {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::fs_ops::FsReplaceResult {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.outcome.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::fs_ops::FsReplaceResult
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::fs_ops::FsReplaceResult>
+    for crate::api::fs_ops::FsReplaceResult
+{
+    fn into_into_dart(self) -> crate::api::fs_ops::FsReplaceResult {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::fs_ops::FsSha256Result {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.sha256.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::fs_ops::FsSha256Result
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::fs_ops::FsSha256Result>
+    for crate::api::fs_ops::FsSha256Result
+{
+    fn into_into_dart(self) -> crate::api::fs_ops::FsSha256Result {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::upload::InspectUploadResult {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.inspection.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::upload::InspectUploadResult
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::upload::InspectUploadResult>
+    for crate::api::upload::InspectUploadResult
+{
+    fn into_into_dart(self) -> crate::api::upload::InspectUploadResult {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::upload::UploadInspection {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.detected_format.into_into_dart().into_dart(),
+            self.extension_matches.into_into_dart().into_dart(),
+            self.playable.into_into_dart().into_dart(),
+            self.tag_readable.into_into_dart().into_dart(),
+            self.reason.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::upload::UploadInspection
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::upload::UploadInspection>
+    for crate::api::upload::UploadInspection
+{
+    fn into_into_dart(self) -> crate::api::upload::UploadInspection {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::upload::UploadProbeErrorInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.win32_code.into_into_dart().into_dart(),
+            self.message.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::upload::UploadProbeErrorInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::upload::UploadProbeErrorInfo>
+    for crate::api::upload::UploadProbeErrorInfo
+{
+    fn into_into_dart(self) -> crate::api::upload::UploadProbeErrorInfo {
+        self
+    }
+}
 
 impl SseEncode for flutter_rust_bridge::for_generated::anyhow::Error {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -1127,6 +2042,107 @@ impl SseEncode for f64 {
     }
 }
 
+impl SseEncode for crate::api::fs_ops::FsBoolResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.ok, serializer);
+        <Option<crate::api::fs_ops::FsErrorInfo>>::sse_encode(self.error, serializer);
+    }
+}
+
+impl SseEncode for crate::api::fs_ops::FsDirProbe {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.canonical_path, serializer);
+        <String>::sse_encode(self.drive_kind, serializer);
+        <u64>::sse_encode(self.free_bytes, serializer);
+        <bool>::sse_encode(self.is_reparse_point, serializer);
+    }
+}
+
+impl SseEncode for crate::api::fs_ops::FsErrorInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.kind, serializer);
+        <Option<u32>>::sse_encode(self.win32_code, serializer);
+        <Option<String>>::sse_encode(self.hresult, serializer);
+        <String>::sse_encode(self.message, serializer);
+    }
+}
+
+impl SseEncode for crate::api::fs_ops::FsFileIdentity {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.volume_serial_hex, serializer);
+        <String>::sse_encode(self.file_id_hex, serializer);
+    }
+}
+
+impl SseEncode for crate::api::fs_ops::FsFreeBytesResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<u64>>::sse_encode(self.free_bytes, serializer);
+        <Option<crate::api::fs_ops::FsErrorInfo>>::sse_encode(self.error, serializer);
+    }
+}
+
+impl SseEncode for crate::api::fs_ops::FsMoveOutcome {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.status, serializer);
+        <Option<u32>>::sse_encode(self.os_error_code, serializer);
+    }
+}
+
+impl SseEncode for crate::api::fs_ops::FsMoveResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<crate::api::fs_ops::FsMoveOutcome>>::sse_encode(self.outcome, serializer);
+        <Option<crate::api::fs_ops::FsErrorInfo>>::sse_encode(self.error, serializer);
+    }
+}
+
+impl SseEncode for crate::api::fs_ops::FsProbeResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<crate::api::fs_ops::FsDirProbe>>::sse_encode(self.probe, serializer);
+        <Option<crate::api::fs_ops::FsErrorInfo>>::sse_encode(self.error, serializer);
+    }
+}
+
+impl SseEncode for crate::api::fs_ops::FsReplaceOutcome {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.succeeded, serializer);
+        <Option<u32>>::sse_encode(self.win32_code, serializer);
+        <Option<String>>::sse_encode(self.hresult, serializer);
+    }
+}
+
+impl SseEncode for crate::api::fs_ops::FsReplaceResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<crate::api::fs_ops::FsReplaceOutcome>>::sse_encode(self.outcome, serializer);
+        <Option<crate::api::fs_ops::FsErrorInfo>>::sse_encode(self.error, serializer);
+    }
+}
+
+impl SseEncode for crate::api::fs_ops::FsSha256Result {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.sha256, serializer);
+        <Option<crate::api::fs_ops::FsErrorInfo>>::sse_encode(self.error, serializer);
+    }
+}
+
+impl SseEncode for crate::api::upload::InspectUploadResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<crate::api::upload::UploadInspection>>::sse_encode(self.inspection, serializer);
+        <Option<crate::api::upload::UploadProbeErrorInfo>>::sse_encode(self.error, serializer);
+    }
+}
+
 impl SseEncode for Vec<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1197,6 +2213,56 @@ impl SseEncode for Option<String> {
     }
 }
 
+impl SseEncode for Option<crate::api::fs_ops::FsDirProbe> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::fs_ops::FsDirProbe>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::fs_ops::FsErrorInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::fs_ops::FsErrorInfo>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::fs_ops::FsFileIdentity> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::fs_ops::FsFileIdentity>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::fs_ops::FsMoveOutcome> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::fs_ops::FsMoveOutcome>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::fs_ops::FsReplaceOutcome> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::fs_ops::FsReplaceOutcome>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<u16> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1213,6 +2279,36 @@ impl SseEncode for Option<u32> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <u32>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<u64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <u64>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::upload::UploadInspection> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::upload::UploadInspection>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::upload::UploadProbeErrorInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::upload::UploadProbeErrorInfo>::sse_encode(value, serializer);
         }
     }
 }
@@ -1258,6 +2354,26 @@ impl SseEncode for u8 {
 impl SseEncode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {}
+}
+
+impl SseEncode for crate::api::upload::UploadInspection {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.detected_format, serializer);
+        <bool>::sse_encode(self.extension_matches, serializer);
+        <bool>::sse_encode(self.playable, serializer);
+        <bool>::sse_encode(self.tag_readable, serializer);
+        <Option<String>>::sse_encode(self.reason, serializer);
+    }
+}
+
+impl SseEncode for crate::api::upload::UploadProbeErrorInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.kind, serializer);
+        <Option<u32>>::sse_encode(self.win32_code, serializer);
+        <String>::sse_encode(self.message, serializer);
+    }
 }
 
 impl SseEncode for i32 {
