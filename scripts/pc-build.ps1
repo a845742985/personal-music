@@ -52,7 +52,7 @@ foreach ($define in @($ReleaseDartDefines)) {
 }
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-if (-not (Test-Path (Join-Path $Drive '\'))) {
+if (-not (Test-Path -LiteralPath ($Drive + '\'))) {
     & subst.exe $Drive $repo
     if ($LASTEXITCODE -ne 0) { throw "Failed to map $Drive to $repo" }
 } elseif (-not (Test-Path (Join-Path $Drive 'apps\pc\pubspec.yaml'))) {
