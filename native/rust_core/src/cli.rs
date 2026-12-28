@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use crate::playback::{DEFAULT_GAIN, OutputFormat, validate_gain};
 
 pub const HELP: &str = "\
-pm-audio — S0-04 最小音频探针（Symphonia 解码 + cpal WASAPI 共享输出）
+pm-audio — 最小音频探针（Symphonia + FFmpeg sidecar 解码 + cpal WASAPI 共享输出）
 
 用法:
   pm-audio devices
@@ -20,7 +20,8 @@ pm-audio — S0-04 最小音频探针（Symphonia 解码 + cpal WASAPI 共享输
       用于本机验证默认设备切换与端点热插拔（--seconds 支持 --seconds=N）。
 
   pm-audio probe <文件...>
-      用 Symphonia 解码 MP3/FLAC/WAV 到 f32 PCM，输出源采样率、声道、帧数、时长（不解码到设备）。
+      解码 MP3/FLAC/WAV（Symphonia）与 APE/Opus/Ogg（FFmpeg sidecar）到 f32 PCM，
+      输出源采样率、声道、帧数、时长（不解码到设备）。
 
   pm-audio play <文件...> [选项]
       按源采样率/声道/输出格式逐曲打开 cpal WASAPI 共享输出流；采样率/声道/格式变化时重建流。
@@ -41,6 +42,8 @@ play 交互命令（每行一条；--scripted 时不读 stdin）:
 
 说明:
   * 不做应用级重采样；流采样率始终等于曲目源采样率，设备不支持时如实报错。
+  * APE/Opus/Ogg 由独立 FFmpeg sidecar 解码：PM_FFMPEG_SIDECAR 可指向目录或 ffmpeg.exe，
+    也查找可执行文件同目录及 ffmpeg 子目录；缺失或容器/编码不符时给出明确错误。
   * 通道数优先取源声道；设备只声明默认声道时按默认声道开流并在渲染器内做基础映射。
   * 日志为 JSON Lines（stdout）；只包含文件名，不包含完整路径。
 ";

@@ -1,6 +1,7 @@
 //! S0-04 minimal audio probe for personal-music.
 //!
-//! Pipeline: Symphonia decode (MP3 / FLAC / WAV) -> interleaved f32 PCM -> shared
+//! Pipeline: decode (Symphonia: MP3 / FLAC / WAV; FFmpeg sidecar: APE / Opus / Ogg)
+//! -> interleaved f32 PCM -> shared
 //! 10-band EQ + preamp (bypassable) -> linear gain with hard clipping protection ->
 //! cpal WASAPI shared output, opened at the source sample rate. Streams are rebuilt
 //! when the (sample rate, channels, output format) key changes; there is no
@@ -19,3 +20,4 @@ pub mod logging;
 pub mod metadata;
 pub mod output;
 pub mod playback;
+pub mod sidecar;

@@ -376,3 +376,74 @@ pm-writeback-probe help
 - 本次收尾修复/补强（未弱化安全断言）：bin 的 `is_replace_failure_1175_1177` 把 `matches!(code, 1175 | 1176 | 1177)` 改为 `matches!(code, 1175..=1177)`（clippy `manual_range_patterns`，行为完全相同）；集成测试删除 3 行重复注释并新增 2 个安全优先分支测试（`already_new_db_with_written_target_rolls_forward_without_incrementing`、`already_new_db_with_original_target_is_recovery_failed_and_keeps_files`），使“DB 已是新版本”场景的恢复有直接测试。
 - 手动运行 `pm-writeback-probe` 的完整记录（identity / run / 检查点 A、B / 回滚 / recovery_failed / rename-tests / replace-failure-tests）见 [`s2-03-probe-run.log`](../../docs/evidence/s2-03-probe-run.log)。
 - 最终证据（起点提交、WIP 哈希、命令/计数/耗时、恢复分支表、限制、S4 建议）：[`2026-12-28-pc-s2-03-writeback.md`](../../docs/evidence/2026-12-28-pc-s2-03-writeback.md)。
+
+## S2-01 APE/Opus 接入（FFmpeg sidecar，2026-12-28）
+
+> 本节取代上文 S0-04 限制中“仅支持 MP3 / FLAC / WAV”的旧说明；历史 S0 日志保持原样。阶段一 sidecar 构建/合规材料见 [`2026-12-28-pc-s2-01-ffmpeg-sidecar.md`](../../docs/evidence/2026-12-28-pc-s2-01-ffmpeg-sidecar.md)，本轮接入/测试/真实播放证据见 [`2026-12-28-pc-s2-01-ape-opus.md`](../../docs/evidence/2026-12-28-pc-s2-01-ape-opus.md)。**未 git commit/push**。
+
+### 范围与产物
+
+- 新增 `src/sidecar.rs`（独立模块，`pub mod sidecar`）：sidecar 路径发现、ffprobe 元数据校验、ffmpeg `f32le` 流式解码、进程超时/清理、错误脱敏。没有新增 crate 依赖，`Cargo.toml`/`Cargo.lock` 未改。
+- `src/decode.rs`：新增 `route_for_path` 与 `SymphoniaKind`；`decode_file` 签名不变（`&Path -> Result<DecodedTrack>`），内部按扩展名路由并校验容器；`lib.rs` 增加 `sidecar` 模块；`cli.rs` 帮助文字提及 APE/Opus/Ogg sidecar 与 `PM_FFMPEG_SIDECAR`。FRB 契约、`apps/pc` 未改。
+- 夹具/脚本：`fixtures/audio/` 新增 `tone_44100_stereo.ape`、`tone_48000_stereo.ape`、`tone_48000_stereo.opus`（合成 1.5 s 440 Hz，哈希见 `fixtures/audio/manifest.json` 与证据）；`scripts/gen-audio-fixtures.ps1` 扩展 APE（MAC.exe `-c2000`）与 Opus（dev ffmpeg libopus 96k + `+bitexact`）；`fixtures/audio/README.md` 同步。
+- sidecar 二进制（S2-01 阶段一构建，未随包分发）：`D:\toolchains\ffmpeg-sidecar\bin\ffmpeg.exe` SHA-256 `88fae6ab…d52d52ee`、`ffprobe.exe` SHA-256 `263767a3…26a1d`（完整值见 manifest 与阶段一证据），FFmpeg 9.1 LGPL-only 静态构建，启用 demuxer `ape,ogg`、decoder `ape,opus`、协议 `file,pipe`。
+
+### 路由表（扩展名大小写不敏感；不互相回退）
+
+| 扩展名 | 解码器 | 容器/编解码校验 |
+| --- | --- | --- |
+| `.mp3` | Symphonia | 探测前要求文件开头是 `ID3` 标签或结构有效的 MPEG 帧头；探测后 `FormatInfo.short_name` 必须为 `mp3` |
+| `.flac` | Symphonia | `FormatInfo.short_name` 必须为 `flac` |
+| `.wav` | Symphonia | `FormatInfo.short_name` 必须为 `wave` |
+| `.ape` | FFmpeg sidecar | ffprobe `format_name` 必须含 `ape`、`codec_name` 为 `ape` |
+| `.opus`、`.ogg` | FFmpeg sidecar | ffprobe `format_name` 必须含 `ogg`、`codec_name` 为 `opus`（本 sidecar 仅解 Ogg Opus；Ogg Vorbis 不支持） |
+| 其他/无扩展名 | 明确 unsupported 错误 | 不再交给 Symphonia 内容嗅探，也不走 sidecar |
+
+- 不因 Symphonia 失败而回退 sidecar，反之亦然；容器与扩展不符时给明确错误（含文件名、检测到的容器/编解码与期望值，不含目录）。Symphonia 的 MP3 探测会扫描任意数据里的同步字（实测 APE 字节放进 `.mp3/.flac/.wav` 会被误判为 MP3），因此本轮增加前缀/容器校验，而不仅是按扩展名选解码器。
+- `.ogg` 路由到 sidecar 是因为本次 sidecar 构建启用 `ape,ogg` demuxer 与 `ape,opus` decoder；若未来 sidecar 不含 ogg demuxer，会在 ffprobe 阶段得到明确错误。
+
+### Sidecar 查找顺序与打包占位
+
+1. `PM_FFMPEG_SIDECAR`：一旦设置即权威（无效即报错，不静默回退）。可为含 `ffmpeg.exe` 的目录，或 `ffmpeg.exe`/`ffmpeg` 的文件路径（带/不带 `.exe` 均可）；`ffprobe` 取同目录的 `ffprobe.exe`（或 `ffprobe`）。
+2. `<exe_dir>/ffmpeg.exe`。
+3. `<exe_dir>/ffmpeg/ffmpeg.exe`（为后续安装包布局预留）。
+- 找不到时错误形如 `FFmpeg sidecar not found: ffmpeg.exe and ffprobe.exe were not found; set PM_FFMPEG_SIDECAR ...`（含 “FFmpeg sidecar” 与文件名，不含任何用户目录）；ffprobe 缺失也有独立明确错误。
+- 当前**未**随安装包分发 sidecar；S5 打包时将 `ffmpeg.exe`/`ffprobe.exe` 放到应用安装目录的固定位置（如 `ffmpeg/` 或应用同目录），并带上阶段一归档的 LGPL 源码/可重链接材料。开发机路径 `D:\toolchains\ffmpeg-sidecar\bin` 不是产品打包结论；`D:\toolchains\ffmpeg-dev`（GPL dev ffmpeg）与 `MAC.exe` 只用于夹具编码，绝不随包。
+
+### 解码协议与校验
+
+- ffprobe：`ffprobe.exe -v error -select_streams a:0 -show_entries stream=sample_rate,channels,codec_name:format=duration,format_name -of json <file>`。按退出码 `success()` 判断（FFmpeg 错误码不是固定 1，不硬编码）；解析失败/无音频流/采样率或声道非正整数或越界/时长非正有限值/容器或 codec 与扩展不符时均给明确错误。上限：采样率 ≤ 1,536,000 Hz、声道 ≤ 64（防御性校验）。
+- ffmpeg：`ffmpeg.exe -nostdin -hide_banner -v error -xerror -i <file> -map 0:a:0 -vn -sn -dn -f f32le -acodec pcm_f32le -ac <channels> -ar <sample_rate> pipe:1`。`-ac/-ar` 使用 ffprobe 的源声道/采样率，不做应用级重采样；stdin 为 null、stdout 管道读取、stderr 独立线程有界读取（最多 8 KiB，仅用于判断是否为空，不写入错误信息或日志）。
+- 必须按 `status.success()` 判失败；stderr 非空或 `-xerror` 非零退出都视为解码失败（阶段一实测截断 APE 默认会 exit 0 并输出部分 PCM，`-xerror` 后非零）。stdout 流式转为小端 `f32` 交错样本；尾部不足一帧（`4 × channels` 字节）的残留直接报错拒绝；零帧也报错。
+- 完整性：解码后帧数/时长与 ffprobe `format.duration` 比较，容差 APE=0.05 s、Ogg Opus=0.25 s（Opus 容器时长含 pre-skip/尾部 padding：夹具 ffprobe=1.5065 s，实际 PCM=72000 帧=1.500 s）。超出容差报 “refusing truncated or inconsistent audio”。
+- 进程：Windows `CREATE_NO_WINDOW`（`CommandExt::creation_flags`）；ffprobe 超时 30 s、ffmpeg 解码超时 300 s（覆盖整文件全解码；超时会 kill+wait 并回收读取线程）；stdout/stderr 后台线程防管道死锁；错误只含输入文件名、安全原因与经净化（只允许 ASCII 字母数字/`_-.`，截断 32 字符）的 ffprobe 容器/codec 名，绝不原样输出 stderr 或完整路径。
+- 返回 `DecodedTrack { sample_rate, channels, samples: Arc<[f32]>, skipped_packets: 0, decode_ms }`；`decode_ms` 包含 sidecar 解析、ffprobe、ffmpeg 启动与解码的墙钟时间。整曲解码进内存（与 Symphonia 路径相同），暂不支持流式播放/边解边播。
+- seek：当前引擎/CLI 的 seek 仍是对内存 PCM 的帧索引跳转，不重启 sidecar；阶段一独立验证了 sidecar `-ss` 输入 seek 与连续解码切片一致，但 Rust 生产接入没有使用 `-ss`（因为 `decode_file` 一次性全解码）。这是已知限制，不是本轮的流式 seek。
+
+### 测试与真实播放结果（本机，2026-12-28）
+
+- 工具链：`rustc 1.101.0`/`cargo 1.101.0`，MSVC，`CARGO_TARGET_DIR=D:\toolchains\cache\cargo-target-msvc`，加载 `scripts/env.ps1`。
+- `cargo fmt --all -- --check`：退出 0；`cargo clippy --offline --all-targets -- -D warnings`：退出 0（0 warning）；`cargo check --offline --all-targets`：退出 0。
+- `cargo test --offline`（不设置 `PM_FFMPEG_SIDECAR`）：**lib 97 passed / 0 failed / 4 ignored**；bin 4 passed；集成 14 passed；doc 0。共 **115 passed + 4 ignored**。其中新增 13 个常跑单测（decode 5 + sidecar 8；`timeout_kills_the_child...` 仅 `cfg(windows)`）+ 4 个 `#[ignore]` 真实 sidecar 测试。
+- 4 个 `#[ignore]` 测试（每个 reason 写明需要 sidecar）实际执行命令：`$env:PM_FFMPEG_SIDECAR='D:\toolchains\ffmpeg-sidecar\bin'; cargo test --offline -- --ignored` → **4 passed / 0 failed**（lib；`real_sidecar_decodes_ape_fixtures`、`real_sidecar_decodes_opus_fixture_with_delay_tolerance`、`real_sidecar_decodes_ogg_and_uppercase_extensions`、`corrupt_truncated_and_mislabeled_files_report_safe_errors`）。无 sidecar 的 CI 中这些会显示为 ignored，不会静默跳过；运行 `--ignored` 而缺 sidecar 会以明确的 “FFmpeg sidecar not found” 失败。
+- 路由/错误常跑测试覆盖：大写混合扩展名（ape/opus/ogg/mp3/flac/wav）、未知/缺扩展名明确 unsupported、APE 字节改成 `.mp3`/`.bin` 不走 sidecar、Symphonia 容器与扩展不符（FLAC↔WAV/MP3）、`PM_FFMPEG_SIDECAR` 目录/文件/无扩展 `.exe` 形式、覆盖优先于 exe 目录且无效覆盖不回退、exe 同目录与 `ffmpeg/` 子目录布局、缺 sidecar/缺 ffprobe 错误不含目录、ffprobe 元数据非法/容器与 codec 不符、f32le 跨块边界与尾部残帧计数、子进程超时 kill（ping 子进程，150 ms）。
+- 真实 sidecar 测试覆盖：`tone_44100_stereo.ape`（66150 帧，1500.0 ms）、`tone_48000_stereo.ape`（72000 帧，1500.0 ms）、`tone_48000_stereo.opus`（72000 帧，1500.0 ms，±100 ms 断言）、把 Opus 字节复制为 `.ogg`/`.OPUS` 与 APE 复制为 `.APE` 的大写扩展真实解码；垃圾 APE/Opus、50% 截断 APE/Opus、FLAC 改名 `.ape/.ogg/.opus`、APE 改名 `.ogg/.opus` 均失败，错误含文件名与 “FFmpeg sidecar”，不含临时目录、不含原始 stderr 文本（`Invalid data found`/`Error opening input`/`[in#0`）。
+- CLI 真实输出（`PM_FFMPEG_SIDECAR=D:\toolchains\ffmpeg-sidecar\bin`，`--gain 0.05`，已确认默认 WASAPI 共享端点 `扬声器 (USBAudio2.0)`、f32/48 kHz 混音；无回环/人耳测量）：
+  - `pm-audio probe tone_44100_stereo.ape tone_48000_stereo.ape tone_48000_stereo.opus tone_44100_stereo.wav` → 4 个 `ok:true`，采样率/声道/帧数/时长/峰值正确（APE 44.1/48 peak 0.8；Opus peak 0.8066；WAV 基线不变）。
+  - `pm-audio play tone_44100_stereo.ape --scripted --gain 0.05 --seconds 5` → exit 0，`queue_end`，`frames_rendered_session=44254`，`final_position_ms=1500.0`，`script_completed=true`，pause→seek 33075 帧（750.0 ms）→resume 成功且 `paused_frames_delta=0`，`stream_errors=0`、`clipped_samples=0`，1 次开流。
+  - `pm-audio play tone_48000_stereo.opus --scripted --gain 0.05 --seconds 5` → exit 0，`queue_end`，`frames_rendered_session=48096`，`final_position_ms=1500.0`，seek 36000 帧（750.0 ms）成功，`seek_position_ok=true`，`stream_errors=0`、`clipped_samples=0`，48 kHz 直接以 f32 开流。
+  - `pm-audio play tone_44100_stereo.ape tone_48000_stereo.opus --gain 0.05 --seconds 8` → exit 0，`queue_end`，`tracks_decoded=2`，2 次开流、1 次重建（44.1→48 kHz，gap 7.651 ms），`frames_rendered_session=138150`，`stream_errors=0`、`decode_failures=0`、`clipped_samples=0`，第二首 48 kHz 播完。
+  - 未设置 `PM_FFMPEG_SIDECAR` 时 `pm-audio probe tone_44100_stereo.ape` → exit 1，错误为 `tone_44100_stereo.ape: FFmpeg sidecar not found: ffmpeg.exe and ffprobe.exe were not found; ... set PM_FFMPEG_SIDECAR ...`，不含目录；`PM_FFMPEG_SIDECAR=...\bin\ffmpeg.exe`（文件路径形式）时 Opus probe 成功 exit 0。
+  - 完整命令/原始输出摘要与夹具哈希见 [`2026-12-28-pc-s2-01-ape-opus.md`](../../docs/evidence/2026-12-28-pc-s2-01-ape-opus.md)。
+
+### 限制与未验证（如实）
+
+- **整曲解码进内存**：APE/Opus 与既有 Symphonia 路径一样一次性解出全部 `f32` 交错样本（1.5 s 夹具约 0.5–0.6 MB；长曲/多声道按 4 B × 帧 × 声道增长），未做流式解码/分块；未在 Rust 接入里实测长于 1.5 s 的曲目（阶段一用 8 s 夹具验证过 sidecar 进程）。
+- **Opus 特性**：只测了 48 kHz 双声道 96k 的 1.5 s 夹具；Opus 容器时长总是含 pre-skip/尾部 padding（1.5065 s vs 解码 1.500 s），跨容器/其它编码器/短于容差的片段未测；如果实际 Opus 的容器时长偏差超过 0.25 s，会按截断/不一致拒绝。
+- **仅支持 APE、Opus（含 .ogg 容器内的 Opus）**：Ogg Vorbis、WAV/MP3/FLAC through sidecar、MKA/WebM/MP4 里的 Opus 都不支持；这些路径会由 ffprobe/容器校验给出明确错误（单元测试覆盖了 codec/容器不符，Ogg Vorbis 真实文件未作为夹具测试）。`.ogg` 没有独立夹具，用 Opus 夹具复制验证。
+- **Symphonia 前置校验的取舍**：`.mp3` 现在要求文件以 ID3v2 标签或合法 MPEG 帧头开始（不接受前导垃圾字节后再扫描，哪怕 Symphonia 以前可能扫描到）；`.flac`/`.wav` 以 Symphonia `FormatInfo.short_name` 校验容器（`flac`/`wave`）。这修复了实测中 APE 字节被 MP3 探测误识别并解成噪声的问题，但极少数带非标准前导数据的 MP3 可能被拒绝；真实曲库的边界样本未测。
+- **两个子进程 + 固定超时**：每次 `decode_file` 先 ffprobe 再 ffmpeg，切换曲目/整曲解码都会各起一次；30 s / 300 s 是硬墙钟上限（极大文件/极慢磁盘可能超过 300 s 而被判超时失败），并发解码会并发起多组子进程；未做 sidecar 进程常驻/池化。超时单测用一个 150 ms 的 `ping` 子进程验证 kill/回收，未对真实 ffmpeg 触发超时。
+- **错误分类是字符串消息**：当前 `decode_file` 仍返回 `anyhow::Error` 文本（如 “not a valid ... / does not match ... / could not decode ...”），未引入稳定错误码枚举；阶段一建议的 `SidecarUnavailable/UnsupportedOrCorruptFormat/DecodeFailed/...` 分类未在 Rust API 中落地，上层如需稳定分类需后续在 `decode.rs`/FRB 增加错误码（不在本任务范围）。
+- **真实设备验证范围**：只验证了默认 WASAPI 共享端点上的 APE 44.1 kHz 与 Opus 48 kHz 单曲 scripted 播放/seek，以及 APE→Opus 跨采样率切歌；未物理拔插/切换设备，未在多个端点验证，未做声学回环或人耳听音；`gain=0.05` 仅用于控制音量。seek 是内存跳转，不是 sidecar `-ss` 重启解码。
+- **平台/路径**：仅在 Windows 11 x64 + 本机 sidecar 9.1 上运行；Rust 夹具路径含中文（仓库根路径），验证了 ffmpeg/ffprobe 宽字符参数可处理，但未在 Rust 集成测试中单独覆盖空格/UNC/长路径（阶段一 Python 覆盖了中文+空格路径）。`cfg(not(windows))` 未编译/测试（`CREATE_NO_WINDOW` 仅 Windows 生效；其余代码是 std）。
+- **S5 分发/合规未做**：sidecar 尚未进入安装包或随包自检（版本/SHA-256 校验）、未做 `manifest.json` 核验、未更新安装器/关于页/第三方声明；阶段一已将 LGPL-only 静态构建、源码/可重链接材料与本地合规包归档在 `D:\toolchains\ffmpeg-sidecar\`，但对外分发、SBOM/声明接入与法律审核属 S5。开发用 `D:\toolchains\ffmpeg-dev`（GPL）与 `MAC.exe` 未随包、也不能随包。

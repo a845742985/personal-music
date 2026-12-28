@@ -1,15 +1,18 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Generate synthetic audio fixtures for the S0-04 pm-audio probe.
+  Generate synthetic audio fixtures for the pm-audio probe (S0-04 + S2-01).
 
 .DESCRIPTION
   WAV files (16-bit PCM) are always synthesized by this script in pure PowerShell.
-  If an FFmpeg executable is available (dev-fixture encoder ONLY, not a product
+  If an FFmpeg executable is available (dev-fixture encoder ONLY, not the product
   sidecar and never shipped), it is used to transcode the WAV fixtures into
-  FLAC (44.1/48/96 kHz) and MP3 (44.1/48 kHz only; MP3 has no 96 kHz source rate).
-  Without FFmpeg the WAV fixtures are still produced and FLAC/MP3 generation is
-  reported as skipped.
+  FLAC (44.1/48/96 kHz), MP3 (44.1/48 kHz only; MP3 has no 96 kHz source rate)
+  and Opus (48 kHz only; Opus is always encoded/decoded at 48 kHz).
+  If the Monkey's Audio CLI (MAC.exe) is available (fixture encoder ONLY, never
+  shipped), it is used to encode the WAV fixtures into APE (44.1/48 kHz, -c2000).
+  Without FFmpeg / MAC.exe the WAV fixtures are still produced and the missing
+  transcode outputs are reported as skipped.
 
 .PARAMETER OutDir
   Output directory. Defaults to <repo>/fixtures/audio.
@@ -19,15 +22,20 @@
   D:\toolchains\ffmpeg-dev\node_modules\@ffmpeg-installer\win32-x64\ffmpeg.exe,
   then ffmpeg on PATH are tried.
 
+.PARAMETER MacExe
+  Optional explicit Monkey's Audio CLI path. Otherwise PM_MAC_EXE env var, then
+  D:\toolchains\monkeysaudio\MAC.exe, then mac/MAC on PATH are tried.
+
 .PARAMETER Seconds
   Fixture duration in seconds (default 1.5).
 
 .PARAMETER WavOnly
-  Skip FLAC/MP3 transcoding even if FFmpeg is available.
+  Skip all transcoding (FLAC/MP3/Opus/APE) even if the encoders are available.
 #>
 param(
     [string]$OutDir = (Join-Path $PSScriptRoot '..\fixtures\audio'),
     [string]$Ffmpeg = $env:PM_FFMPEG,
+    [string]$MacExe = $env:PM_MAC_EXE,
     [double]$Seconds = 1.5,
     [switch]$WavOnly
 )
@@ -48,6 +56,21 @@ function Resolve-Ffmpeg {
     if ($env:PM_FFMPEG) { $candidates.Add($env:PM_FFMPEG) }
     $candidates.Add('D:\toolchains\ffmpeg-dev\node_modules\@ffmpeg-installer\win32-x64\ffmpeg.exe')
     $cmd = Get-Command ffmpeg -ErrorAction SilentlyContinue
+    if ($cmd) { $candidates.Add($cmd.Source) }
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path -LiteralPath $c -PathType Leaf)) { return (Resolve-Path -LiteralPath $c).Path }
+    }
+    return $null
+}
+
+# --- Resolve Monkey's Audio CLI (optional) ------------------------------------
+function Resolve-Mac {
+    param([string]$Explicit)
+    $candidates = New-Object System.Collections.Generic.List[string]
+    if ($Explicit) { $candidates.Add($Explicit) }
+    if ($env:PM_MAC_EXE) { $candidates.Add($env:PM_MAC_EXE) }
+    $candidates.Add('D:\toolchains\monkeysaudio\MAC.exe')
+    $cmd = Get-Command mac -ErrorAction SilentlyContinue
     if ($cmd) { $candidates.Add($cmd.Source) }
     foreach ($c in $candidates) {
         if ($c -and (Test-Path -LiteralPath $c -PathType Leaf)) { return (Resolve-Path -LiteralPath $c).Path }
@@ -112,6 +135,7 @@ $manifest = New-Object System.Collections.Generic.List[object]
 function Add-ManifestEntry {
     param([string]$Name, [string]$Format, [int]$SampleRate, [int]$Channels, [string]$Producer)
     $p = Join-Path $OutDir $Name
+    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { throw "expected fixture was not produced: $Name" }
     $item = Get-Item -LiteralPath $p
     $sha = (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()
     $manifest.Add([ordered]@{
@@ -128,6 +152,22 @@ function Add-ManifestEntry {
     Write-Host ("[ok] {0} ({1}, {2} Hz, {3} ch, {4} bytes, sha256 {5}...)" -f $Name, $Format, $SampleRate, $Channels, $item.Length, $sha.Substring(0, 12))
 }
 
+function Invoke-MacCompress {
+    param([string]$MacPath, [string]$Directory, [string]$SourceName, [string]$DestName)
+    # MAC.exe does not accept non-ASCII paths in its arguments. Run it with the
+    # output directory as the working directory and pass ASCII-only file names.
+    $stdoutLog = [System.IO.Path]::GetTempFileName()
+    $stderrLog = [System.IO.Path]::GetTempFileName()
+    try {
+        $p = Start-Process -FilePath $MacPath -ArgumentList @($SourceName, $DestName, '-c2000') -WorkingDirectory $Directory -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog
+        return $p.ExitCode
+    }
+    finally {
+        Remove-Item -Force -LiteralPath $stdoutLog -ErrorAction SilentlyContinue
+        Remove-Item -Force -LiteralPath $stderrLog -ErrorAction SilentlyContinue
+    }
+}
+
 # --- 1. WAV fixtures (pure PowerShell, always available) ----------------------
 $wavSpecs = @(
     @{ Name = 'tone_44100_stereo.wav'; Rate = 44100; Channels = 2 },
@@ -142,7 +182,7 @@ foreach ($spec in $wavSpecs) {
     if ($frames -ne [int][Math]::Round($Seconds * $spec.Rate)) { throw "unexpected frame count for $($spec.Name)" }
 }
 
-# --- 2. FLAC / MP3 fixtures via optional ffmpeg -------------------------------
+# --- 2. FLAC / MP3 / Opus fixtures via optional ffmpeg ------------------------
 $ffmpeg = if ($WavOnly) { $null } else { Resolve-Ffmpeg -Explicit $Ffmpeg }
 $ffmpegVersion = $null
 if ($ffmpeg) {
@@ -170,21 +210,70 @@ if ($ffmpeg) {
         Add-ManifestEntry -Name (Split-Path $dst -Leaf) -Format 'mp3' -SampleRate $rate -Channels 2 -Producer ("ffmpeg ($ffmpegVersion) -c:a libmp3lame -b:a 192k, from pure-PowerShell WAV")
     }
     Write-Host '[note] 96 kHz MP3 is intentionally not generated: MP3 does not support 96 kHz source rate; 96 kHz coverage uses WAV + FLAC.'
+
+    # Opus: 48 kHz only (Opus is always encoded/decoded at 48 kHz), stereo, 96 kbps via libopus
+    $encodersText = (& $ffmpeg -hide_banner -encoders 2>&1 | Out-String)
+    if ($encodersText -match 'libopus') {
+        $src = Join-Path $OutDir 'tone_48000_stereo.wav'
+        $dst = Join-Path $OutDir 'tone_48000_stereo.opus'
+        # +bitexact avoids random Ogg stream serials, keeping the fixture hash reproducible.
+        & $ffmpeg -y -hide_banner -loglevel error -fflags +bitexact -i $src -c:a libopus -b:a 96k -fflags +bitexact $dst
+        if ($LASTEXITCODE -ne 0) { throw "ffmpeg Opus transcode failed for $src (exit $LASTEXITCODE)" }
+        Add-ManifestEntry -Name (Split-Path $dst -Leaf) -Format 'opus' -SampleRate 48000 -Channels 2 -Producer ("ffmpeg ($ffmpegVersion) -fflags +bitexact -c:a libopus -b:a 96k -fflags +bitexact, from pure-PowerShell WAV (48000 Hz input; Opus decodes at 48000 Hz)")
+        Write-Host '[note] Opus is always encoded/decoded at 48000 Hz; no 44100 Hz Opus fixture is generated.'
+    }
+    else {
+        Write-Host '[skip] ffmpeg has no libopus encoder; tone_48000_stereo.opus was NOT generated.'
+    }
 }
 else {
-    Write-Host '[skip] ffmpeg not found (tried -Ffmpeg, PM_FFMPEG, D:\toolchains\ffmpeg-dev\..., PATH).'
-    Write-Host '[skip] FLAC/MP3 fixtures were NOT generated; WAV fixtures above are complete. Re-run with -Ffmpeg <path> once ffmpeg is available.'
+    if ($WavOnly) {
+        Write-Host '[skip] -WavOnly: FLAC/MP3/Opus transcoding skipped.'
+    }
+    else {
+        Write-Host '[skip] ffmpeg not found (tried -Ffmpeg, PM_FFMPEG, D:\toolchains\ffmpeg-dev\..., PATH).'
+        Write-Host '[skip] FLAC/MP3/Opus fixtures were NOT generated; WAV fixtures above are complete. Re-run with -Ffmpeg <path> once ffmpeg is available.'
+    }
 }
 
-# --- 3. Manifest --------------------------------------------------------------
+# --- 3. APE fixtures via optional Monkey's Audio CLI --------------------------
+$mac = if ($WavOnly) { $null } else { Resolve-Mac -Explicit $MacExe }
+$macVersion = $null
+if ($mac) {
+    $macVersion = (Get-Item -LiteralPath $mac).VersionInfo.FileVersion
+    if (-not $macVersion) { $macVersion = 'unknown' }
+    Write-Host "[info] Monkey's Audio CLI (dev fixture encoder only): $mac (v $macVersion)"
+    foreach ($rate in 44100, 48000) {
+        $srcName = "tone_{0}_stereo.wav" -f $rate
+        $dstName = "tone_{0}_stereo.ape" -f $rate
+        $dst = Join-Path $OutDir $dstName
+        $code = Invoke-MacCompress -MacPath $mac -Directory $OutDir -SourceName $srcName -DestName $dstName
+        if ($code -ne 0 -or -not (Test-Path -LiteralPath $dst -PathType Leaf)) { throw "MAC.exe APE encode failed for $srcName -> $dstName (exit $code)" }
+        Add-ManifestEntry -Name $dstName -Format 'ape' -SampleRate $rate -Channels 2 -Producer ("Monkey's Audio {0} CLI (MAC.exe -c2000), from pure-PowerShell WAV: MAC.exe {1} {2} -c2000" -f $macVersion, $srcName, $dstName)
+    }
+}
+else {
+    if ($WavOnly) {
+        Write-Host '[skip] -WavOnly: APE encoding skipped.'
+    }
+    else {
+        Write-Host '[skip] Monkey''s Audio CLI not found (tried -MacExe, PM_MAC_EXE, D:\toolchains\monkeysaudio\MAC.exe, PATH).'
+        Write-Host '[skip] APE fixtures were NOT generated; WAV fixtures above are complete. Re-run with -MacExe <MAC.exe> once it is available.'
+    }
+}
+
+# --- 4. Manifest --------------------------------------------------------------
 $meta = [ordered]@{
     generated_at_utc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     generator        = 'scripts/gen-audio-fixtures.ps1'
-    description      = 'Synthetic 440 Hz sine fixtures for the S0-04 Rust audio probe. ffmpeg is a development-only fixture encoder, not a product dependency/sidecar.'
+    description      = 'Synthetic 440 Hz sine fixtures for the Rust audio probe (S0-04 + S2-01 APE/Opus). ffmpeg and Monkey''s Audio CLI are development-only fixture encoders, not product dependencies or the product sidecar.'
     seconds          = $Seconds
     ffmpeg_used      = [bool]$ffmpeg
     ffmpeg_version   = $ffmpegVersion
     ffmpeg_path      = $ffmpeg
+    mac_used         = [bool]$mac
+    mac_version      = $macVersion
+    mac_path         = $mac
     files            = $manifest
 }
 $manifestPath = Join-Path $OutDir 'manifest.json'

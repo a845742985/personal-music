@@ -1,11 +1,14 @@
 ﻿{
-    "generated_at_utc":  "2026-12-25T01:52:52Z",
+    "generated_at_utc":  "2026-12-28T02:58:05Z",
     "generator":  "scripts/gen-audio-fixtures.ps1",
-    "description":  "Synthetic 440 Hz sine fixtures for the S0-04 Rust audio probe. ffmpeg is a development-only fixture encoder, not a product dependency/sidecar.",
+    "description":  "Synthetic 440 Hz sine fixtures for the Rust audio probe (S0-04 + S2-01 APE/Opus). ffmpeg and Monkey\u0027s Audio CLI are development-only fixture encoders, not product dependencies or the product sidecar.",
     "seconds":  1.5,
     "ffmpeg_used":  true,
     "ffmpeg_version":  "ffmpeg version N-92722-gf22fcd4483 Copyright (c) 2000-2018 the FFmpeg developers",
     "ffmpeg_path":  "D:\\toolchains\\ffmpeg-dev\\node_modules\\@ffmpeg-installer\\win32-x64\\ffmpeg.exe",
+    "mac_used":  true,
+    "mac_version":  "13.73",
+    "mac_path":  "D:\\toolchains\\monkeysaudio\\MAC.exe",
     "files":  [
                   {
                       "file":  "tone_44100_stereo.wav",
@@ -105,6 +108,39 @@
                       "bytes":  37485,
                       "sha256":  "edb14f52af7dd3fdb43caa998cc169c779f86e179192beb68619d4512d9db7b4",
                       "producer":  "ffmpeg (ffmpeg version N-92722-gf22fcd4483 Copyright (c) 2000-2018 the FFmpeg developers) -c:a libmp3lame -b:a 192k, from pure-PowerShell WAV"
+                  },
+                  {
+                      "file":  "tone_48000_stereo.opus",
+                      "format":  "opus",
+                      "sample_rate":  48000,
+                      "channels":  2,
+                      "bits":  16,
+                      "seconds":  1.5,
+                      "bytes":  23010,
+                      "sha256":  "76d83de3f7d2c360598971309e6c5f81a6b31421517581d0e39e2b7973746be4",
+                      "producer":  "ffmpeg (ffmpeg version N-92722-gf22fcd4483 Copyright (c) 2000-2018 the FFmpeg developers) -fflags +bitexact -c:a libopus -b:a 96k -fflags +bitexact, from pure-PowerShell WAV (48000 Hz input; Opus decodes at 48000 Hz)"
+                  },
+                  {
+                      "file":  "tone_44100_stereo.ape",
+                      "format":  "ape",
+                      "sample_rate":  44100,
+                      "channels":  2,
+                      "bits":  16,
+                      "seconds":  1.5,
+                      "bytes":  22792,
+                      "sha256":  "fc172a1f2837f6c2164025d108f7d6f5ca5a51db6f53598609cfb27398d71f6a",
+                      "producer":  "Monkey\u0027s Audio 13.73 CLI (MAC.exe -c2000), from pure-PowerShell WAV: MAC.exe tone_44100_stereo.wav tone_44100_stereo.ape -c2000"
+                  },
+                  {
+                      "file":  "tone_48000_stereo.ape",
+                      "format":  "ape",
+                      "sample_rate":  48000,
+                      "channels":  2,
+                      "bits":  16,
+                      "seconds":  1.5,
+                      "bytes":  23948,
+                      "sha256":  "964e67db78107e60e7c35868ea644df6253285a5012392ca3ccb30645a4f2c89",
+                      "producer":  "Monkey\u0027s Audio 13.73 CLI (MAC.exe -c2000), from pure-PowerShell WAV: MAC.exe tone_48000_stereo.wav tone_48000_stereo.ape -c2000"
                   }
               ]
 }
