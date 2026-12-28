@@ -155,7 +155,7 @@ Future<PcStreamResponse> openStream(
 - **token**：构造参数 `token` 或 `setToken(String?)` 设置；`null`/空串清除。只保存在内存中，绝不写入异常、日志或打印。`setToken` 拒绝空白/控制字符（`ArgumentError` 且不回显 token 值）；合法字符集为可见 token 字符（`[A-Za-z0-9._~+/=-]`）。
 - **Authorization**：只要设置了 token，**所有**请求都会带 `Authorization: Bearer <token>`（包括 `fetchInfo` 与 `pair`）；未设置时不带该头。`pair` 成功不会自动改 token，调用方须自行 `setToken(response.token)`。
 - **timeout**：默认 15 秒。对返回整体 DTO/字节的方法，它是整个请求的总时限（连接、发送、响应头、读完响应体）；对 `openStream`，它只覆盖连接与响应头（以及 HEAD 的空响应体），**不限制**之后消费 body 的时间。
-- **httpClient**：可注入自定义 `HttpClient` 用于测试/传输设置；`PcClient` 接管其所有权，`close()` 会连同注入的实例一起强制关闭，不要复用。
+- **httpClient**：可注入自定义 `HttpClient` 用于测试/传输设置；`PcClient` 接管其所有权，`close()` 会连同注入的实例一起强制关闭，不要复用。构造校验（baseUri 或 token 非法）失败时也会立即关闭该 `HttpClient`，避免无客户端可关闭而泄漏。
 - **close()**：幂等；置为已关闭、清空内存 token、`HttpClient.close(force: true)`（中止在途请求与未消费的流）。关闭后任何请求方法立即抛 `PcClientException(code: CLIENT_CLOSED, statusCode: null)`，不会发出请求。
 - **无日志/打印**：包内没有任何 `print`/日志调用；调用方不要打印 token 或异常中的服务端原始内容（本包异常本身已只含安全文案）。
 

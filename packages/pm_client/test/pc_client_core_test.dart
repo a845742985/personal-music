@@ -87,6 +87,62 @@ void main() {
         expect(error.toString(), isNot(contains('user')));
       }
     });
+
+    test(
+      'closes an injected HttpClient when construction validation fails',
+      () {
+        for (final attempt in <void Function(_TrackingHttpClient)>[
+          (http) => PcClient(
+            baseUri: Uri.parse('ftp://127.0.0.1:8765'),
+            httpClient: http,
+          ),
+          (http) => PcClient(
+            baseUri: Uri.parse('http://127.0.0.1:8765'),
+            token: 'bad token',
+            httpClient: http,
+          ),
+        ]) {
+          final http = _TrackingHttpClient();
+          expect(() => attempt(http), throwsArgumentError);
+          expect(http.closeCalls, 1);
+          expect(http.forceCloseCalls, 1);
+        }
+      },
+    );
+
+    test(
+      'rejects "." and ".." resource ids before opening a request',
+      () async {
+        final client = newClient();
+        for (final id in <String>['.', '..']) {
+          await expectLater(
+            client.getTrack(id),
+            throwsArgumentError,
+            reason: 'getTrack($id)',
+          );
+          await expectLater(
+            client.getCover(id),
+            throwsArgumentError,
+            reason: 'getCover($id)',
+          );
+          await expectLater(
+            client.getPlaylist(id),
+            throwsArgumentError,
+            reason: 'getPlaylist($id)',
+          );
+          await expectLater(
+            client.openStream(id),
+            throwsArgumentError,
+            reason: 'openStream($id)',
+          );
+          await expectLater(
+            client.deletePlaylist(playlistId: id, expectedVersion: 1),
+            throwsArgumentError,
+            reason: 'deletePlaylist($id)',
+          );
+        }
+      },
+    );
   });
 
   group('fetchInfo', () {
@@ -621,4 +677,21 @@ void main() {
       },
     );
   });
+}
+
+/// Minimal HttpClient stand-in that only records close() calls. A concrete
+/// noSuchMethod forwards every other member, which is allowed for interface
+/// implementations and keeps the test independent of dart:io internals.
+class _TrackingHttpClient implements HttpClient {
+  int closeCalls = 0;
+  int forceCloseCalls = 0;
+
+  @override
+  void close({bool force = false}) {
+    closeCalls++;
+    if (force) forceCloseCalls++;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

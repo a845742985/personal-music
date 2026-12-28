@@ -1238,6 +1238,51 @@ void main() {
       expect(headRange.bodyBytes, isEmpty);
     });
 
+    test('rejects stored paths that escape the registered root', () async {
+      final h = await startLibraryHttpHarness(inMemory: false);
+      final token = await h.pairAndGetToken();
+      final id = h.trackId('01_alpha.mp3');
+      // A file that exists outside the registered root: if the resolver
+      // were bypassed this content would be served.
+      final outside = File(p.join(h.tempDir.path, 'escaped.mp3'))
+        ..writeAsBytesSync(List<int>.generate(91, (i) => i));
+      expect(outside.existsSync(), isTrue);
+      final url = h.uri('${ApiPaths.streamPrefix}$id');
+      final db = sqlite3.open(h.databasePath!);
+      try {
+        for (final stored in <String>[
+          '../escaped.mp3',
+          'nested/../../escaped.mp3',
+          '/escaped.mp3',
+          r'..\escaped.mp3',
+          'C:/escaped.mp3',
+          './escaped.mp3',
+        ]) {
+          db.execute('UPDATE tracks SET relative_path = ? WHERE id = ?', [
+            stored,
+            id,
+          ]);
+          final res = await h.fetch('GET', url, headers: h.bearer(token));
+          expectErrorEnvelope(
+            res,
+            status: 404,
+            code: ApiErrorCodes.trackNotFound,
+          );
+          expect(res.body, isNot(contains(h.tempDir.path)), reason: stored);
+          expect(res.body, isNot(contains('escaped')), reason: stored);
+          expect(res.bodyBytes.length, lessThan(4096), reason: stored);
+          final head = await h.fetch('HEAD', url, headers: h.bearer(token));
+          expect(head.statusCode, 404, reason: 'HEAD $stored');
+          expect(head.bodyBytes, isEmpty, reason: 'HEAD $stored');
+        }
+      } finally {
+        db.dispose();
+      }
+      // The in-memory fixture itself was never modified; the malicious
+      // values existed only in the database rows.
+      expect(outside.readAsBytesSync().length, 91);
+    });
+
     test('HEAD releases handles; missing files and roots are 404', () async {
       final h = await startLibraryHttpHarness();
       final token = await h.pairAndGetToken();

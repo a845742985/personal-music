@@ -45,8 +45,16 @@ class PcClient {
     this.timeout = const Duration(seconds: 15),
     HttpClient? httpClient,
   }) : _httpClient = httpClient ?? HttpClient() {
-    _validateBaseUri(baseUri);
-    if (token != null) setToken(token);
+    // The constructor takes ownership of the HttpClient (created or injected).
+    // If validation fails there is no PcClient to close it later, so close it
+    // here instead of leaking sockets/resources.
+    try {
+      _validateBaseUri(baseUri);
+      if (token != null) setToken(token);
+    } catch (_) {
+      _httpClient.close(force: true);
+      rethrow;
+    }
   }
 
   /// Base URI of the PC service, for example `http://127.0.0.1:8765`.
