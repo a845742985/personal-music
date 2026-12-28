@@ -1,6 +1,6 @@
 # Windows 发布打包与安装器运行说明（S5-03，准备稿）
 
-> 状态（2026-12-28）：**打包工具与干跑验证已准备，真实发布打包尚未执行；S5 发布门禁仍未通过，不得把本文件当作放行结论。**
+> 状态（2026-12-28）：**打包工具、干跑与真实验证记录已准备（lead 已在干净 worktree @a9f8e61 完成真实 Release 构建、安装器产出与静默安装/卸载验证，未签名、非正式发布，详见 [安装验证](../evidence/2026-12-28-windows-install-validation.md)）；带 tag 的正式发布打包尚未执行，S5 发布门禁仍未通过，不得把本文件当作放行结论。**
 > 实际发布由 lead 在 PC2 UI、PC9-A/PC9-B、S4-03 合并及 S5-02 阻塞关闭后执行；执行步骤见 §11，验证证据见 [docs/evidence/2026-12-28-windows-packaging.md](../../docs/evidence/2026-12-28-windows-packaging.md)。
 
 ## 1. 交付物与角色
@@ -177,14 +177,16 @@ if ($expected -ne $actual) { throw 'SHA-256 mismatch' } else { 'SHA-256 OK' }
   - 未覆盖：安装后的 `personal_music_pc.exe`、DLL 与 `ffmpeg*.exe` 本体未加 Inno `sign` 标志（当前只在 .iss 中签 Setup/卸载器；如需全量签名，应对 Runner 产物/FFmpeg 另行签名后打包或扩展 .iss，并重新做签名验证/升级测试）。签名流程因无证书未测试；不要把该接口记作已验证。
   - 若未来启用签名，Inno 文档建议大数据安装器启用 DiskSpanning 并设 DiskSliceSize=max 以避免启动验签延迟；当前未启用（未签名路径不需要）。
 
-## 9. 限制与未验证（截至本次准备）
+## 9. 限制与未验证（准备阶段记录；后续真实验证见 [安装验证](../evidence/2026-12-28-windows-install-validation.md)）
+
+> 说明：以下第 1–5 条为打包脚本准备阶段（合成 Runner 干跑）的限制记录；lead 后续已另行完成真实 Release 构建、安装器产出与静默安装/卸载验证（仍非正式发布、未签名）。仍适用的缺口以 [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) 与 [README.md](README.md) §7 为准。
 
 - 未运行真实 Release 构建、真实打包或安装/升级/卸载；证据中的 dry-run 使用**合成 Runner**（复制现有 Debug exe 以满足 0.4.0.4 版本资源检查，其余文件为占位符，仅用于验证打包/编译/文件结构），**不是可发布应用**。
 - 未应用 Runner.rc 补丁；未验证补丁与真实 `flutter build windows --release` 的组合（零补丁路径同样未在真实 Release 构建中验证，但依据 Flutter 工具源码与现有 FLUTTER_VERSION 行为）。
 - 干跑用 `-Compression lzma2/fast` 控制耗时（合成包约 77 MB）；默认 `lzma2/max` 的真实 Release 包体积与编译耗时未测（预计明显更大、更久，需 lead 最终预留时间）。
 - 未安装到系统（按要求只验证编译与结构）；所以快捷方式、卸载器实际行为、CloseApplications、升级覆盖、数据保留均为设计/脚本文本层面的约定，必须由 lead 在干净 Windows 11 x64 环境实测。
 - 签名接口未测试（无证书）；未签名路径已验证输出 `AuthenticodeStatus=NotSigned`。
-- S5-02 阻塞（Android 依赖/Media3 FFmpeg 扩展、A5 每组件许可证原文、C-05 根 README/下载说明、S5-01 离线文档等）未由本任务关闭；脚本对此给出警告但不替代门禁。最终发布前必须逐项关闭。
+- S5-02 阻塞（Android 依赖/Media3 FFmpeg 扩展、A5 每组件许可证原文、C-05 正式下载页/Android 发布资产、Android 端离线文档入口等）未由本任务关闭；PC 端关于页离线法律文档已接入（内容仍需法务复核），S3-02 合规材料已于 2026-12-28 重生成，固定 1.5 schema 已由 R1b 复跑通过（327 组件版，`validation_errors=0`）；脚本告警不替代门禁，最终发布前必须逐项关闭。
 
 ## 10. 关键风险
 
@@ -202,7 +204,7 @@ if ($expected -ne $actual) { throw 'SHA-256 mismatch' } else { 'SHA-256 OK' }
 
 ## 11. 最终发布执行步骤（lead，待 PC2/PC9/S4-03 合并后）
 
-1. **关闭发布前缺口**：S5-02 P1（Android Gradle/Maven 依赖、Android Media3 FFmpeg 扩展或所有者裁定的替代方案）、A5 每组件许可证原文包（建议落到 `docs/release/license-texts/`）、根 README/下载说明 C-05、S5-01 关于页/离线文档、U-02 等；重新运行 `scripts/generate-release-compliance.py ... --strict` 与固定 1.5 schema 校验；取得所有者/法务对许可证、FFmpeg、隐私和通知的复核。
+1. **关闭发布前缺口**：S5-02 P1（Android Gradle/Maven 依赖、Android Media3 FFmpeg 扩展或所有者裁定的替代方案）、A5 每组件许可证原文包（建议落到 `docs/release/license-texts/`）、C-05 正式下载页/Android 发布资产、Android 端离线文档入口、U-02 等；重新运行 `scripts/generate-release-compliance.py ... --strict` 与固定 1.5 schema 校验（S3-02 重生成后本轮未复跑 schema）；取得所有者/法务对许可证、FFmpeg、隐私和通知的复核。PC 端关于页离线法律文档已接入（内容仍需法务复核）。
 2. **版本与构建号**：选定稳定版本 `X.Y.Z` 与单调递增的 `N`；把 `apps/pc/pubspec.yaml` 的 `version` 改为 `X.Y.Z+N`；重新生成 `docs/release` 并确认 SBOM 根版本为 `X.Y.Z+N`；提交（不要提交 dist/、密钥、构建产物）。
 3. **可选补丁**：如决定采用 `windows-version-resource.patch`，在 PC2 合并后应用、提交，并做一次 clean Release 构建验证版本资源；否则保持零补丁（pc-build 已传 `--build-name/--build-number`）。
 4. **打 tag**：在干净提交上创建稳定 tag `vX.Y.Z`；确认 `git status` 干净、tag 指向 HEAD；确认 `D:\toolchains\ffmpeg-sidecar` 材料完整且与 pinned 哈希一致；确认 Inno 7.1.1 在 `D:\toolchains\inno-setup\ISCC.exe`。

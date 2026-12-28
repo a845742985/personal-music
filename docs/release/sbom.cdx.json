@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:20a5e9cc-09a3-5dad-b0db-332ffbc29927",
+  "serialNumber": "urn:uuid:012e1a7a-0081-5285-b7b5-2073b3283591",
   "version": 1,
   "metadata": {
     "component": {
@@ -65,15 +65,15 @@
       },
       {
         "name": "pm:readme-check",
-        "value": "WARN: README.md 未链接 docs/release 合规材料（通知/SBOM/四份法律文本）；README.md 未说明更新检查会访问 GitHub Releases API；README.md 缺少下载包 SHA-256 核对说明；README.md 缺少 Windows 安装包未签名披露 (non-gating: root README/download docs are owned by S5-01/S5-03)"
+        "value": "PASS (non-gating: root README/download docs are owned by S5-01/S5-03)"
       },
       {
         "name": "pm:component-counts",
-        "value": "dart=131 (hosted=118, sdk=8, path=5, other=0); rust=193 (registry=191, local=2, other=0); lockfile_components=324; ffmpeg_components=1; sbom_components=325"
+        "value": "dart=133 (hosted=118, sdk=8, path=7, other=0); rust=193 (registry=191, local=2, other=0); lockfile_components=326; ffmpeg_components=1; sbom_components=327"
       },
       {
         "name": "pm:lockfiles",
-        "value": "apps/app/pubspec.lock (32); apps/pc/pubspec.lock (76); packages/pm_contract/pubspec.lock (49); packages/pm_domain/pubspec.lock (49); packages/pm_update/pubspec.lock (49); plugins/android_media/pubspec.lock (27); services/pc_core/pubspec.lock (78); apps/pc/rust/Cargo.lock (171); native/rust_core/Cargo.lock (117)"
+        "value": "apps/app/pubspec.lock (32); apps/pc/pubspec.lock (78); packages/pm_client/pubspec.lock (50); packages/pm_contract/pubspec.lock (49); packages/pm_domain/pubspec.lock (49); packages/pm_update/pubspec.lock (49); plugins/android_media/pubspec.lock (27); services/pc_core/pubspec.lock (78); apps/pc/rust/Cargo.lock (171); native/rust_core/Cargo.lock (117)"
       },
       {
         "name": "pm:unresolved-count",
@@ -105,11 +105,11 @@
       },
       {
         "name": "pm:dependency-scope-note",
-        "value": "Lockfile lists include dev/test/build dependencies and are NOT the exact shipped component set; S5-03 must derive release scope (e.g. dart pub deps / cargo metadata). Dart components that appear only as direct dev in included lockfiles: 7; Rust dependency kinds are not classified by this generator."
+        "value": "Lockfile lists include dev/test/build dependencies and are NOT the exact shipped component set; S5-03 must derive release scope (e.g. dart pub deps / cargo metadata). Dart components that appear only as direct dev in included lockfiles: 8; Rust dependency kinds are not classified by this generator."
       },
       {
         "name": "pm:direct-dev-only-dart",
-        "value": "build_runner@2.15.1; drift_dev@2.31.0; flutter_lints@6.0.0; flutter_test@0.0.0; integration_test@0.0.0; test@1.30.0; test@1.34.0"
+        "value": "build_runner@2.15.1; drift_dev@2.31.0; flutter_lints@6.0.0; flutter_test@0.0.0; integration_test@0.0.0; pm_client@0.1.0; test@1.30.0; test@1.34.0"
       },
       {
         "name": "pm:ffmpeg-status",
@@ -212,11 +212,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -422,11 +422,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -580,11 +580,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [direct main]"
+          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [direct main]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -650,11 +650,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -720,11 +720,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -1494,11 +1494,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -1634,11 +1634,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -1774,11 +1774,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -1844,11 +1844,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -1984,11 +1984,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -2124,11 +2124,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [direct dev]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [direct main]"
+          "value": "apps/pc/pubspec.lock [direct dev]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [direct dev]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [direct main]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -2548,11 +2548,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -2618,11 +2618,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -3475,11 +3475,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -3545,11 +3545,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -3825,11 +3825,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -3895,11 +3895,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -4123,11 +4123,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -4473,11 +4473,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [direct dev]; packages/pm_domain/pubspec.lock [direct dev]; packages/pm_update/pubspec.lock [direct dev]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [direct dev]"
+          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [direct dev]; packages/pm_contract/pubspec.lock [direct dev]; packages/pm_domain/pubspec.lock [direct dev]; packages/pm_update/pubspec.lock [direct dev]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [direct dev]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -4613,11 +4613,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -4753,11 +4753,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock"
+          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]"
+          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -4963,11 +4963,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -5033,11 +5033,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -5256,11 +5256,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -5326,11 +5326,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [direct main]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [direct main]"
+          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [direct main]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [direct main]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -5606,11 +5606,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -5816,11 +5816,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -6026,11 +6026,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [direct main]"
+          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [direct main]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -6096,11 +6096,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -6236,11 +6236,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -6306,11 +6306,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -6446,11 +6446,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -6516,11 +6516,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -6586,11 +6586,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -6866,11 +6866,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -6936,11 +6936,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -7076,11 +7076,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -7216,11 +7216,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -7360,11 +7360,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [direct dev]; packages/pm_domain/pubspec.lock [direct dev]; packages/pm_update/pubspec.lock [direct dev]"
+          "value": "packages/pm_client/pubspec.lock [direct dev]; packages/pm_contract/pubspec.lock [direct dev]; packages/pm_domain/pubspec.lock [direct dev]; packages/pm_update/pubspec.lock [direct dev]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -7574,11 +7574,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -7714,11 +7714,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -7784,11 +7784,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -7994,11 +7994,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/app/pubspec.lock; apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; plugins/android_media/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "apps/app/pubspec.lock [transitive]; apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; plugins/android_media/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -8064,11 +8064,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -8134,11 +8134,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/pc/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -8204,11 +8204,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -8274,11 +8274,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -8414,11 +8414,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -8484,11 +8484,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "packages/pm_client/pubspec.lock; packages/pm_contract/pubspec.lock; packages/pm_domain/pubspec.lock; packages/pm_update/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
+          "value": "packages/pm_client/pubspec.lock [transitive]; packages/pm_contract/pubspec.lock [transitive]; packages/pm_domain/pubspec.lock [transitive]; packages/pm_update/pubspec.lock [transitive]; services/pc_core/pubspec.lock [transitive]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -9354,9 +9354,80 @@
     },
     {
       "type": "library",
-      "bom-ref": "path/pm_contract@0.0.1-s0.6",
+      "bom-ref": "path/pm_client@0.1.0",
+      "name": "pm_client",
+      "version": "0.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "pm:ecosystem",
+          "value": "dart"
+        },
+        {
+          "name": "pm:source-type",
+          "value": "path"
+        },
+        {
+          "name": "pm:scope",
+          "value": "first-party"
+        },
+        {
+          "name": "pm:license-status",
+          "value": "RESOLVED"
+        },
+        {
+          "name": "pm:license-resolution",
+          "value": "项目自有包，适用仓库根 LICENSE（MIT）"
+        },
+        {
+          "name": "pm:purl-status",
+          "value": "MISSING: first-party workspace package has no registry purl"
+        },
+        {
+          "name": "pm:source-url",
+          "value": "path: packages/pm_client"
+        },
+        {
+          "name": "pm:lockfiles",
+          "value": "apps/pc/pubspec.lock"
+        },
+        {
+          "name": "pm:lockfile-dependencies",
+          "value": "apps/pc/pubspec.lock [direct dev]"
+        },
+        {
+          "name": "pm:dependency-kinds",
+          "value": "direct dev"
+        },
+        {
+          "name": "pm:direct-dev-only",
+          "value": "true"
+        },
+        {
+          "name": "pm:local-cache-path",
+          "value": "packages/pm_client"
+        },
+        {
+          "name": "pm:license-files",
+          "value": "LICENSE (sha256=acc682031ccb454e42afe9e5e4918d3c969b3c10682ce264fdd0408d24fea0ca)"
+        },
+        {
+          "name": "pm:path",
+          "value": "packages/pm_client"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "path/pm_contract@0.1.0-s3.02",
       "name": "pm_contract",
-      "version": "0.0.1-s0.6",
+      "version": "0.1.0-s3.02",
       "licenses": [
         {
           "license": {
@@ -9395,11 +9466,11 @@
         },
         {
           "name": "pm:lockfiles",
-          "value": "apps/pc/pubspec.lock; services/pc_core/pubspec.lock"
+          "value": "apps/pc/pubspec.lock; packages/pm_client/pubspec.lock; services/pc_core/pubspec.lock"
         },
         {
           "name": "pm:lockfile-dependencies",
-          "value": "apps/pc/pubspec.lock [transitive]; services/pc_core/pubspec.lock [direct main]"
+          "value": "apps/pc/pubspec.lock [transitive]; packages/pm_client/pubspec.lock [direct main]; services/pc_core/pubspec.lock [direct main]"
         },
         {
           "name": "pm:dependency-kinds",
@@ -9483,6 +9554,73 @@
         {
           "name": "pm:path",
           "value": "packages/pm_domain"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "path/pm_update@0.1.0",
+      "name": "pm_update",
+      "version": "0.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "pm:ecosystem",
+          "value": "dart"
+        },
+        {
+          "name": "pm:source-type",
+          "value": "path"
+        },
+        {
+          "name": "pm:scope",
+          "value": "first-party"
+        },
+        {
+          "name": "pm:license-status",
+          "value": "RESOLVED"
+        },
+        {
+          "name": "pm:license-resolution",
+          "value": "项目自有包，适用仓库根 LICENSE（MIT）"
+        },
+        {
+          "name": "pm:purl-status",
+          "value": "MISSING: first-party workspace package has no registry purl"
+        },
+        {
+          "name": "pm:source-url",
+          "value": "path: packages/pm_update"
+        },
+        {
+          "name": "pm:lockfiles",
+          "value": "apps/pc/pubspec.lock"
+        },
+        {
+          "name": "pm:lockfile-dependencies",
+          "value": "apps/pc/pubspec.lock [direct main]"
+        },
+        {
+          "name": "pm:dependency-kinds",
+          "value": "direct main"
+        },
+        {
+          "name": "pm:local-cache-path",
+          "value": "packages/pm_update"
+        },
+        {
+          "name": "pm:license-files",
+          "value": "LICENSE (sha256=acc682031ccb454e42afe9e5e4918d3c969b3c10682ce264fdd0408d24fea0ca)"
+        },
+        {
+          "name": "pm:path",
+          "value": "packages/pm_update"
         }
       ]
     },

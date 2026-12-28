@@ -88,3 +88,10 @@
 - PC-first 状态（2026-12-28 17:00）：P1 S1-01..S1-06 完成（带限制）；S1-07 未关闭（真实个人 100+ 曲库日常使用/远端 CI 等外部条件）；P2 S2-01..S2-05 有条件通过（PC-first 范围，见 §3.2）；P3 核心实现与自动化验证完成但 P3/S5 门禁未全部通过（见 §3.3 末尾与 QA 报告 [P3 核心 QA](../evidence/2026-12-28-p3-core-qa.md)）；S1-04 真实物理掉线/回插与真实同名多端点未验证。
 - Android 真机、LAN 手机端、防火墙与 CI 远端仍按之前记录未验证；APK/骨架只作为已保留的阶段性资产。
 - GitHub 远端推送仍阻塞；PC 开发可继续在本地提交，推送与远端 CI 属所有者解锁项。
+
+## 6. 第 11 轮（2026-12-28）：PC 端剩余开发——S3-02 PC 侧
+
+- **范围（lead 判定）**：S3-02 的 PC 侧先行落地——库/专辑/封面/生产流/歌单 HTTP、`pm_client`、内嵌服务宿主（默认关闭、显式 LAN、PIN 轮换、会话解除）、配对本地管理与设置页“远程访问”节；随后按进度推进本机可验证的发布/恢复门禁（真实进程强杀、升级覆盖保留、已安装 exe 启动、`release --strict`/PC 校验和）。App/S3 其余、真实手机/LAN 物理网络、Android Gradle/Media3、真实 GitHub Release、干净 Win11/标准用户/签名/法务与正式发布保持未关闭。
+- **设计与任务**：[S3-02 PC 侧设计冻结](../design/2026-12-28-s3-02-pc-remote-host.md)（apiVersion `s3-02`、DTO/端点/头/幂等/配对/宿主/客户端/验收/所有权）；并行任务：C1 contract-dev、S1 server-dev、L1 client-dev、H0/H1 host-dev；最终由 lead 独立复测与独立 QA 复核判定。
+- **判定（2026-12-28）**：**S3-02 PC 侧通过（带限制）**——契约 `s3-02`、pc_core 生产 HTTP/配对（532 tests）、`pm_client`（75 tests）、apps unit 91、H1 真实回环集成 3、无并行 GUI 全量集成 **143 passed + 2 skipped**（exit 0）；独立 QA Q0/Q1 通过、Q2 唯一 P2 已修复并复验（P3 备忘见证据）；合规 `--strict` PASS、327 组件 SBOM 固定 1.5 schema `validation_errors=0`。证据：[S3-02 验证](../evidence/2026-12-28-pc-s3-02.md)、[QA H1](../evidence/2026-12-28-s3-02-qa-h1.md)、[合规](../evidence/2026-12-28-s3-02-release-compliance.md)。**仍非 S3 全片/正式发布**；App/真机/真实 LAN 与 S5/外部条件未关闭。下一可选投入：本机候选安装/覆盖升级/已安装 exe 启动演练、真实进程强杀恢复。
+- **远端观察（2026-12-28）**：`git ls-remote https://github.com/a845742985/personal-music.git HEAD` 直连成功（exit 0），但 origin 仍配置为 gh-proxy.com，且未推送/未改远端；推送、远端 CI 与正式 tag 发布仍属所有者授权项。

@@ -36,7 +36,7 @@ MIT 许可证允许使用、复制、修改、合并、发布、分发、再许�
 
 - **第三方声明**：[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。按 Dart 与 Rust 分组列出名称、版本、许可证、来源、锁文件与本地许可证文本摘要，并单独列出 UNRESOLVED 项与 FFmpeg 合规章节。
 - **机器可读 SBOM**：[sbom.cdx.json](../sbom.cdx.json)。CycloneDX 1.5，含 `metadata.component`、每个组件的 `bom-ref`、可用的 `purl`（无法构造时以 `pm:purl-status` 明确记为缺失）、`licenses` 与可用的锁文件哈希。状态 `ok` 时，PC FFmpeg sidecar 作为 `FFmpeg` 组件纳入 `components`（含两个二进制 SHA-256、LGPL-2.1-or-later 表达式、configure/重链接材料/源码归档属性）；Android Media3 FFmpeg 扩展不在其中。
-- **当前覆盖范围**：仓库内自动发现的 Dart `pubspec.lock`（`apps/pc`、`apps/app`、`services/pc_core`、`packages/*`、`plugins/*`，含新增包）与 Rust `Cargo.lock`（`native/rust_core`、`apps/pc/rust`）；Flutter SDK 子包按 SDK LICENSE 单列；项目自有 path/workspace 包单列并适用本仓库 MIT 许可证。`cargokit` 随源码 vendored 的构建工具不随产品分发，默认不纳入。
+- **当前覆盖范围**：仓库内自动发现的 Dart `pubspec.lock`（`apps/pc`、`apps/app`、`services/pc_core`、`packages/*`、`plugins/*`，含新增包）与 Rust `Cargo.lock`（`native/rust_core`、`apps/pc/rust`）；Flutter SDK 子包按 SDK LICENSE 单列；项目自有 path/workspace 包单列并适用本仓库 MIT 许可证。`cargokit` 随源码 vendored 的构建工具不随产品分发，默认不纳入。2026-12-28 S3-02 新增的纯 Dart 客户端 `packages/pm_client`（0.1.0）在 `apps/pc/pubspec.lock` 中为 `direct dev` 依赖，仅用于测试、不被 PC 应用运行时代码引用；其自身 `pubspec.lock` 中的 50 个锁定条目及其在 `apps/pc/pubspec.lock` 中的 path 组件已纳入第三方声明与 SBOM，并在 SBOM 中标记 `pm:direct-dev-only=true`。`pm_contract` 版本升至 `0.1.0-s3.02`，`pm_update@0.1.0` 随当前 `apps/pc/pubspec.lock` 纳入；本次再生成未新增第三方组件或许可证变化。
 - **尚未覆盖**：Android Gradle/Maven 依赖（Media3/ExoPlayer、AndroidX、Kotlin 等）与 Android Media3 FFmpeg 扩展不由 lockfile 生成器捕获；PC FFmpeg sidecar 由合规材料核对后纳入 SBOM。Android 发布前必须用 Gradle 依赖报告补入第三方声明与 SBOM，并按第 3 节补齐 FFmpeg 扩展材料。
 - **生成方式**：`scripts/generate-release-compliance.py` 只读取本机 pub/cargo 缓存与 Flutter SDK，不访问网络；Dart 许可证由 `pubspec.yaml` 的 `license` 字段或 `LICENSE*` 文本识别，Rust 读取 `Cargo.toml` 的 `license`/`license-file`，Flutter 读取 SDK LICENSE。许可证识别是工程辅助，**0 个 UNRESOLVED 不等于法律审查完成**，发布前必须由所有者人工复核。
 - **如何取得许可证原文**：每个组件的实际 LICENSE 文件位于其 pub/cargo 缓存或上游包中，清单列明文件名、字节数与 SHA-256；代表性全文见 THIRD_PARTY_NOTICES.md 附录 A，FFmpeg LGPL 全文见附录 B。发布打包时需从依赖缓存复制各组件的原始许可证文本并随附；上游来源：`https://pub.dev/packages/<name>`、`https://crates.io/crates/<name>`、Flutter SDK LICENSE、FFmpeg 源码包。
@@ -75,6 +75,6 @@ Windows、Android、GitHub、Flutter、FFmpeg、Media3、Symphonia 等名称与�
 
 ## 5. 更新与联系
 
-许可证与第三方声明随版本更新，并随发布物提供。V1 发布版按 PRD 要求在应用内提供离线副本（待 S5-01 接入）；在应用内入口可用前，以随发布物或仓库 `docs/release/legal/` 中的文档为准。发现遗漏或错误，可通过项目 GitHub 仓库的 Issues 反馈（公开页面，请勿提交敏感信息）。本文件不是法律意见。
+许可证与第三方声明随版本更新，并随发布物提供。PC 端关于页已提供学习声明、免责声明、隐私说明、本文件及完整 `THIRD_PARTY_NOTICES.md` 的离线副本（随安装包 `assets/legal` 打包），Android 端应用内入口待接入；若应用内入口不可用，以随发布物或仓库 `docs/release/legal/` 中的文档为准。发现遗漏或错误，可通过项目 GitHub 仓库的 Issues 反馈（公开页面，请勿提交敏感信息）。本文件不是法律意见。
 
 相关文档：[学习声明](learning.md)、[免责声明](disclaimer.md)、[隐私说明](privacy.md)、[第三方组件声明](../THIRD_PARTY_NOTICES.md)、[SBOM](../sbom.cdx.json)。

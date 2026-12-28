@@ -8,7 +8,7 @@
 
 - 项目自身许可证：**MIT**，版权人 `a845742985`，版权年份 `2026`；全文见 [LICENSE](../../LICENSE)。
 - 仓库 LICENSE 校验：**PASS** — 自动识别为 MIT；包含版权人 `a845742985`；版权行：`Copyright (c) 2026 a845742985`。
-- README 一致性辅助检查：**WARN（非门禁）** — README.md 未链接 docs/release 合规材料（通知/SBOM/四份法律文本）；README.md 未说明更新检查会访问 GitHub Releases API；README.md 缺少下载包 SHA-256 核对说明；README.md 缺少 Windows 安装包未签名披露。根 README/下载说明归 S5-01/S5-03 更新，本生成器只告警、不阻断 `--strict`。
+- README 一致性辅助检查：**PASS** — README.md 提及 MIT 与版权人 a845742985，且包含根下载/隐私指引。
 - 配套产品声明（离线文案）：[学习声明](legal/learning.md)、[免责声明](legal/disclaimer.md)、[隐私说明](legal/privacy.md)、[开源许可与第三方声明](legal/licenses.md)。
 - 说明：学习声明是开发目的说明，不构成额外许可限制；项目自身代码仍按 MIT 许可证提供。
 
@@ -17,7 +17,8 @@
 | Lockfile | 条目数 | hosted | sdk | path | registry | local |
 | --- | --- | --- | --- | --- | --- | --- |
 | apps/app/pubspec.lock | 32 | 27 | 4 | 1 | — | — |
-| apps/pc/pubspec.lock | 76 | 64 | 8 | 4 | — | — |
+| apps/pc/pubspec.lock | 78 | 64 | 8 | 6 | — | — |
+| packages/pm_client/pubspec.lock | 50 | 49 | 0 | 1 | — | — |
 | packages/pm_contract/pubspec.lock | 49 | 49 | 0 | 0 | — | — |
 | packages/pm_domain/pubspec.lock | 49 | 49 | 0 | 0 | — | — |
 | packages/pm_update/pubspec.lock | 49 | 49 | 0 | 0 | — | — |
@@ -36,24 +37,24 @@
 
 | 生态 | 来源 | lockfile 条目数（跨 lockfile 重复计数） | 唯一组件数 | 归类 |
 | --- | --- | --- | --- | --- |
-| Dart | hosted（pub.dev） | 339 | 118 | 第三方 |
+| Dart | hosted（pub.dev） | 388 | 118 | 第三方 |
 | Dart | sdk（Flutter SDK） | 15 | 8 | 第三方（SDK） |
-| Dart | path | 6 | 5 | 项目自有（非第三方） |
+| Dart | path | 9 | 7 | 项目自有（非第三方） |
 | Dart | other | 0 | 0 | 第三方（来源未知） |
 | Rust | registry（crates.io） | 285 | 191 | 第三方 |
 | Rust | local | 3 | 2 | 项目自有（非第三方） |
 | Rust | other | 0 | 0 | 第三方（来源未知） |
-| 合计 | — | 648 | 324 | 第三方 317；项目自有 7 |
+| 合计 | — | 700 | 326 | 第三方 317；项目自有 9 |
 
-- 唯一组件合计（锁定文件）：**324** = 第三方 **317**（Dart hosted 118、Flutter SDK 8、Rust registry 191、其他 0）+ 项目自有 **7**（Dart path 5、Rust local 2）。
+- 唯一组件合计（锁定文件）：**326** = 第三方 **317**（Dart hosted 118、Flutter SDK 8、Rust registry 191、其他 0）+ 项目自有 **9**（Dart path 7、Rust local 2）。
 - UNRESOLVED：**0**（清单见 §5）。
 - FFmpeg sidecar 合规材料：**材料齐全并通过实际二进制/哈希交叉校验（仍需发布前人工复核）**（`ok`；见 §7）。
-- 配套 SBOM：`sbom.cdx.json`（CycloneDX 1.5，`components` 共 **325** 个 = 锁定文件组件 324 个 + FFmpeg sidecar 组件 1 个；根应用在 `metadata.component`；FFmpeg 组件含两个二进制的 SHA-256、LGPL-2.1-or-later 表达式、configure/重链接材料/源码归档属性，详见 §7 与附录 C）。
+- 配套 SBOM：`sbom.cdx.json`（CycloneDX 1.5，`components` 共 **327** 个 = 锁定文件组件 326 个 + FFmpeg sidecar 组件 1 个；根应用在 `metadata.component`；FFmpeg 组件含两个二进制的 SHA-256、LGPL-2.1-or-later 表达式、configure/重链接材料/源码归档属性，详见 §7 与附录 C）。
 
 ### 1.3 依赖范围说明（dev/test/build 依赖也计入）
 
 - 本清单是所发现 lockfile 的全集，包含 Dart dev/test 依赖（如 test、flutter_lints、build_runner、analyzer 等）与 Rust Cargo.lock 的 dev/build 依赖；**不等于随产品分发的组件集**。S5-03 发布流水线必须按 release 依赖图（如 `dart pub deps` / `cargo metadata --filter-platform`）拆分发布 SBOM 与随附许可证。
-- Dart 中仅以 `direct dev` 出现（在全部纳入 lockfile 中）的组件共 7 个：`build_runner@2.15.1`、`drift_dev@2.31.0`、`flutter_lints@6.0.0`、`flutter_test@0.0.0`、`integration_test@0.0.0`、`test@1.30.0`、`test@1.34.0`。
+- Dart 中仅以 `direct dev` 出现（在全部纳入 lockfile 中）的组件共 8 个：`build_runner@2.15.1`、`drift_dev@2.31.0`、`flutter_lints@6.0.0`、`flutter_test@0.0.0`、`integration_test@0.0.0`、`pm_client@0.1.0`、`test@1.30.0`、`test@1.34.0`。
 - SBOM 组件属性 `pm:dependency-kinds`、`pm:direct-dev-only` 与 metadata 的 `pm:direct-dev-only-dart` 提供机器可读标记；Rust 依赖未按 dev/build 分类（`pm:dependency-kinds` 标注为 not classified）。
 
 ## 2. 许可证识别方法、限制与复核
@@ -79,14 +80,14 @@
 
 | # | 组件 | 版本 | 许可证 | 来源（purl 或本地来源） | 锁文件（依赖类型） | 本地许可证文本摘要 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | _fe_analyzer_shared | 112.0.0 | BSD-3-Clause † | pkg:pub/_fe_analyzer_shared@112.0.0 | 3 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 efa31b5ac7900167…；版权/说明：Copyright 2019, the Dart project authors.） |
+| 1 | _fe_analyzer_shared | 112.0.0 | BSD-3-Clause † | pkg:pub/_fe_analyzer_shared@112.0.0 | 4 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 efa31b5ac7900167…；版权/说明：Copyright 2019, the Dart project authors.） |
 | 2 | _fe_analyzer_shared | 96.0.0 | BSD-3-Clause † | pkg:pub/_fe_analyzer_shared@96.0.0 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,503 B；sha256 efa31b5ac7900167…；版权/说明：Copyright 2019, the Dart project authors.） |
 | 3 | analyzer | 10.2.0 | BSD-3-Clause † | pkg:pub/analyzer@10.2.0 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,503 B；sha256 7e124af6a556f045…；版权/说明：Copyright 2013, the Dart project authors.） |
-| 4 | analyzer | 14.8.0 | BSD-3-Clause † | pkg:pub/analyzer@14.8.0 | 3 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 7e124af6a556f045…；版权/说明：Copyright 2013, the Dart project authors.） |
+| 4 | analyzer | 14.8.0 | BSD-3-Clause † | pkg:pub/analyzer@14.8.0 | 4 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 7e124af6a556f045…；版权/说明：Copyright 2013, the Dart project authors.） |
 | 5 | archive | 4.8.3 | BSD-3-Clause, MIT, Zlib † | pkg:pub/archive@4.8.3 | apps/pc/pubspec.lock [transitive]；services/pc_core/pubspec.lock [transitive] | LICENSE（1,101 B；sha256 32f97d332eae7453…；版权/说明：Copyright (c) 2013-2021 Brendan Duncan.）；LICENSE-other.md（6,176 B；sha256 b8861b258b8eedd1…；版权/说明：Copyright (c) 2012 imaya） |
-| 6 | args | 2.7.0 | BSD-3-Clause † | pkg:pub/args@2.7.0 | 5 个锁文件；依赖类型: direct main, transitive | LICENSE（1,504 B；sha256 dfb09c74e29386cd…；版权/说明：Copyright 2013, the Dart project authors.） |
-| 7 | async | 2.13.1 | BSD-3-Clause † | pkg:pub/async@2.13.1 | 7 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 8 | boolean_selector | 2.1.2 | BSD-3-Clause † | pkg:pub/boolean_selector@2.1.2 | 7 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 b71519245009a3b8…；版权/说明：Copyright 2016, the Dart project authors.） |
+| 6 | args | 2.7.0 | BSD-3-Clause † | pkg:pub/args@2.7.0 | 6 个锁文件；依赖类型: direct main, transitive | LICENSE（1,504 B；sha256 dfb09c74e29386cd…；版权/说明：Copyright 2013, the Dart project authors.） |
+| 7 | async | 2.13.1 | BSD-3-Clause † | pkg:pub/async@2.13.1 | 8 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
+| 8 | boolean_selector | 2.1.2 | BSD-3-Clause † | pkg:pub/boolean_selector@2.1.2 | 8 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 b71519245009a3b8…；版权/说明：Copyright 2016, the Dart project authors.） |
 | 9 | build | 4.0.7 | BSD-3-Clause † | pkg:pub/build@4.0.7 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 a4b5d7d31626e90b…；版权/说明：Copyright 2016, the Dart project authors.） |
 | 10 | build_cli_annotations | 2.1.1 | MIT † | pkg:pub/build_cli_annotations@2.1.1 | apps/pc/pubspec.lock [transitive] | LICENSE（1,068 B；sha256 2ba6b4fdfeda3772…；版权/说明：Copyright (c) 2018 Kevin Moore） |
 | 11 | build_config | 1.3.3 | BSD-3-Clause † | pkg:pub/build_config@1.3.3 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 ea97a7558a7bd7ce…；版权/说明：Copyright 2017, the Dart project authors.） |
@@ -97,23 +98,23 @@
 | 16 | characters | 1.4.1 | BSD-3-Clause † | pkg:pub/characters@1.4.1 | 3 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 0371d1da6a57fb79…；版权/说明：Copyright 2019, the Dart project authors.） |
 | 17 | charcode | 1.4.0 | BSD-3-Clause † | pkg:pub/charcode@1.4.0 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,550 B；sha256 8a4dbe6d3ddcf937…；版权/说明：Copyright 2014, the Dart project authors. All rights reserved.） |
 | 18 | checked_yaml | 2.0.4 | BSD-3-Clause † | pkg:pub/checked_yaml@2.0.4 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,524 B；sha256 4771d808721f4d5f…；版权/说明：Copyright 2019, the Dart project authors. All rights reserved.） |
-| 19 | cli_config | 0.2.0 | BSD-3-Clause † | pkg:pub/cli_config@0.2.0 | 4 个锁文件；依赖类型: transitive | LICENSE（1,502 B；sha256 605bcf409f2347e3…；版权/说明：Copyright 2023, the Dart project authors.） |
+| 19 | cli_config | 0.2.0 | BSD-3-Clause † | pkg:pub/cli_config@0.2.0 | 5 个锁文件；依赖类型: transitive | LICENSE（1,502 B；sha256 605bcf409f2347e3…；版权/说明：Copyright 2023, the Dart project authors.） |
 | 20 | cli_util | 0.4.2 | BSD-3-Clause † | pkg:pub/cli_util@0.4.2 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 21 | cli_util | 0.6.2 | BSD-3-Clause † | pkg:pub/cli_util@0.6.2 | 3 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
+| 21 | cli_util | 0.6.2 | BSD-3-Clause † | pkg:pub/cli_util@0.6.2 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
 | 22 | clock | 1.1.3 | Apache-2.0 † | pkg:pub/clock@1.1.3 | 3 个锁文件；依赖类型: transitive | LICENSE（11,357 B；sha256 58d1e17ffe5109a7…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 23 | collection | 1.19.1 | BSD-3-Clause † | pkg:pub/collection@1.19.1 | 7 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 24 | convert | 3.1.2 | BSD-3-Clause † | pkg:pub/convert@3.1.2 | 5 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
+| 23 | collection | 1.19.1 | BSD-3-Clause † | pkg:pub/collection@1.19.1 | 8 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
+| 24 | convert | 3.1.2 | BSD-3-Clause † | pkg:pub/convert@3.1.2 | 6 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
 | 25 | coverage | 1.15.1 | BSD-3-Clause † | pkg:pub/coverage@1.15.1 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 26 | coverage | 1.16.2 | BSD-3-Clause † | pkg:pub/coverage@1.16.2 | 3 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 26 | coverage | 1.16.2 | BSD-3-Clause † | pkg:pub/coverage@1.16.2 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
 | 27 | cross_file | 0.3.5+5 | BSD-3-Clause † | pkg:pub/cross_file@0.3.5%2B5 | apps/pc/pubspec.lock [transitive] | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
-| 28 | crypto | 3.0.8 | BSD-3-Clause † | pkg:pub/crypto@3.0.8 | 5 个锁文件；依赖类型: direct dev, direct main, transitive | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
+| 28 | crypto | 3.0.8 | BSD-3-Clause † | pkg:pub/crypto@3.0.8 | 6 个锁文件；依赖类型: direct dev, direct main, transitive | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
 | 29 | cupertino_ui | 1.1.8 | BSD-3-Clause † | pkg:pub/cupertino_ui@1.1.8 | apps/app/pubspec.lock [transitive]；apps/pc/pubspec.lock [transitive] | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
 | 30 | dart_style | 3.1.7 | BSD-3-Clause † | pkg:pub/dart_style@3.1.7 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
 | 31 | drift | 2.31.0 | MIT † | pkg:pub/drift@2.31.0 | apps/pc/pubspec.lock [transitive]；services/pc_core/pubspec.lock [direct main] | LICENSE（1,069 B；sha256 31f84e4edff98f02…；版权/说明：Copyright (c) 2021 Simon Binder） |
 | 32 | drift_dev | 2.31.0 | MIT † | pkg:pub/drift_dev@2.31.0 | services/pc_core/pubspec.lock [direct dev] | LICENSE（1,069 B；sha256 31f84e4edff98f02…；版权/说明：Copyright (c) 2021 Simon Binder） |
 | 33 | fake_async | 1.3.3 | Apache-2.0 † | pkg:pub/fake_async@1.3.3 | 3 个锁文件；依赖类型: transitive | LICENSE（11,357 B；sha256 58d1e17ffe5109a7…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 34 | ffi | 2.2.0 | BSD-3-Clause † | pkg:pub/ffi@2.2.0 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 0371d1da6a57fb79…；版权/说明：Copyright 2019, the Dart project authors.） |
-| 35 | file | 7.0.1 | BSD-3-Clause † | pkg:pub/file@7.0.1 | 5 个锁文件；依赖类型: transitive | LICENSE（1,523 B；sha256 f6df86b141217253…；版权/说明：Copyright 2017, the Dart project authors. All rights reserved.） |
+| 34 | ffi | 2.2.0 | BSD-3-Clause † | pkg:pub/ffi@2.2.0 | 6 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 0371d1da6a57fb79…；版权/说明：Copyright 2019, the Dart project authors.） |
+| 35 | file | 7.0.1 | BSD-3-Clause † | pkg:pub/file@7.0.1 | 6 个锁文件；依赖类型: transitive | LICENSE（1,523 B；sha256 f6df86b141217253…；版权/说明：Copyright 2017, the Dart project authors. All rights reserved.） |
 | 36 | file_selector | 1.1.0 | BSD-3-Clause † | pkg:pub/file_selector@1.1.0 | apps/pc/pubspec.lock [direct main] | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
 | 37 | file_selector_android | 0.5.2+13 | Apache-2.0, BSD-3-Clause † | pkg:pub/file_selector_android@0.5.2%2B13 | apps/pc/pubspec.lock [transitive] | LICENSE（12,943 B；sha256 8e139d4c7faa5e7a…；版权/说明：Copyright 2013 The Flutter Authors） |
 | 38 | file_selector_ios | 0.5.3+7 | BSD-3-Clause † | pkg:pub/file_selector_ios@0.5.3%2B7 | apps/pc/pubspec.lock [transitive] | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
@@ -125,78 +126,78 @@
 | 44 | fixnum | 1.1.1 | BSD-3-Clause † | pkg:pub/fixnum@1.1.1 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
 | 45 | flutter_lints | 6.0.0 | BSD-3-Clause † | pkg:pub/flutter_lints@6.0.0 | 3 个锁文件；依赖类型: direct dev | LICENSE（1,519 B；sha256 89519eca6f7b9529…；版权/说明：Copyright 2013 The Flutter Authors. All rights reserved.） |
 | 46 | flutter_rust_bridge | 2.13.0 | MIT † | pkg:pub/flutter_rust_bridge@2.13.0 | apps/pc/pubspec.lock [direct main] | LICENSE（1,064 B；sha256 d56622df159a9967…；版权/说明：Copyright (c) 2021 fzyzcjy） |
-| 47 | frontend_server_client | 4.2.0 | BSD-3-Clause † | pkg:pub/frontend_server_client@4.2.0 | 4 个锁文件；依赖类型: transitive | LICENSE（1,502 B；sha256 2cfa3ee8e7512e6d…；版权/说明：Copyright 2012, the Dart project authors.） |
-| 48 | glob | 2.2.0 | BSD-3-Clause † | pkg:pub/glob@2.2.0 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 47 | frontend_server_client | 4.2.0 | BSD-3-Clause † | pkg:pub/frontend_server_client@4.2.0 | 5 个锁文件；依赖类型: transitive | LICENSE（1,502 B；sha256 2cfa3ee8e7512e6d…；版权/说明：Copyright 2012, the Dart project authors.） |
+| 48 | glob | 2.2.0 | BSD-3-Clause † | pkg:pub/glob@2.2.0 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
 | 49 | graphs | 2.3.2 | BSD-3-Clause † | pkg:pub/graphs@2.3.2 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 ea97a7558a7bd7ce…；版权/说明：Copyright 2017, the Dart project authors.） |
 | 50 | http | 1.7.0 | BSD-3-Clause † | pkg:pub/http@1.7.0 | apps/pc/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
 | 51 | http_methods | 1.1.1 | Apache-2.0 † | pkg:pub/http_methods@1.1.1 | apps/pc/pubspec.lock [transitive]；services/pc_core/pubspec.lock [transitive] | LICENSE（11,357 B；sha256 58d1e17ffe5109a7…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 52 | http_multi_server | 3.2.3 | BSD-3-Clause † | pkg:pub/http_multi_server@3.2.3 | 4 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 53 | http_parser | 4.1.3 | BSD-3-Clause † | pkg:pub/http_parser@4.1.3 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 52 | http_multi_server | 3.2.3 | BSD-3-Clause † | pkg:pub/http_multi_server@3.2.3 | 5 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 53 | http_parser | 4.1.3 | BSD-3-Clause † | pkg:pub/http_parser@4.1.3 | 6 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
 | 54 | image | 4.15.1 | Apache-2.0, BSD-3-Clause, MIT † | pkg:pub/image@4.15.1 | apps/pc/pubspec.lock [transitive]；services/pc_core/pubspec.lock [direct main] | LICENSE（1,122 B；sha256 f3c17da84e0780e1…；版权/说明：Copyright (c) 2013-2022 Brendan Duncan.）；LICENSE-other.md（8,488 B；sha256 dea0e9e446e57c09…；版权/说明：Copyright (C) 2011 notmasteryet） |
 | 55 | intl | 0.20.3 | BSD-3-Clause † | pkg:pub/intl@0.20.3 | apps/app/pubspec.lock [transitive]；apps/pc/pubspec.lock [transitive] | LICENSE（1,503 B；sha256 7e124af6a556f045…；版权/说明：Copyright 2013, the Dart project authors.） |
-| 56 | io | 1.1.0 | BSD-3-Clause † | pkg:pub/io@1.1.0 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ea97a7558a7bd7ce…；版权/说明：Copyright 2017, the Dart project authors.） |
+| 56 | io | 1.1.0 | BSD-3-Clause † | pkg:pub/io@1.1.0 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ea97a7558a7bd7ce…；版权/说明：Copyright 2017, the Dart project authors.） |
 | 57 | json_annotation | 4.12.0 | BSD-3-Clause † | pkg:pub/json_annotation@4.12.0 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,524 B；sha256 143839f62c9b7f88…；版权/说明：Copyright 2017, the Dart project authors. All rights reserved.） |
 | 58 | leak_tracker | 11.0.2 | BSD-3-Clause † | pkg:pub/leak_tracker@11.0.2 | 3 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 08a004aa8956c3cf…；版权/说明：Copyright 2022, the Dart project authors.） |
 | 59 | leak_tracker_flutter_testing | 3.0.10 | BSD-3-Clause † | pkg:pub/leak_tracker_flutter_testing@3.0.10 | 3 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 08a004aa8956c3cf…；版权/说明：Copyright 2022, the Dart project authors.） |
 | 60 | leak_tracker_testing | 3.0.2 | BSD-3-Clause † | pkg:pub/leak_tracker_testing@3.0.2 | 3 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 08a004aa8956c3cf…；版权/说明：Copyright 2022, the Dart project authors.） |
-| 61 | lints | 6.1.0 | BSD-3-Clause † | pkg:pub/lints@6.1.0 | 7 个锁文件；依赖类型: direct dev, transitive | LICENSE（1,503 B；sha256 421fe78c3b5df297…；版权/说明：Copyright 2021, the Dart project authors.） |
+| 61 | lints | 6.1.0 | BSD-3-Clause † | pkg:pub/lints@6.1.0 | 8 个锁文件；依赖类型: direct dev, transitive | LICENSE（1,503 B；sha256 421fe78c3b5df297…；版权/说明：Copyright 2021, the Dart project authors.） |
 | 62 | listen | 1.0.1 | BSD-3-Clause † | pkg:pub/listen@1.0.1 | 3 个锁文件；依赖类型: transitive | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
-| 63 | logging | 1.3.0 | BSD-3-Clause † | pkg:pub/logging@1.3.0 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 dfb09c74e29386cd…；版权/说明：Copyright 2013, the Dart project authors.） |
+| 63 | logging | 1.3.0 | BSD-3-Clause † | pkg:pub/logging@1.3.0 | 6 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 dfb09c74e29386cd…；版权/说明：Copyright 2013, the Dart project authors.） |
 | 64 | matcher | 0.12.19 | BSD-3-Clause † | pkg:pub/matcher@0.12.19 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 65 | matcher | 0.12.20 | BSD-3-Clause † | pkg:pub/matcher@0.12.20 | 6 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 65 | matcher | 0.12.20 | BSD-3-Clause † | pkg:pub/matcher@0.12.20 | 7 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
 | 66 | material_color_utilities | 0.13.0 | Apache-2.0 † | pkg:pub/material_color_utilities@0.13.0 | 3 个锁文件；依赖类型: transitive | LICENSE（11,317 B；sha256 d103f246ef4c18da…；版权/说明：Copyright 2021 Google LLC） |
 | 67 | material_ui | 1.14.0 | BSD-3-Clause † | pkg:pub/material_ui@1.14.0 | apps/app/pubspec.lock [direct main]；apps/pc/pubspec.lock [direct main] | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
-| 68 | meta | 1.19.0 | BSD-3-Clause † | pkg:pub/meta@1.19.0 | 7 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 b71519245009a3b8…；版权/说明：Copyright 2016, the Dart project authors.） |
-| 69 | mime | 2.1.0 | BSD-3-Clause † | pkg:pub/mime@2.1.0 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
+| 68 | meta | 1.19.0 | BSD-3-Clause † | pkg:pub/meta@1.19.0 | 8 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 b71519245009a3b8…；版权/说明：Copyright 2016, the Dart project authors.） |
+| 69 | mime | 2.1.0 | BSD-3-Clause † | pkg:pub/mime@2.1.0 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
 | 70 | node_preamble | 2.0.2 | BSD-3-Clause, MIT † | pkg:pub/node_preamble@2.0.2 | services/pc_core/pubspec.lock [transitive] | LICENSE（2,613 B；sha256 41997ee02074e379…；版权/说明：Copyright (c) 2015 Michael Bullington） |
 | 71 | package_config | 2.2.0 | BSD-3-Clause † | pkg:pub/package_config@2.2.0 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 0371d1da6a57fb79…；版权/说明：Copyright 2019, the Dart project authors.） |
-| 72 | package_config | 3.0.0 | BSD-3-Clause † | pkg:pub/package_config@3.0.0 | 3 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 0371d1da6a57fb79…；版权/说明：Copyright 2019, the Dart project authors.） |
-| 73 | path | 1.9.1 | BSD-3-Clause † | pkg:pub/path@1.9.1 | 7 个锁文件；依赖类型: direct main, transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 72 | package_config | 3.0.0 | BSD-3-Clause † | pkg:pub/package_config@3.0.0 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 0371d1da6a57fb79…；版权/说明：Copyright 2019, the Dart project authors.） |
+| 73 | path | 1.9.1 | BSD-3-Clause † | pkg:pub/path@1.9.1 | 8 个锁文件；依赖类型: direct main, transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
 | 74 | pinyin | 3.3.0 | BSD-2-Clause † | pkg:pub/pinyin@3.3.0 | apps/pc/pubspec.lock [transitive]；services/pc_core/pubspec.lock [direct main] | LICENSE（1,311 B；sha256 959dc353d2b2a953…；版权/说明：Copyright (c) 2018, Sky24n） |
 | 75 | platform | 3.2.0 | BSD-3-Clause † | pkg:pub/platform@3.2.0 | apps/pc/pubspec.lock [transitive] | LICENSE（1,524 B；sha256 143839f62c9b7f88…；版权/说明：Copyright 2017, the Dart project authors. All rights reserved.） |
 | 76 | plugin_platform_interface | 2.1.8 | BSD-3-Clause † | pkg:pub/plugin_platform_interface@2.1.8 | apps/pc/pubspec.lock [transitive] | LICENSE（1,519 B；sha256 89519eca6f7b9529…；版权/说明：Copyright 2013 The Flutter Authors. All rights reserved.） |
-| 77 | pool | 1.5.3 | BSD-3-Clause † | pkg:pub/pool@1.5.3 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 77 | pool | 1.5.3 | BSD-3-Clause † | pkg:pub/pool@1.5.3 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
 | 78 | posix | 6.5.4 | MIT † | pkg:pub/posix@6.5.4 | apps/pc/pubspec.lock [transitive]；services/pc_core/pubspec.lock [transitive] | LICENSE（1,069 B；sha256 aaf6271abd048deb…；版权/说明：Copyright (c) 2020 Brett Sutton） |
 | 79 | process | 5.0.6 | BSD-3-Clause † | pkg:pub/process@5.0.6 | apps/pc/pubspec.lock [transitive] | LICENSE（1,502 B；sha256 5f018bbc25a55406…；版权/说明：Copyright 2013, the Dart project authors.） |
-| 80 | pub_semver | 2.2.1 | BSD-3-Clause † | pkg:pub/pub_semver@2.2.1 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 80 | pub_semver | 2.2.1 | BSD-3-Clause † | pkg:pub/pub_semver@2.2.1 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
 | 81 | pubspec_parse | 1.7.0 | BSD-3-Clause † | pkg:pub/pubspec_parse@1.7.0 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,503 B；sha256 479bb84361ed3d6b…；版权/说明：Copyright 2018, the Dart project authors.） |
 | 82 | recase | 4.1.0 | BSD-2-Clause † | pkg:pub/recase@4.1.0 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,266 B；sha256 389acee6b73f27ef…；版权/说明：Copyright 2017 Keith Elliott） |
-| 83 | shelf | 1.4.3 | BSD-3-Clause † | pkg:pub/shelf@1.4.3 | 5 个锁文件；依赖类型: direct main, transitive | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 84 | shelf_packages_handler | 3.0.3 | BSD-3-Clause † | pkg:pub/shelf_packages_handler@3.0.3 | 4 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 b71519245009a3b8…；版权/说明：Copyright 2016, the Dart project authors.） |
+| 83 | shelf | 1.4.3 | BSD-3-Clause † | pkg:pub/shelf@1.4.3 | 6 个锁文件；依赖类型: direct main, transitive | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 84 | shelf_packages_handler | 3.0.3 | BSD-3-Clause † | pkg:pub/shelf_packages_handler@3.0.3 | 5 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 b71519245009a3b8…；版权/说明：Copyright 2016, the Dart project authors.） |
 | 85 | shelf_router | 1.1.5 | Apache-2.0 † | pkg:pub/shelf_router@1.1.5 | apps/pc/pubspec.lock [transitive]；services/pc_core/pubspec.lock [direct main] | LICENSE（11,357 B；sha256 58d1e17ffe5109a7…；版权/说明：未找到版权行（需查看源码头/AUTHORS/NOTICE；不得据此推断版权人）） |
-| 86 | shelf_static | 1.2.1 | BSD-3-Clause † | pkg:pub/shelf_static@1.2.1 | 4 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 87 | shelf_web_socket | 3.0.0 | BSD-3-Clause † | pkg:pub/shelf_web_socket@3.0.0 | 4 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 86 | shelf_static | 1.2.1 | BSD-3-Clause † | pkg:pub/shelf_static@1.2.1 | 5 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
+| 87 | shelf_web_socket | 3.0.0 | BSD-3-Clause † | pkg:pub/shelf_web_socket@3.0.0 | 5 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
 | 88 | source_gen | 4.2.4 | BSD-3-Clause † | pkg:pub/source_gen@4.2.4 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 89 | source_map_stack_trace | 2.1.2 | BSD-3-Clause † | pkg:pub/source_map_stack_trace@2.1.2 | 4 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 90 | source_maps | 0.10.14 | BSD-3-Clause † | pkg:pub/source_maps@0.10.14 | 4 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 91 | source_span | 1.10.2 | BSD-3-Clause † | pkg:pub/source_span@1.10.2 | 7 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 89 | source_map_stack_trace | 2.1.2 | BSD-3-Clause † | pkg:pub/source_map_stack_trace@2.1.2 | 5 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
+| 90 | source_maps | 0.10.14 | BSD-3-Clause † | pkg:pub/source_maps@0.10.14 | 5 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 91 | source_span | 1.10.2 | BSD-3-Clause † | pkg:pub/source_span@1.10.2 | 8 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
 | 92 | sqlite3 | 2.9.4 | MIT † | pkg:pub/sqlite3@2.9.4 | apps/pc/pubspec.lock [direct dev]；services/pc_core/pubspec.lock [direct main] | LICENSE（1,068 B；sha256 67e5d73a3a0c6e41…；版权/说明：Copyright (c) 2020 Simon Binder） |
 | 93 | sqlite3_flutter_libs | 0.5.42 | MIT † | pkg:pub/sqlite3_flutter_libs@0.5.42 | apps/pc/pubspec.lock [direct main] | LICENSE（1,068 B；sha256 67e5d73a3a0c6e41…；版权/说明：Copyright (c) 2020 Simon Binder） |
 | 94 | sqlparser | 0.43.1 | MIT † | pkg:pub/sqlparser@0.43.1 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,069 B；sha256 bec8c7a58f3e043a…；版权/说明：Copyright (c) 2019 Simon Binder） |
-| 95 | stack_trace | 1.12.2 | BSD-3-Clause † | pkg:pub/stack_trace@1.12.2 | 7 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 96 | stream_channel | 2.1.4 | BSD-3-Clause † | pkg:pub/stream_channel@2.1.4 | 7 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
+| 95 | stack_trace | 1.12.2 | BSD-3-Clause † | pkg:pub/stack_trace@1.12.2 | 8 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ff0b91d4f3c32b25…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 96 | stream_channel | 2.1.4 | BSD-3-Clause † | pkg:pub/stream_channel@2.1.4 | 8 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
 | 97 | stream_transform | 2.1.2 | BSD-3-Clause † | pkg:pub/stream_transform@2.1.2 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 ea97a7558a7bd7ce…；版权/说明：Copyright 2017, the Dart project authors.） |
-| 98 | string_scanner | 1.4.1 | BSD-3-Clause † | pkg:pub/string_scanner@1.4.1 | 7 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 98 | string_scanner | 1.4.1 | BSD-3-Clause † | pkg:pub/string_scanner@1.4.1 | 8 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
 | 99 | sync_http | 0.3.2 | BSD-3-Clause † | pkg:pub/sync_http@0.3.2 | apps/pc/pubspec.lock [transitive] | LICENSE（1,503 B；sha256 b9b748d4dd6f7253…；版权/说明：Copyright 2017, the Dart project authors.） |
-| 100 | term_glyph | 1.2.2 | BSD-3-Clause † | pkg:pub/term_glyph@1.2.2 | 7 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ea97a7558a7bd7ce…；版权/说明：Copyright 2017, the Dart project authors.） |
+| 100 | term_glyph | 1.2.2 | BSD-3-Clause † | pkg:pub/term_glyph@1.2.2 | 8 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ea97a7558a7bd7ce…；版权/说明：Copyright 2017, the Dart project authors.） |
 | 101 | test | 1.30.0 | BSD-3-Clause † | pkg:pub/test@1.30.0 | services/pc_core/pubspec.lock [direct dev] | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 102 | test | 1.34.0 | BSD-3-Clause † | pkg:pub/test@1.34.0 | 3 个锁文件；依赖类型: direct dev | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 102 | test | 1.34.0 | BSD-3-Clause † | pkg:pub/test@1.34.0 | 4 个锁文件；依赖类型: direct dev | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
 | 103 | test_api | 0.7.10 | BSD-3-Clause † | pkg:pub/test_api@0.7.10 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 ff1b9f0df9036c04…；版权/说明：Copyright 2018, the Dart project authors.） |
 | 104 | test_api | 0.7.14 | BSD-3-Clause † | pkg:pub/test_api@0.7.14 | 3 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff1b9f0df9036c04…；版权/说明：Copyright 2018, the Dart project authors.） |
-| 105 | test_api | 0.7.16 | BSD-3-Clause † | pkg:pub/test_api@0.7.16 | 3 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff1b9f0df9036c04…；版权/说明：Copyright 2018, the Dart project authors.） |
+| 105 | test_api | 0.7.16 | BSD-3-Clause † | pkg:pub/test_api@0.7.16 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff1b9f0df9036c04…；版权/说明：Copyright 2018, the Dart project authors.） |
 | 106 | test_core | 0.6.16 | BSD-3-Clause † | pkg:pub/test_core@0.6.16 | services/pc_core/pubspec.lock [transitive] | LICENSE（1,504 B；sha256 ff1b9f0df9036c04…；版权/说明：Copyright 2018, the Dart project authors.） |
-| 107 | test_core | 0.6.22 | BSD-3-Clause † | pkg:pub/test_core@0.6.22 | 3 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff1b9f0df9036c04…；版权/说明：Copyright 2018, the Dart project authors.） |
-| 108 | typed_data | 1.4.0 | BSD-3-Clause † | pkg:pub/typed_data@1.4.0 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
+| 107 | test_core | 0.6.22 | BSD-3-Clause † | pkg:pub/test_core@0.6.22 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff1b9f0df9036c04…；版权/说明：Copyright 2018, the Dart project authors.） |
+| 108 | typed_data | 1.4.0 | BSD-3-Clause † | pkg:pub/typed_data@1.4.0 | 6 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 ff15faa32a2e6381…；版权/说明：Copyright 2015, the Dart project authors.） |
 | 109 | unorm_dart | 0.3.4 | MIT † | pkg:pub/unorm_dart@0.3.4 | apps/pc/pubspec.lock [transitive]；services/pc_core/pubspec.lock [direct main] | LICENSE（1,088 B；sha256 8884fc22f0944465…；版权/说明：Copyright (c) 2018 Yasuhiro Shimizu <the.phantom.bane@gmail.com>） |
 | 110 | vector_math | 2.4.3 | BSD-3-Clause † | pkg:pub/vector_math@2.4.3 | 3 个锁文件；依赖类型: transitive | LICENSE（1,497 B；sha256 420f7739f169097f…；版权/说明：Copyright 2013 The Flutter Authors） |
-| 111 | vm_service | 15.4.0 | BSD-3-Clause † | pkg:pub/vm_service@15.4.0 | 7 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
-| 112 | watcher | 1.2.1 | BSD-3-Clause † | pkg:pub/watcher@1.2.1 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
-| 113 | web | 1.1.2 | BSD-3-Clause † | pkg:pub/web@1.1.2 | 5 个锁文件；依赖类型: transitive | LICENSE（1,502 B；sha256 aa913ff50d7542eb…；版权/说明：Copyright 2023, the Dart project authors.） |
-| 114 | web_socket | 1.0.1 | BSD-3-Clause † | pkg:pub/web_socket@1.0.1 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 cbe822ef3446af43…；版权/说明：Copyright 2024, the Dart project authors.） |
-| 115 | web_socket_channel | 3.0.3 | BSD-3-Clause † | pkg:pub/web_socket_channel@3.0.3 | 4 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 a4b5d7d31626e90b…；版权/说明：Copyright 2016, the Dart project authors.） |
+| 111 | vm_service | 15.4.0 | BSD-3-Clause † | pkg:pub/vm_service@15.4.0 | 8 个锁文件；依赖类型: transitive | LICENSE（1,503 B；sha256 ad6a71997da90924…；版权/说明：Copyright 2015, the Dart project authors.） |
+| 112 | watcher | 1.2.1 | BSD-3-Clause † | pkg:pub/watcher@1.2.1 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 3c32b53167c7dae9…；版权/说明：Copyright 2014, the Dart project authors.） |
+| 113 | web | 1.1.2 | BSD-3-Clause † | pkg:pub/web@1.1.2 | 6 个锁文件；依赖类型: transitive | LICENSE（1,502 B；sha256 aa913ff50d7542eb…；版权/说明：Copyright 2023, the Dart project authors.） |
+| 114 | web_socket | 1.0.1 | BSD-3-Clause † | pkg:pub/web_socket@1.0.1 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 cbe822ef3446af43…；版权/说明：Copyright 2024, the Dart project authors.） |
+| 115 | web_socket_channel | 3.0.3 | BSD-3-Clause † | pkg:pub/web_socket_channel@3.0.3 | 5 个锁文件；依赖类型: transitive | LICENSE（1,504 B；sha256 a4b5d7d31626e90b…；版权/说明：Copyright 2016, the Dart project authors.） |
 | 116 | webdriver | 3.2.0 | Apache-2.0 † | pkg:pub/webdriver@3.2.0 | apps/pc/pubspec.lock [transitive] | LICENSE（11,340 B；sha256 74cb46b123c9fa91…；版权/说明：Copyright 2013 Google LLC） |
-| 117 | webkit_inspection_protocol | 1.2.1 | BSD-3-Clause † | pkg:pub/webkit_inspection_protocol@1.2.1 | 4 个锁文件；依赖类型: transitive | LICENSE（1,475 B；sha256 eb9a6b9672316612…；版权/说明：Copyright 2013, Google Inc.） |
-| 118 | yaml | 3.1.4 | MIT † | pkg:pub/yaml@3.1.4 | 4 个锁文件；依赖类型: transitive | LICENSE（1,106 B；sha256 d47b93335401b052…；版权/说明：Copyright (c) 2014, the Dart project authors.） |
+| 117 | webkit_inspection_protocol | 1.2.1 | BSD-3-Clause † | pkg:pub/webkit_inspection_protocol@1.2.1 | 5 个锁文件；依赖类型: transitive | LICENSE（1,475 B；sha256 eb9a6b9672316612…；版权/说明：Copyright 2013, Google Inc.） |
+| 118 | yaml | 3.1.4 | MIT † | pkg:pub/yaml@3.1.4 | 5 个锁文件；依赖类型: transitive | LICENSE（1,106 B；sha256 d47b93335401b052…；版权/说明：Copyright (c) 2014, the Dart project authors.） |
 
 ### 3.2 Flutter SDK 组件（sdk）（8 个）
 
@@ -213,7 +214,7 @@
 | 7 | integration_test | 0.0.0 | BSD-3-Clause † | 缺 purl；Flutter SDK 3.50.4 (https://github.com/flutter/flutter) | apps/pc/pubspec.lock [direct dev] | LICENSE（1,544 B；sha256 a3a9fd82f800a473…；版权/说明：Copyright 2014 The Flutter Authors. All rights reserved.） |
 | 8 | sky_engine | 0.0.0 | Apache-2.0, BSD-3-Clause, BSL-1.0, CC0-1.0, ISC, MIT, Unicode-3.0, Zlib † | 缺 purl；Flutter SDK 3.50.4 (https://github.com/flutter/flutter) | 3 个锁文件；依赖类型: transitive | bin/cache/pkg/sky_engine/license（1,331,982 B；sha256 0d5050142d6b4605…；版权/说明：Copyright (c) 2017-2022 Advanced Micro Devices, Inc. All rights reserved.） |
 
-### 3.3 项目自有 Dart 包（path，非第三方）（5 个）
+### 3.3 项目自有 Dart 包（path，非第三方）（7 个）
 
 适用仓库根 MIT LICENSE，不计入第三方数量。
 
@@ -222,8 +223,10 @@
 | 1 | android_media | 0.1.0 | MIT | 缺 purl；path: plugins/android_media | apps/app/pubspec.lock [direct main] | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
 | 2 | pc_core | 0.0.1-s0.6 | MIT | 缺 purl；path: services/pc_core | apps/pc/pubspec.lock [direct main] | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
 | 3 | pm_bridge | 0.0.1 | MIT | 缺 purl；path: apps/pc/rust_builder | apps/pc/pubspec.lock [direct main] | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
-| 4 | pm_contract | 0.0.1-s0.6 | MIT | 缺 purl；path: packages/pm_contract | apps/pc/pubspec.lock [transitive]；services/pc_core/pubspec.lock [direct main] | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
-| 5 | pm_domain | 0.0.2-s2.02 | MIT | 缺 purl；path: packages/pm_domain | apps/pc/pubspec.lock [direct main] | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
+| 4 | pm_client | 0.1.0 | MIT | 缺 purl；path: packages/pm_client | apps/pc/pubspec.lock [direct dev] | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
+| 5 | pm_contract | 0.1.0-s3.02 | MIT | 缺 purl；path: packages/pm_contract | 3 个锁文件；依赖类型: direct main, transitive | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
+| 6 | pm_domain | 0.0.2-s2.02 | MIT | 缺 purl；path: packages/pm_domain | apps/pc/pubspec.lock [direct main] | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
+| 7 | pm_update | 0.1.0 | MIT | 缺 purl；path: packages/pm_update | apps/pc/pubspec.lock [direct main] | LICENSE（1,067 B；sha256 acc682031ccb454e…；版权/说明：Copyright (c) 2026 a845742985） |
 
 ## 4. Rust 组件
 
@@ -825,7 +828,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ### MIT
 
 - 代表性文本：`cargo/index.crates.io-1949cf8c6b5b557f/coreaudio-rs-0.14.2/LICENSE-MIT`（1,043 B；sha256 `7576269ea71f767b99297934c0b2367532690f8c4badc695edf8e04ab6a1e545`；版权/说明：`Copyright (c) 2015`）
-- 适用组件数：201
+- 适用组件数：203
 
 ````text
 Copyright (c) 2015
@@ -1931,7 +1934,7 @@ python3 scripts/generate-release-compliance.py \
 
 ### C.2 SBOM（`sbom.cdx.json`）说明
 
-- 格式：CycloneDX 1.5 JSON（按官方 specification tag 1.5 / commit `c320fc0f0b46873864927d9d5684eea7ba439728` 的 `bom-1.5.schema.json`、`spdx.schema.json` v1.0-3.21、`jsf-0.82.schema.json` 校验；schema 文件未随仓库分发，校验步骤与固定 SHA-256 见 `docs/release/README.md`）；`metadata.component` 为根应用 `personal-music`（版本取自 `apps/pc/pubspec.yaml`，Android 版本记入属性）；`components` 共 325 个 = 锁定文件唯一组件 324 个 + FFmpeg sidecar 组件 1 个（锁定组件对账见 §1.2，FFmpeg 见 §7）。
+- 格式：CycloneDX 1.5 JSON（按官方 specification tag 1.5 / commit `c320fc0f0b46873864927d9d5684eea7ba439728` 的 `bom-1.5.schema.json`、`spdx.schema.json` v1.0-3.21、`jsf-0.82.schema.json` 校验；schema 文件未随仓库分发，校验步骤与固定 SHA-256 见 `docs/release/README.md`）；`metadata.component` 为根应用 `personal-music`（版本取自 `apps/pc/pubspec.yaml`，Android 版本记入属性）；`components` 共 327 个 = 锁定文件唯一组件 326 个 + FFmpeg sidecar 组件 1 个（锁定组件对账见 §1.2，FFmpeg 见 §7）。
 - `bom-ref` 规则：`{source-kind}/{name}@{version}`（例如 `hosted/args@2.7.0`、`registry/serde@1.0.0`；path/local 如重名则追加路径区分）。
 - `purl`：hosted 为 `pkg:pub/<name>@<version>`，crates.io registry 为 `pkg:cargo/<name>@<version>`；SDK、path、local 与未知来源没有可用的注册表 purl，均在 `properties` 中以 `pm:purl-status=MISSING: ...` 明确记录，不编造 purl。
 - `licenses`：Rust 优先写 `Cargo.toml` 的 SPDX 表达式（`expression`）；Dart 文本识别出一个许可证时写 `license.id`，识别出多个家族时写多个 `license.id`/`license.name` 并在 `pm:license-multi-note` 中说明“非 OR/AND 法律结论，需人工判定”；项目自有包为 MIT；CycloneDX 1.5 SPDX 枚举外的标识（`Unicode-3.0`）用 `license.name` 表示；`UNRESOLVED` 组件不写 `licenses`，并写 `pm:license-status=UNRESOLVED` 与 `pm:unresolved-reason`。

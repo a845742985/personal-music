@@ -3,11 +3,23 @@
 本目录是 Windows PC 端 Flutter 应用。所有者已决定 **App 测试延后、先完成 PC 端开发**。
 
 **当前状态（2026-12-28，S2-04 UI 修复 + S2-01 APE/Opus 产品路径接入 + PC2 关于/更新接入后）**
+- **2026-12-28 补充（S3-02 PC 侧）**：库/专辑/封面/生产流/歌单 HTTP、`pm_client`、内嵌远程访问宿主（默认关闭）与配对会话管理已实现并经 lead 独立复验，判定 **通过（带限制）**（全量集成 143+2、QA P3 备忘见证据）；绑定/令牌细节见下方“远程访问”节与 [S3-02 证据](../../docs/evidence/2026-12-28-pc-s3-02.md)。P3 核心与真实 Release 构建/安装器/静默安装卸载此前已验证；**仍非正式发布，P3/S5 门禁未全部通过，Android/App 侧与真实 LAN 未验收**。
 - **P0 音频探针通过（带限制）**；**S1-01** 曲库扫描/身份/SQLite、**S1-02** 所有歌曲/排序/搜索/分页/定位/改序/基本专辑、**S1-03** 队列/四模式/持久化/重启恢复/基础播放页、**S1-04** 输出设备（PC1）、**S1-05** 歌单（PC7/PC8）、**S1-06** 播放页/心形（本地收藏）/＋号加歌单（PC6）均已关闭（带范围限制）；**S2-02 基础 EQ（共享规格+PC）** 已完成（带范围限制）。
 - **S2-04**（封面 128/256/512 分级缓存与失效、最近播放 schema v6、收藏/最近页、封面变体接入、3000 首性能基线）已实现并提交，独立 QA 结论为**有条件通过**（0 P0/P1）；本轮修复 QA P2-1 封面回收接线、P2-2 收藏页加载竞态、P2-3 收藏页取消失败提示，并补集成回归（详见 [S2-04 UI 修复证据](../../docs/evidence/2026-12-28-pc-s2-04-ui-fixes.md)）。
 - **S2-01** APE/Opus：LGPL-only FFmpeg sidecar、Rust 解码路由（`ape`/`opus`）、`pc_core` 扫描 allowlist（`.ape/.opus`，`.ogg` 明确不入库）、探针文件选择器与真实扫描→播放集成测试已接入；**S2-01 的打包/启动自检、最终验收与 S2-05 由 lead 汇总，本 README 不把 S2-01/S2-05 写成已关闭**。
 - **PC2（S5-01 PC 端）关于/声明/更新** 已实现并自测（带限制，见下）：设置→关于分组含应用信息、更新卡、四条离线声明与完整第三方声明；首启一次性说明先于任何自动请求、自动 15 秒/24 小时/单进程一次、手动约 30 秒冷却与单请求、限流仅暂停自动、手动失败内联、每版本一次不抢焦 SnackBar（“查看”进入关于）、开发构建不自动检查/不提醒、失败关闭；下载/仓库只打开固定 URL，不自动下载/安装；App1 未做、未做真实 Release/真实网络验收。
 - **S1-07 未关闭**（外部条件：真实个人 100+ 曲库使用 1 天、远端 CI 绿；见 [S1-07 状态](../../docs/evidence/2026-12-25-pc-s1-07-status.md)）；**P1/S1、P2 整体未完成**；下一步 P2 剩余 S2-01/03/05 的收尾与 S1-07 外部门；原始 S0 的 Android 真机/LAN 端到端仍未验收。
+
+## 远程访问（S3-02 PC 侧，2026-12-28）
+
+- **默认关闭**：设置页“远程访问”节（位于媒体库之后、播放与音效之前）。未传 `HomeShell.remoteAccessFactory` 的测试/嵌入方不显示该节、不启动服务；生产 `main.dart` 注入 `FileRemoteAccessPrefsStore` 与 `TagWriteService(FrbTagWritePlatform)`。
+- **绑定范围**：默认只监听 `127.0.0.1:8765`（可在停止状态改端口 1–65535）。必须显式开启“允许局域网访问”才绑定 `0.0.0.0`，并在 UI 列出允许的回环/私网地址；首次启用可能弹出 Windows 防火墙提示，仅在可信专用网络允许。数据端点只接受回环/私网/链路本地来源。
+- **配对与令牌**：PIN 为 6 位数字、`Random.secure` 生成、每次启动或重新生成后 5 分钟有效、一次性、连续输错 5 次锁定 60 秒；Bearer 令牌与 SHA-256 摘要仅在内存，不写盘；应用/服务重启或停止后重新启用，旧令牌全部失效，需重新配对。已配对设备（设备名/签发时间，不含令牌）可在设置节逐个“断开”或“断开全部”，立即 401。
+- **持久化**：`<数据目录>/remote_access.json` 仅 `{enabled,port,allowLan}`（默认 `{false,8765,false}`，损坏整份回退默认）；`enabled` 仅在用户点击启用时写 true，失败保留 true 供“重试”；与 `library_view.json` 独立。PIN/会话/幂等在内存。
+- **HTTP（`apiVersion=s3-02`，Bearer + 同端口）**：`GET /api/info`（capabilities 新增 `library/playlists`）、`POST /api/pair`、`GET /api/library/tracks`（search/sort/direction/limit/cursor/backward/locate）、`GET /api/library/tracks/<id>`、`GET /api/library/tracks/<id>/cover?size=128|256|512`、`GET /api/library/albums`、`GET/HEAD /api/stream/<id>`（稳定 UUID、mp3/flac/wav/ape/opus、Range/416/ETag）、歌单 `GET/POST /api/playlists` 与 `GET/PATCH/DELETE /api/playlists/<id>`、`POST /api/playlists/<id>/items`、`POST …/items/remove`（`Idempotency-Key` + `If-Match`，412 附 `current`，服务内幂等缓存 512 条、写串行）；既有 upload/tagEdit 路由在注入对应服务时挂载；生产数据端点远程 403 `FORBIDDEN_REMOTE`。日志仅 method+模板+status+ms。
+- **客户端 `pm_client`**：`packages/pm_client` 纯 Dart（仅 dev/测试依赖接入 `apps/pc`）；见 [pm_client README](../../packages/pm_client/README.md)。App 侧接入尚未做/未验收。
+- **测试/验证**：真实回环集成 `integration_test/remote_access_test.dart`（3 passed；需从 `P:\apps\pc` 运行，OS 随机高位端口）；单元 `remote_access_prefs_test.dart` 9、`remote_access_section_test.dart` 17、`remote_access_controller_test.dart` 4；lead 独立复跑 analyze 0、unit **91 passed**、H1 集成 3、全量集成见 [S3-02 证据](../../docs/evidence/2026-12-28-pc-s3-02.md)。
+- **限制**：HTTP 明文/PIN 只保护配对、不做 HTTPS；单机/单用户假设；未做真实 LAN/防火墙/无权限端口/真实手机；未接 PC 标签编辑 UI（1.x）；`pm_client` 的 HEAD 错误无 body 时 code 为 `INVALID_RESPONSE`（statusCode 正确）；`Idempotency-Key` 跨重启只对 create 由 store 兜底；更多见设计/QA/证据文档。
 
 ## 页面与数据
 
