@@ -63,11 +63,19 @@ Future<AudioMetadata> _syntheticReader(
   String absolutePath, {
   required bool includeCover,
 }) async {
-  final name = p.basenameWithoutExtension(absolutePath);
   final ext = p.extension(absolutePath).toLowerCase();
-  final sampleRate = ext == '.opus' ? 48000 : (ext == '.ape' ? 44100 : 44100);
+  final sampleRate = ext == '.opus' ? 48000 : 44100;
+  // Unique, format-revealing titles make the installed-candidate walkthrough
+  // evidence unambiguous (the source fixtures share the tone_* basenames).
+  final title = switch (ext) {
+    '.ape' => 'Smoke APE 44100',
+    '.flac' => 'Smoke FLAC 44100',
+    '.mp3' => 'Smoke MP3 44100',
+    '.opus' => 'Smoke Opus 48000',
+    _ => p.basenameWithoutExtension(absolutePath),
+  };
   return AudioMetadata(
-    title: name,
+    title: title,
     artist: 'Smoke Artist',
     album: 'Installed Smoke',
     albumArtist: 'Smoke Artist',
