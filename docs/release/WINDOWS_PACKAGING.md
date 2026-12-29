@@ -25,12 +25,12 @@
 3. **FFmpeg sidecar 包（仓库外，D 盘）**：默认 `D:\toolchains\ffmpeg-sidecar`，包含 `manifest.json`、`SHA256SUMS.txt`、`bin\{ffmpeg.exe,ffprobe.exe}`、`compliance\**`（完整源码/构建树、源码归档、relink 静态库/头文件/命令/脚本、config、licenses、README）。固定二进制：
    - `ffmpeg.exe` SHA-256 `88fae6abc7d4fe1d71b7c263ccc2bfadcdc2c9ba2b0ec2cb0a6f3c26d52d52ee`（2,935,296 B）
    - `ffprobe.exe` SHA-256 `263767a37bed72b1706fd6f74eeae5c0919374d116342c96335ec81e8f826a1d`（2,712,064 B）
-   - 打包脚本会重新核验 pinned 哈希、manifest、LGPL-only configure（`--disable-gpl --disable-nonfree --disable-version3`）、版本记录、relink/source/config 材料以及 `SHA256SUMS.txt` 全部 51 条（含全部大文件与源码归档）。材料不在仓库内，必须随安装器分发。
-   - 没有现成 sidecar 包时，可在仓库根运行 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-ffmpeg-sidecar.ps1 -BootstrapMsys`（已有 MSYS2 时可去掉 `-BootstrapMsys`），从固定哈希的 FFmpeg 9.1 源码按 LGPL-only 配置重建到默认的 `D:\toolchains\ffmpeg-sidecar`，并生成完整合规材料；重建后两个 exe 必须仍匹配上述 pinned SHA-256，否则打包/运行校验会失败。该步骤需要联网（GitHub、MSYS2 镜像、ffmpeg.org）；网络使用代理时，请同时为 PowerShell 与 MSYS2/pacman 配置代理。
+   - 打包脚本会重新核验 pinned 哈希、manifest、LGPL-only configure（`--disable-gpl --disable-nonfree --disable-version3`）、版本记录、relink/source/config 材料以及 `SHA256SUMS.txt` 中列出的全部文件（含全部大文件与源码归档；官方归档 51 条，全新重建通常 50 条，少的 `compliance/config/relink-helper-test.log` 是后续测试产物，不影响打包）。材料不在仓库内，必须随安装器分发。
+   - 没有现成 sidecar 包时，可在仓库根运行 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-ffmpeg-sidecar.ps1 -BootstrapMsys`（已有 MSYS2 时可去掉 `-BootstrapMsys`），从固定哈希的 FFmpeg 9.1 源码按 LGPL-only 配置重建到默认的 `D:\toolchains\ffmpeg-sidecar`，并生成完整合规材料；**必须保持默认 `-Root`**：FFmpeg 会把构建路径嵌入二进制，换根重建得到的 SHA-256 与 pinned 不同，打包/运行校验会失败。重建后两个 exe 必须仍匹配上述 pinned SHA-256；全新重建的 `SHA256SUMS.txt` 通常为 50 条（少于归档包的 51 条，不含后续测试生成的 `compliance/config/relink-helper-test.log`）。更换或重建 sidecar 后须重新构建 Release runner（勿用 `-SkipBuild` 复用旧 runner），否则 runner 内嵌的 `ffmpeg\manifest.json` 会与打包输入不一致。该步骤需要联网（GitHub、MSYS2 镜像、ffmpeg.org）；网络使用代理时，请同时为 PowerShell 与 MSYS2/pacman 配置代理。
 4. **发布合规材料**：`LICENSE`、`README.md`、`docs/release/THIRD_PARTY_NOTICES.md`、`docs/release/sbom.cdx.json`、`docs/release/legal/{learning,disclaimer,privacy,licenses}.md` 必须存在且非空；脚本检查 SBOM 为 CycloneDX 1.5、根组件为 `personal-music`、根版本等于 `X.Y.Z+N`，并检查 LICENSE 为 MIT、通知含 FFmpeg。`docs/release/license-texts/`（A5 每组件许可证原文包）与 `license-texts/manifest.json` **必须存在**；preflight 校验 manifest 与 SBOM 的 serialNumber/组件一一对应、全部文件的字节数/SHA-256、totals、无缺失/空包/未列文件；缺失或不一致直接失败（不再只告警）。staging 时复制整个目录到 `licenses\third-party-texts\` 并复核暂存 manifest 哈希与文件数。
 5. **临时目录与磁盘**：默认工作根 `D:\toolchains\cache\pm-package`（可在 D 盘用 `-WorkRoot` 改），每次运行创建唯一子目录，默认退出时清理；输出默认 `<repo>\dist`（可 `-OutputDir` 指定）。构建/暂存/编译过程不写 E 盘工作副本（除仓库自身构建输出 `apps/pc/build` 由 Flutter 写入，与既有构建一致）。
 6. **PowerShell**：Windows PowerShell 5.1（`powershell.exe`）；脚本为 ASCII-only。
-7. **换机构建（下载仓库后）**：`scripts/env.ps1` 里的 `D:\toolchains\...` 是作者本机工具链布局，换机时请先按实际安装位置修改；FFmpeg sidecar 可用仓库内 `scripts\build-ffmpeg-sidecar.ps1` 从固定源码重建（见第 3 项）；完整步骤见根 [README.md 的“从源码构建 Windows 安装包”](../../README.md#从源码构建-windows-安装包)。
+7. **换机构建（下载仓库后）**：`scripts/env.ps1` 里的 `D:\toolchains\...` 是作者本机工具链布局，换机时请先按实际安装位置修改；该文件受版本控制，修改后工作区不再干净，本机构建可传 `-AllowDirty`（正式发布必须在仓库中提交固定配置）。FFmpeg sidecar 可用仓库内 `scripts\build-ffmpeg-sidecar.ps1` 从固定源码重建（见第 3 项）；完整步骤见根 [README.md 的“从源码构建 Windows 安装包”](../../README.md#从源码构建-windows-安装包)。
 
 ## 3. 版本规则（不允许默认开发版）
 
@@ -43,7 +43,7 @@
   3. 提交后再打 tag/打包。pubspec 与 SBOM 任一不匹配时脚本在构建前失败并给出明确原因。
 - **向构建注入**：`scripts\pc-build.ps1 -Release -PmVersion X.Y.Z -PmBuild N` 执行 `flutter build windows --release --build-name X.Y.Z --build-number N --dart-define=PM_VERSION=X.Y.Z --dart-define=PM_BUILD=N --dart-define=PM_RELEASE_BUILD=true [--dart-define=...]`。`AppInfo` 读取三个 `PM_*` define；Windows 版本资源由 Flutter 的 `--build-name/--build-number` 生成的 `FLUTTER_VERSION=X.Y.Z+N` 驱动（见 §7）。开发构建（无 `-Release`）保持原行为：默认 `PM_VERSION=0.4.0`、`PM_BUILD=dev`、`PM_RELEASE_BUILD=false`，不参与更新提示；打包脚本不会接受这种 dev 版本。
 - **文件版本**：`personal_music_pc.exe` 的二进制版本为 `X,Y,Z,N`，字符串版本为 `X.Y.Z+N`；安装器 PE 版本同为 `X,Y,Z,N`（`VersionInfoVersion`/`VersionInfoProductVersion`），文本版本 `X.Y.Z+N`，Add/Remove Programs 的 `DisplayVersion` 为 `X.Y.Z`（`AppVersion`）。打包脚本在构建后检查 exe 的 File/Product 四段版本，编译后检查安装器的四段版本，不一致即失败。
-- **工作区**：默认要求 `git status --porcelain` 干净（`OutputDir` 下的生成物除外）；`-RequireTag` 额外要求 `HEAD` 正好是 `vX.Y.Z` tag 指向的提交。tag 构建/最终发布使用 `-RequireTag`。`-AllowDirty` 只用于干跑/冒烟，会打印警告。
+- **工作区**：默认要求 `git status --porcelain` 干净（`OutputDir` 下的生成物除外）；`-RequireTag` 额外要求 `HEAD` 正好是 `vX.Y.Z` tag 指向的提交。tag 构建/最终发布使用 `-RequireTag`。`-AllowDirty` 仅用于本机构建（例如工具路径与本机不同而修改了 `scripts/env.ps1`）、干跑/冒烟，会打印警告；正式发布不可用。
 
 ## 4. 命令与参数
 
@@ -75,7 +75,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-windows.ps1 
 | `-FfmpegSidecarDir` | `D:\toolchains\ffmpeg-sidecar` | sidecar 根目录（含 manifest/SHA256SUMS/bin/compliance）或 `bin` 目录/`bin\ffmpeg.exe`；脚本会规范化为根目录。 |
 | `-WorkRoot` | `D:\toolchains\cache\pm-package` | 临时工作根；每次创建唯一子目录，成功/失败默认清理（`-KeepWorkDir` 或 `-SkipInstallerCompile` 成功时保留）。 |
 | `-Force` | 关 | 允许覆盖 OutputDir 中已存在的同名 setup；不传时拒绝覆盖发布资产。 |
-| `-AllowDirty` | 关 | 允许脏工作区（仅干跑/冒烟；正式发布不可用）。 |
+| `-AllowDirty` | 关 | 允许脏工作区（仅本机构建/干跑/冒烟；正式发布不可用；为本机适配 `scripts/env.ps1` 后可用）。 |
 | `-RequireTag` | 关 | 要求 `v<Version>` tag 存在并指向 HEAD；tag 构建/正式发布使用。 |
 | `-KeepWorkDir` | 关 | 保留暂存树与 ISCC 日志（`<work>\iscc.log`）。 |
 | `-Sign` | 关（**默认不签名**） | 启用 Inno Setup SignTool 签 Setup 与卸载器；必须同时提供 `-SignToolName` 与 `-SignToolCommand`。见 §8。 |

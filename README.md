@@ -32,7 +32,7 @@ Windows 桌面端 + Android App 的本地优先音乐库/播放器：PC 管理�
 
 ## 从源码构建 Windows 安装包
 
-仓库包含构建当前 Windows 候选版 **0.5.0+5** 所需的源码、锁文件、预生成合规材料与打包脚本；PRD、内部调研/审查报告等非构建资料不随仓库发布。按下面步骤可在 Windows 11 x64 上构建出同版本、同功能与同随包文件的 Release 应用和未签名安装器。
+仓库包含构建当前 Windows 候选版 **0.5.0+5** 所需的源码、锁文件、预生成合规材料与打包脚本；PRD、内部调研/审查报告等非构建资料不随仓库发布。按下面步骤可在 Windows 11 x64 上构建出同版本、同功能的 Release 应用和未签名安装器。
 
 ### 构建输入
 
@@ -45,7 +45,7 @@ Windows 桌面端 + Android App 的本地优先音乐库/播放器：PC 管理�
 | FFmpeg sidecar | **LGPL-only FFmpeg 9.1**，由仓库脚本从固定源码重建 | `D:\toolchains\ffmpeg-sidecar` |
 | Git / PowerShell | Git for Windows、Windows PowerShell 5.1（`powershell.exe`） | 系统 PATH |
 
-> `scripts/env.ps1` 中的 `D:\toolchains\...` 是作者本机布局；如果你的工具装在其它目录，请先修改该脚本中对应变量（或设置同名环境变量）再构建。**请确保盘符 `P:` 未被占用**：`pc-build.ps1` 会临时把仓库映射到 `P:`，以绕开 MSVC/Cargokit 对中文/长路径的限制。Release 构建不需要 Android 工具链；FRB 生成的 Dart/Rust 绑定已入库，通常无需重新运行 codegen。
+> `scripts/env.ps1` 中的 `D:\toolchains\...` 是作者本机布局；如果你的工具装在其它目录，请先修改该脚本中对应变量再构建；修改该受版本控制的文件后，打包命令需追加 `-AllowDirty`（仅本机构建，跳过“工作区干净”检查，不改变产物；使用默认路径时无需）。**请确保盘符 `P:` 未被占用**：`pc-build.ps1` 会临时把仓库映射到 `P:`，以绕开 MSVC/Cargokit 对中文/长路径的限制。Release 构建不需要 Android 工具链；FRB 生成的 Dart/Rust 绑定已入库，通常无需重新运行 codegen。
 
 ### 步骤（在仓库根目录执行）
 
@@ -62,9 +62,11 @@ Get-FileHash .\dist\personal-music-0.5.0-windows-x64-setup.exe -Algorithm SHA256
 Get-Content .\dist\SHA256SUMS.txt
 ```
 
-- FFmpeg sidecar 固定二进制：`ffmpeg.exe` SHA-256 = `88fae6abc7d4fe1d71b7c263ccc2bfadcdc2c9ba2b0ec2cb0a6f3c26d52d52ee`；`ffprobe.exe` SHA-256 = `263767a37bed72b1706fd6f74eeae5c0919374d116342c96335ec81e8f826a1d`。`package-windows.ps1` 会再次校验 pinned 哈希、manifest、LGPL-only configure、`SHA256SUMS.txt` 全部 51 条及合规材料，不匹配即失败。第 1 步需要网络；如需代理，请为 PowerShell 与 MSYS2/pacman 子进程配置代理（pacman 使用 `http_proxy`/`https_proxy` 环境变量）。
+- FFmpeg sidecar 固定二进制：`ffmpeg.exe` SHA-256 = `88fae6abc7d4fe1d71b7c263ccc2bfadcdc2c9ba2b0ec2cb0a6f3c26d52d52ee`；`ffprobe.exe` SHA-256 = `263767a37bed72b1706fd6f74eeae5c0919374d116342c96335ec81e8f826a1d`。**从源码重建时请保持默认 `-Root D:\toolchains\ffmpeg-sidecar`**：FFmpeg 会把构建路径写进二进制（`.rdata`）并影响 PE 校验和，换根重建的 SHA-256 与 pinned 不同，会被打包/运行校验拒绝。`package-windows.ps1` 会再次校验 pinned 哈希、manifest、LGPL-only configure、`SHA256SUMS.txt` 中列出的全部文件（官方归档 51 条；全新重建 50 条，少的是测试产物 `compliance/config/relink-helper-test.log`）及合规材料，不匹配即失败。
+- 第 1、2 步都可能需要联网：第 1 步下载 MSYS2 组件与 FFmpeg 源码，首次第 2 步下载 Dart/Rust 依赖（版本由 `pubspec.lock`/`Cargo.lock` 固定）。如需代理，请为 PowerShell 与 MSYS2/pacman 子进程配置代理（pacman 使用 `http_proxy`/`https_proxy` 环境变量）。
 - 如果工具装在其它位置，可给 `package-windows.ps1` 传入 `-IsccPath <ISCC.exe>`、`-FfmpegSidecarDir <sidecar 根目录>`、`-WorkRoot <D 盘临时目录>`、`-OutputDir <输出目录>`；完整参数、步骤与版本规则见 [Windows 打包说明](docs/release/WINDOWS_PACKAGING.md)。
-- 仓库内的 `docs/release/sbom.cdx.json`、`THIRD_PARTY_NOTICES.md`、`license-texts/` 是针对 **0.5.0+5** 预生成的合规材料，打包前会强制校验。只构建当前候选版时无需重新生成；若修改版本，须按 [docs/release/README.md](docs/release/README.md) §3 更新 `apps/pc/pubspec.yaml` 并重新生成（需要 Python 3.12、已填充的 pub/cargo 缓存与同版本 FFmpeg sidecar）。
+- 重新构建或更换 sidecar 后，必须重新执行完整 Release 构建（不要用 `-SkipBuild` 复用旧 runner）：打包脚本会核对 runner 内 `ffmpeg\` 与输入 sidecar 包的二进制、manifest 和清单一致。
+- 仓库内的 `docs/release/sbom.cdx.json`、`THIRD_PARTY_NOTICES.md`、`license-texts/` 是针对 **0.5.0+5** 预生成的合规材料，打包前会强制校验。使用归档 sidecar 包、只构建当前候选版时无需重新生成；若修改版本，或重建 sidecar 后需要对外分发，请按 [docs/release/README.md](docs/release/README.md) §3 同步/重新生成（重建的 sidecar manifest 构建时间/清单哈希会变化，预生成 SBOM/通知中的 FFmpeg 元数据需同步；需要 Python 3.12、已填充的 pub/cargo 缓存与同版本 sidecar）。
 - **可复现性边界**：Dart/Rust 依赖由 `pubspec.lock` / `Cargo.lock` 锁定，FFmpeg 二进制与合规材料由 SHA-256 锁定，因此同一提交、同一工具链可得到同版本、同功能与同随包文件的应用和安装器；但 Flutter/Inno Setup 的时间戳与压缩、以及外部工具版本可能使最终安装器的字节级 SHA-256 不同。FFmpeg sidecar 从零重建还受 MSYS2 pacman 滚动包版本影响（作者所用版本记录在 sidecar 的 `compliance/config/toolchain-versions.txt`）；需要严格同哈希时，请使用已归档的同版本 sidecar 包。
 - 安装器**未签名**，运行/安装时可能出现 SmartScreen 或未知发布者提示；这是本地构建产物，不是 GitHub 正式 Release，请勿把它当作官方发布物分发。正式发布门禁与流程见 [RELEASE_CHECKLIST.md](docs/release/RELEASE_CHECKLIST.md)。
 
