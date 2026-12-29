@@ -30,6 +30,44 @@ Windows 桌面端 + Android App 的本地优先音乐库/播放器：PC 管理�
 - **更新检查/联网披露**：应用仅在进行更新检查时通过 HTTPS 访问固定的 GitHub Releases API（`https://api.github.com/repos/a845742985/personal-music/releases/latest`），发送应用名、版本、平台（Windows x64）、User-Agent 与 GitHub 可见的 IP；不发送曲库、账号、设备 ID、Token 或 Cookie，不使用内嵌下载/自动安装，也没有遥测。首次使用前会显示一次性说明（默认自动检查可关闭），之后可在 设置→关于 中关闭自动检查或手动检查；开发构建不自动检查。无网络或失败不会影响播放/曲库。
 - 下载/校验/未签名披露文本需在正式发布前由所有者/法务复核；发布清单见 [docs/release/README.md](docs/release/README.md)、[RELEASE_CHECKLIST.md](docs/release/RELEASE_CHECKLIST.md)、[WINDOWS_PACKAGING.md](docs/release/WINDOWS_PACKAGING.md)。
 
+## 从源码构建 Windows 安装包
+
+仓库包含构建当前 Windows 候选版 **0.5.0+5** 所需的源码、锁文件、预生成合规材料与打包脚本；PRD、内部调研/审查报告等非构建资料不随仓库发布。按下面步骤可在 Windows 11 x64 上构建出同版本、同功能与同随包文件的 Release 应用和未签名安装器。
+
+### 构建输入
+
+| 输入 | 要求 | 作者本机默认位置（见 `scripts/env.ps1`） |
+| --- | --- | --- |
+| Flutter / Dart | **Flutter 3.50.4 / Dart 3.14.4** | `D:\toolchains\flutter\flutter`、`D:\toolchains\dart-sdk\dart-sdk\bin` |
+| Rust | **1.101.0**，MSVC 工具链 `stable-x86_64-pc-windows-msvc` | `D:\toolchains\rust\cargo\bin`、`D:\toolchains\rust\rustup` |
+| Visual Studio | **2022 Build Tools**：MSVC 14.44、CMake 3.31.6、Ninja 1.12.1 | `D:\toolchains\vs2022-buildtools` |
+| Inno Setup | **7.1.1** | `D:\toolchains\inno-setup\ISCC.exe` |
+| FFmpeg sidecar | **LGPL-only FFmpeg 9.1**，由仓库脚本从固定源码重建 | `D:\toolchains\ffmpeg-sidecar` |
+| Git / PowerShell | Git for Windows、Windows PowerShell 5.1（`powershell.exe`） | 系统 PATH |
+
+> `scripts/env.ps1` 中的 `D:\toolchains\...` 是作者本机布局；如果你的工具装在其它目录，请先修改该脚本中对应变量（或设置同名环境变量）再构建。**请确保盘符 `P:` 未被占用**：`pc-build.ps1` 会临时把仓库映射到 `P:`，以绕开 MSVC/Cargokit 对中文/长路径的限制。Release 构建不需要 Android 工具链；FRB 生成的 Dart/Rust 绑定已入库，通常无需重新运行 codegen。
+
+### 步骤（在仓库根目录执行）
+
+```powershell
+# 1. 从源码构建 FFmpeg sidecar（首次构建执行；需要联网访问 GitHub、MSYS2 镜像与 ffmpeg.org）
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-ffmpeg-sidecar.ps1 -BootstrapMsys
+# 产物默认在 D:\toolchains\ffmpeg-sidecar；已有匹配的 sidecar 包时跳过本步
+
+# 2. 构建 Release 应用并打包安装器（工作区须干净）
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-windows.ps1 -Version 0.5.0 -Build 5
+
+# 3. 校验产物（脚本已写出 SHA256SUMS.txt）
+Get-FileHash .\dist\personal-music-0.5.0-windows-x64-setup.exe -Algorithm SHA256
+Get-Content .\dist\SHA256SUMS.txt
+```
+
+- FFmpeg sidecar 固定二进制：`ffmpeg.exe` SHA-256 = `88fae6abc7d4fe1d71b7c263ccc2bfadcdc2c9ba2b0ec2cb0a6f3c26d52d52ee`；`ffprobe.exe` SHA-256 = `263767a37bed72b1706fd6f74eeae5c0919374d116342c96335ec81e8f826a1d`。`package-windows.ps1` 会再次校验 pinned 哈希、manifest、LGPL-only configure、`SHA256SUMS.txt` 全部 51 条及合规材料，不匹配即失败。第 1 步需要网络；如需代理，请为 PowerShell 与 MSYS2/pacman 子进程配置代理（pacman 使用 `http_proxy`/`https_proxy` 环境变量）。
+- 如果工具装在其它位置，可给 `package-windows.ps1` 传入 `-IsccPath <ISCC.exe>`、`-FfmpegSidecarDir <sidecar 根目录>`、`-WorkRoot <D 盘临时目录>`、`-OutputDir <输出目录>`；完整参数、步骤与版本规则见 [Windows 打包说明](docs/release/WINDOWS_PACKAGING.md)。
+- 仓库内的 `docs/release/sbom.cdx.json`、`THIRD_PARTY_NOTICES.md`、`license-texts/` 是针对 **0.5.0+5** 预生成的合规材料，打包前会强制校验。只构建当前候选版时无需重新生成；若修改版本，须按 [docs/release/README.md](docs/release/README.md) §3 更新 `apps/pc/pubspec.yaml` 并重新生成（需要 Python 3.12、已填充的 pub/cargo 缓存与同版本 FFmpeg sidecar）。
+- **可复现性边界**：Dart/Rust 依赖由 `pubspec.lock` / `Cargo.lock` 锁定，FFmpeg 二进制与合规材料由 SHA-256 锁定，因此同一提交、同一工具链可得到同版本、同功能与同随包文件的应用和安装器；但 Flutter/Inno Setup 的时间戳与压缩、以及外部工具版本可能使最终安装器的字节级 SHA-256 不同。FFmpeg sidecar 从零重建还受 MSYS2 pacman 滚动包版本影响（作者所用版本记录在 sidecar 的 `compliance/config/toolchain-versions.txt`）；需要严格同哈希时，请使用已归档的同版本 sidecar 包。
+- 安装器**未签名**，运行/安装时可能出现 SmartScreen 或未知发布者提示；这是本地构建产物，不是 GitHub 正式 Release，请勿把它当作官方发布物分发。正式发布门禁与流程见 [RELEASE_CHECKLIST.md](docs/release/RELEASE_CHECKLIST.md)。
+
 ## 文档入口
 
 - [开发计划 v2.0](docs/开发计划/README.md)：范围、架构、切片与验收。
@@ -37,7 +75,7 @@ Windows 桌面端 + Android App 的本地优先音乐库/播放器：PC 管理�
 - [PC 优先开发计划](docs/开发记录/PC优先开发计划.md)：所有者 2026-12-25 决定（App 测试暂缓，先完成 PC）。
 - [S2-05 契约冻结](docs/design/2026-12-28-s2-05-shared-contract-freeze.md)、[S2-05 状态盘点](docs/evidence/2026-12-28-pc-s2-05-status.md)。
 - 证据索引：[S0 索引](docs/evidence/S0.md)（S0 专册）、[S2 证据索引](docs/evidence/S2.md)、[S3 证据索引](docs/evidence/S3.md)（PC 侧先行）、[P3 证据索引](docs/evidence/P3.md)、[S3-02 PC 验证](docs/evidence/2026-12-28-pc-s3-02.md)、[P3 核心独立 QA](docs/evidence/2026-12-28-p3-core-qa.md)、[PC12 综合](docs/evidence/2026-12-28-pc12.md)、[PC12 合规](docs/evidence/2026-12-28-pc12-compliance.md)、[PC12 真实强杀](docs/evidence/2026-12-28-pc12-kill-recovery.md)、[PC12 安装走查](docs/evidence/2026-12-28-pc12-installed-smoke.md)、[PC12 QA](docs/evidence/2026-12-28-pc12-qa.md)；各 S1/S2/P3 细节证据与报告在 `docs/evidence/`。
-- [PRD 交互原型 v0.2](PRD/README.md)：静态原型，不是生产实现。
+- 本地保留、不随仓库发布：PRD 交互原型与内部调研/审查报告（因此公开仓库中部分开发文档若引用这些文件，链接不可用）。
 - [Windows 打包说明](docs/release/WINDOWS_PACKAGING.md)、[发布清单](docs/release/RELEASE_CHECKLIST.md)、[发布 README](docs/release/README.md)。
 - S3-02 PC 远程访问[设计](docs/design/2026-12-28-s3-02-pc-remote-host.md)与 [S3-02 合规证据](docs/evidence/2026-12-28-s3-02-release-compliance.md)；[PC12 发布合规实现证据](docs/evidence/2026-12-28-pc12-compliance.md)。
 
@@ -52,7 +90,7 @@ Windows 桌面端 + Android App 的本地优先音乐库/播放器：PC 管理�
 - Dart 契约/领域/更新/客户端：见 [pm_contract](packages/pm_contract/README.md)、[pm_domain](packages/pm_domain/README.md)、[pm_update](packages/pm_update/README.md)、[pm_client](packages/pm_client/README.md)（PC 应用仅作 dev/测试依赖）。
 - 服务与曲库：见 [pc_core](services/pc_core/README.md)（`dart pub get && dart analyze && dart test`）。
 - Rust 核心：见 [native/rust_core](native/rust_core/README.md)（MSVC；`cargo test --offline`，sidecar 用例需 `PM_FFMPEG_SIDECAR`，env.ps1 默认设置）。
-- PC Windows 构建/测试：见 [apps/pc](apps/pc/README.md) 与 `scripts\pc-build.ps1`（Release 需显式 `-PmVersion/-PmBuild`；本机中文路径通过 subst；打包见 [WINDOWS_PACKAGING](docs/release/WINDOWS_PACKAGING.md)）。
+- PC Windows 构建/测试：见 [apps/pc](apps/pc/README.md) 与 `scripts\pc-build.ps1`（Release 需显式 `-PmVersion/-PmBuild`；本机中文路径通过 subst；打包见 [WINDOWS_PACKAGING](docs/release/WINDOWS_PACKAGING.md)）；从零构建安装器见[从源码构建 Windows 安装包](#从源码构建-windows-安装包)。
 - Android 构建/插件：见 [apps/app](apps/app/README.md) 与 [android_media](plugins/android_media/README.md)（未真机验收/暂缓）。
 - CI：`.github/workflows/ci.yml` 已建立但**未在远端执行**；本机验证以各证据日志为准。
 

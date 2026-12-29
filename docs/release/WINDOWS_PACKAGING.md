@@ -26,9 +26,11 @@
    - `ffmpeg.exe` SHA-256 `88fae6abc7d4fe1d71b7c263ccc2bfadcdc2c9ba2b0ec2cb0a6f3c26d52d52ee`（2,935,296 B）
    - `ffprobe.exe` SHA-256 `263767a37bed72b1706fd6f74eeae5c0919374d116342c96335ec81e8f826a1d`（2,712,064 B）
    - 打包脚本会重新核验 pinned 哈希、manifest、LGPL-only configure（`--disable-gpl --disable-nonfree --disable-version3`）、版本记录、relink/source/config 材料以及 `SHA256SUMS.txt` 全部 51 条（含全部大文件与源码归档）。材料不在仓库内，必须随安装器分发。
+   - 没有现成 sidecar 包时，可在仓库根运行 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-ffmpeg-sidecar.ps1 -BootstrapMsys`（已有 MSYS2 时可去掉 `-BootstrapMsys`），从固定哈希的 FFmpeg 9.1 源码按 LGPL-only 配置重建到默认的 `D:\toolchains\ffmpeg-sidecar`，并生成完整合规材料；重建后两个 exe 必须仍匹配上述 pinned SHA-256，否则打包/运行校验会失败。该步骤需要联网（GitHub、MSYS2 镜像、ffmpeg.org）；网络使用代理时，请同时为 PowerShell 与 MSYS2/pacman 配置代理。
 4. **发布合规材料**：`LICENSE`、`README.md`、`docs/release/THIRD_PARTY_NOTICES.md`、`docs/release/sbom.cdx.json`、`docs/release/legal/{learning,disclaimer,privacy,licenses}.md` 必须存在且非空；脚本检查 SBOM 为 CycloneDX 1.5、根组件为 `personal-music`、根版本等于 `X.Y.Z+N`，并检查 LICENSE 为 MIT、通知含 FFmpeg。`docs/release/license-texts/`（A5 每组件许可证原文包）与 `license-texts/manifest.json` **必须存在**；preflight 校验 manifest 与 SBOM 的 serialNumber/组件一一对应、全部文件的字节数/SHA-256、totals、无缺失/空包/未列文件；缺失或不一致直接失败（不再只告警）。staging 时复制整个目录到 `licenses\third-party-texts\` 并复核暂存 manifest 哈希与文件数。
 5. **临时目录与磁盘**：默认工作根 `D:\toolchains\cache\pm-package`（可在 D 盘用 `-WorkRoot` 改），每次运行创建唯一子目录，默认退出时清理；输出默认 `<repo>\dist`（可 `-OutputDir` 指定）。构建/暂存/编译过程不写 E 盘工作副本（除仓库自身构建输出 `apps/pc/build` 由 Flutter 写入，与既有构建一致）。
 6. **PowerShell**：Windows PowerShell 5.1（`powershell.exe`）；脚本为 ASCII-only。
+7. **换机构建（下载仓库后）**：`scripts/env.ps1` 里的 `D:\toolchains\...` 是作者本机工具链布局，换机时请先按实际安装位置修改；FFmpeg sidecar 可用仓库内 `scripts\build-ffmpeg-sidecar.ps1` 从固定源码重建（见第 3 项）；完整步骤见根 [README.md 的“从源码构建 Windows 安装包”](../../README.md#从源码构建-windows-安装包)。
 
 ## 3. 版本规则（不允许默认开发版）
 
