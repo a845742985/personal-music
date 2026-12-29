@@ -1,0 +1,15 @@
+- complementary "主导航":
+  - text: personal-music 本地音乐库
+  - navigation "资料库":
+    - button "音乐库"
+    - button "最近播放": 最近播放 6
+    - button "收藏": 收藏 6
+  - text: 播放列表
+  - button "夜车歌单"
+  - button "周日早晨"
+  - button "整轨收藏"
+  - button "设置"
+  - button "手机连接，局域网在线 · 1/2 台设备。点击配对设备":
+    - strong: 手机连接
+    - text: 局域网在线 · 1/2 台设备
+  - paragraph: 无需账号 · 音乐与数据留在你的设备

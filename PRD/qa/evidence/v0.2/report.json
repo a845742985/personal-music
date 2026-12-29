@@ -1,0 +1,2127 @@
+{
+  "suite": "personal-music 原型 v0.2 验收",
+  "status": "passed",
+  "startedAt": "2026-12-24T06:36:03.215Z",
+  "finishedAt": "2026-12-24T06:37:48.209Z",
+  "durationMs": 104994,
+  "environment": {
+    "edgeExecutable": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "edgeVersion": "159.0.4402.55",
+    "playwrightCore": "1.66.1",
+    "node": "v24.15.0",
+    "os": "win32",
+    "headless": true,
+    "viewport": "1440x900"
+  },
+  "summary": {
+    "total": 67,
+    "passed": 67,
+    "failed": 0,
+    "skipped": 0,
+    "byRequirement": {
+      "PC2": {
+        "total": 8,
+        "passed": 8,
+        "failed": 0,
+        "skipped": 0
+      },
+      "App1": {
+        "total": 8,
+        "passed": 8,
+        "failed": 0,
+        "skipped": 0
+      },
+      "PC1": {
+        "total": 5,
+        "passed": 5,
+        "failed": 0,
+        "skipped": 0
+      },
+      "PC4": {
+        "total": 2,
+        "passed": 2,
+        "failed": 0,
+        "skipped": 0
+      },
+      "PC3": {
+        "total": 6,
+        "passed": 6,
+        "failed": 0,
+        "skipped": 0
+      },
+      "PC5": {
+        "total": 4,
+        "passed": 4,
+        "failed": 0,
+        "skipped": 0
+      },
+      "PC6": {
+        "total": 3,
+        "passed": 3,
+        "failed": 0,
+        "skipped": 0
+      },
+      "PC7": {
+        "total": 5,
+        "passed": 5,
+        "failed": 0,
+        "skipped": 0
+      },
+      "PC8": {
+        "total": 6,
+        "passed": 6,
+        "failed": 0,
+        "skipped": 0
+      },
+      "PC9": {
+        "total": 4,
+        "passed": 4,
+        "failed": 0,
+        "skipped": 0
+      },
+      "App2": {
+        "total": 4,
+        "passed": 4,
+        "failed": 0,
+        "skipped": 0
+      },
+      "App3": {
+        "total": 7,
+        "passed": 7,
+        "failed": 0,
+        "skipped": 0
+      },
+      "App4": {
+        "total": 2,
+        "passed": 2,
+        "failed": 0,
+        "skipped": 0
+      },
+      "App5": {
+        "total": 4,
+        "passed": 4,
+        "failed": 0,
+        "skipped": 0
+      },
+      "App6": {
+        "total": 6,
+        "passed": 6,
+        "failed": 0,
+        "skipped": 0
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "notice-first-run",
+      "title": "首次启动更新说明：可见、默认开启、完成后主界面可操作",
+      "requirements": [
+        "PC2",
+        "App1"
+      ],
+      "status": "passed",
+      "durationMs": 1003,
+      "checks": [
+        {
+          "name": "首次说明关闭结果",
+          "value": {
+            "shown": true,
+            "dismissed": true,
+            "action": "update-notice-allow",
+            "text": "继续",
+            "tag": "BUTTON",
+            "noticeOpen": false,
+            "stillVisible": false
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/notice-first-run--after-notice.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      },
+      "note": "验证 #update-notice-root 首次说明层；runner 不自动关闭，由用例调用 dismissUpdateNotice。"
+    },
+    {
+      "id": "notice-esc-skips-auto",
+      "title": "首次启动更新说明：Esc 等同暂不开启",
+      "requirements": [
+        "PC2",
+        "App1"
+      ],
+      "status": "passed",
+      "durationMs": 78,
+      "checks": [
+        {
+          "name": "update",
+          "value": {
+            "noticeOpen": false,
+            "autoCheckEnabled": false,
+            "status": "not_checked",
+            "foundVersion": "0.3.0",
+            "lastCheckedAt": null,
+            "lastAutoCheckFailed": false,
+            "demoScenario": "found",
+            "notifiedVersions": [],
+            "cooldownUntil": 0
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "notice-replay-on-reload",
+      "title": "刷新后更新说明重新出现（原型内存状态）",
+      "requirements": [
+        "PC2",
+        "App1"
+      ],
+      "status": "passed",
+      "durationMs": 237,
+      "checks": [],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "copy-privacy-honesty",
+      "title": "隐私/诚实性文案：旧句移除、版本标识、演示徽标常驻",
+      "requirements": [
+        "PC2",
+        "App1"
+      ],
+      "status": "passed",
+      "durationMs": 368,
+      "checks": [
+        {
+          "name": "文案检查",
+          "value": "旧隐私句在 PC/App 渲染文本中为 0；版本 v0.2 与演示徽标可见"
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc1-output-default",
+      "title": "PC1 输出设备：默认跟随系统默认，弹层列出全部端点",
+      "requirements": [
+        "PC1"
+      ],
+      "status": "passed",
+      "durationMs": 537,
+      "checks": [],
+      "screenshots": [
+        "v02/screenshots/pc1-output-default--output-dialog.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc1-output-explicit",
+      "title": "PC1 输出设备：显式选择并切回跟随，不改变播放/队列/进度",
+      "requirements": [
+        "PC1"
+      ],
+      "status": "passed",
+      "durationMs": 1135,
+      "checks": [
+        {
+          "name": "显式输出",
+          "value": {
+            "title": "当前选择：USB DAC",
+            "detail": "USB Audio · 耳机输出 · 外置声卡"
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc1-output-unavailable",
+      "title": "PC1 输出设备：显式端点掉线即暂停并显示不可用，可恢复且不自动播放",
+      "requirements": [
+        "PC1"
+      ],
+      "status": "passed",
+      "durationMs": 1056,
+      "checks": [],
+      "screenshots": [
+        "v02/screenshots/pc1-output-unavailable--unavailable.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc1-output-fail-next",
+      "title": "PC1 输出设备：应用失败保留旧选择并显示内联错误",
+      "requirements": [
+        "PC1"
+      ],
+      "status": "passed",
+      "durationMs": 955,
+      "checks": [
+        {
+          "name": "应用失败错误",
+          "value": "切换失败：已保留原输出设备与原选择（演示）。"
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc1-output-independent",
+      "title": "PC1 输出设备与 EQ 解耦，App 不出现设备入口",
+      "requirements": [
+        "PC1"
+      ],
+      "status": "passed",
+      "durationMs": 1160,
+      "checks": [
+        {
+          "name": "EQ 后输出保持",
+          "value": {
+            "mode": "explicit",
+            "endpointId": "hdmi-lg"
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc2-about-docs",
+      "title": "PC2 关于：四条声明子页可打开、内容内置、Esc 返回并回焦",
+      "requirements": [
+        "PC2"
+      ],
+      "status": "passed",
+      "durationMs": 699,
+      "checks": [
+        {
+          "name": "声明子页",
+          "value": "learning, disclaimer, privacy, licenses"
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/pc2-about-docs--about-pc.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc2-about-version",
+      "title": "PC2 关于：版本 0.2（开发构建）、原型阶段说明、无虚假开源/许可承诺",
+      "requirements": [
+        "PC2"
+      ],
+      "status": "passed",
+      "durationMs": 250,
+      "checks": [
+        {
+          "name": "版本与声明入口",
+          "value": "版本 0.2（开发构建） / 四类声明"
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc2-update-scenarios",
+      "title": "PC2 检查更新：7 个演示场景逐一切换并显示对应状态",
+      "requirements": [
+        "PC2"
+      ],
+      "status": "passed",
+      "durationMs": 8837,
+      "checks": [
+        {
+          "name": "更新状态机",
+          "value": [
+            {
+              "scenario": "found",
+              "expected": "found",
+              "status": "found",
+              "label": "发现新版本 v0.3.0"
+            },
+            {
+              "scenario": "latest",
+              "expected": "up_to_date",
+              "status": "up_to_date",
+              "label": "已是最新版本"
+            },
+            {
+              "scenario": "newer",
+              "expected": "current_newer",
+              "status": "current_newer",
+              "label": "当前版本较新"
+            },
+            {
+              "scenario": "no_release",
+              "expected": "no_release",
+              "status": "no_release",
+              "label": "暂无正式发布"
+            },
+            {
+              "scenario": "no_asset",
+              "expected": "no_asset",
+              "status": "no_asset",
+              "label": "本平台暂无安装包"
+            },
+            {
+              "scenario": "failed",
+              "expected": "failed",
+              "status": "failed",
+              "label": "检查失败"
+            },
+            {
+              "scenario": "rate_limited",
+              "expected": "rate_limited",
+              "status": "rate_limited",
+              "label": "请求受限"
+            }
+          ]
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      },
+      "note": "每个场景重新加载原型，避免手动检查冷却影响下一次检查；自动检查计时不等待。"
+    },
+    {
+      "id": "pc2-update-auto",
+      "title": "PC2 检查更新：自动检查开关 role=switch 并可切换",
+      "requirements": [
+        "PC2"
+      ],
+      "status": "passed",
+      "durationMs": 314,
+      "checks": [
+        {
+          "name": "自动检查开关",
+          "value": {
+            "initial": true,
+            "afterFirstClick": false,
+            "afterSecondClick": true
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc4-nav-order-entries",
+      "title": "PC4 所有歌曲：侧栏位于音乐库与最近播放之间，点击进入规范页且唯一选中",
+      "requirements": [
+        "PC4"
+      ],
+      "status": "passed",
+      "durationMs": 337,
+      "checks": [
+        {
+          "name": "侧栏顺序",
+          "value": [
+            "library",
+            "allTracks",
+            "recent",
+            "favorites",
+            "settings"
+          ]
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/pc4-nav-order-entries--all-songs.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc4-music-library-tab-routing",
+      "title": "PC4 所有歌曲：音乐库→歌曲页签路由到同一规范页并保持单一选中",
+      "requirements": [
+        "PC4"
+      ],
+      "status": "passed",
+      "durationMs": 358,
+      "checks": [
+        {
+          "name": "入口路由",
+          "value": "侧栏与音乐库歌曲页签均进入 allTracks"
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc3-sort-fields",
+      "title": "PC3 排序：自定义/标题升降序切换正确、列表顺序与排序函数一致、不改手动顺序",
+      "requirements": [
+        "PC3"
+      ],
+      "status": "passed",
+      "durationMs": 493,
+      "checks": [
+        {
+          "name": "排序",
+          "value": {
+            "fields": [
+              "custom",
+              "title",
+              "artist",
+              "album",
+              "year",
+              "duration",
+              "added"
+            ],
+            "titleAsc": [
+              "a3t2",
+              "a2t5",
+              "a5t3"
+            ],
+            "fixture": [
+              "x2",
+              "x10"
+            ]
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc3-custom-order-edit-save",
+      "title": "PC3 编辑顺序：下移/置顶/置底后保存才写入手动顺序，播放与歌单不受影响",
+      "requirements": [
+        "PC3"
+      ],
+      "status": "passed",
+      "durationMs": 685,
+      "checks": [],
+      "screenshots": [
+        "v02/screenshots/pc3-custom-order-edit-save--order-saved.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc3-order-cancel-confirm",
+      "title": "PC3 编辑顺序：取消前确认，继续编辑保留草稿，放弃后不改手动顺序",
+      "requirements": [
+        "PC3"
+      ],
+      "status": "passed",
+      "durationMs": 1264,
+      "checks": [
+        {
+          "name": "放弃修改",
+          "value": {
+            "manualOrderUnchanged": true
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc3-locate-current",
+      "title": "PC3 当前曲：所有歌曲页自动定位当前行，定位按钮保留焦点且当前行在可视区",
+      "requirements": [
+        "PC3"
+      ],
+      "status": "passed",
+      "durationMs": 990,
+      "checks": [
+        {
+          "name": "定位",
+          "value": {
+            "inView": true,
+            "hasScroller": true,
+            "scrollTop": 978,
+            "focusAction": "pc-locate-current"
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/pc3-locate-current--located.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc3-edit-disabled-during-search",
+      "title": "PC3 排序：搜索生效时禁止进入编辑顺序",
+      "requirements": [
+        "PC3"
+      ],
+      "status": "passed",
+      "durationMs": 324,
+      "checks": [
+        {
+          "name": "搜索时编辑按钮",
+          "value": "禁用/不可进入"
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc3-follow-suspend",
+      "title": "PC3 跟随：用户滚动列表后暂停跟随，切歌不抢滚动，点定位恢复并留在按钮",
+      "requirements": [
+        "PC3"
+      ],
+      "status": "passed",
+      "durationMs": 3780,
+      "checks": [
+        {
+          "name": "暂停与恢复跟随",
+          "value": {
+            "scrolledTop": 673,
+            "afterNextScrollTop": 673,
+            "locateScrollTop": 1148,
+            "followAfterNext": false,
+            "inViewAfterLocate": true
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/pc3-follow-suspend--follow-restored.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      },
+      "note": "用真实 wheel 事件暂停跟随（程序性 scrollTop 不会暂停跟随）；点击下一首切歌后断言不自动滚动。"
+    },
+    {
+      "id": "pc5-play-mode-menu",
+      "title": "PC5 播放模式：底栏单一入口打开四选一菜单，切换不打断播放",
+      "requirements": [
+        "PC5"
+      ],
+      "status": "passed",
+      "durationMs": 711,
+      "checks": [
+        {
+          "name": "菜单与切换",
+          "value": {
+            "modes": 4,
+            "selected": "列表循环"
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/pc5-play-mode-menu--play-mode-menu.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc5-play-mode-boundaries",
+      "title": "PC5 播放模式：顺序首尾禁用与自动停止、列表循环首尾相接、单曲循环手动按列表/自动重播",
+      "requirements": [
+        "PC5"
+      ],
+      "status": "passed",
+      "durationMs": 4056,
+      "checks": [
+        {
+          "name": "边界",
+          "value": {
+            "sequentialStopsAtEnd": true,
+            "repeatAllWraps": true,
+            "repeatOneReplays": true
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc5-shuffle-no-repeat",
+      "title": "PC5 随机播放：不改队列顺序、一轮内不重复、可切换到顺序模式",
+      "requirements": [
+        "PC5"
+      ],
+      "status": "passed",
+      "durationMs": 1462,
+      "checks": [
+        {
+          "name": "随机一轮",
+          "value": {
+            "sequence": [
+              "a6t1",
+              "a6t2",
+              "a6t4",
+              "a6t3"
+            ],
+            "nextRoundFirst": "a6t1",
+            "history": 4
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc6-now-playing-fav-stable",
+      "title": "PC6 播放页心形：节点不重建、不重播动画、焦点与歌词滚动保留、所有可见心形同步",
+      "requirements": [
+        "PC6"
+      ],
+      "status": "passed",
+      "durationMs": 1305,
+      "checks": [
+        {
+          "name": "心形局部更新",
+          "value": {
+            "nodeStable": true,
+            "animations": 0,
+            "heartsChecked": 3,
+            "lyric": {
+              "exists": true,
+              "scrollable": false,
+              "scrollTop": 0
+            }
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/pc6-now-playing-fav-stable--now-playing.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      },
+      "note": "通过 DOM 节点身份 + animationstart 计数 + activeElement 验证局部更新。"
+    },
+    {
+      "id": "pc6-now-playing-add-to-playlist",
+      "title": "PC6 ＋号：打开添加到歌单选择器，加入歌单后关闭并回焦，不重建播放页、不改队列",
+      "requirements": [
+        "PC6"
+      ],
+      "status": "passed",
+      "durationMs": 880,
+      "checks": [
+        {
+          "name": "添加到歌单",
+          "value": {
+            "playlist": "p2",
+            "version": 2,
+            "toast": "已添加到歌单「周日早晨」"
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/pc6-now-playing-add-to-playlist--add-to-playlist-picker.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc6-picker-create-playlist",
+      "title": "PC6 ＋号：选择器内新建歌单并自动加入当前曲",
+      "requirements": [
+        "PC6"
+      ],
+      "status": "passed",
+      "durationMs": 1524,
+      "checks": [
+        {
+          "name": "新建歌单",
+          "value": {
+            "id": "p4",
+            "name": "QA 播放页新歌单"
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc7-queue-save-order-disabled",
+      "title": "PC7 队列：存为歌单位于清空左侧；队列≤1 清空禁用、空队列存为歌单禁用",
+      "requirements": [
+        "PC7"
+      ],
+      "status": "passed",
+      "durationMs": 1945,
+      "checks": [
+        {
+          "name": "顺序",
+          "value": [
+            "pc-queue-save-playlist",
+            "pc-queue-clear"
+          ]
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/pc7-queue-save-order-disabled--queue-empty.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc7-queue-save-flow",
+      "title": "PC7 队列存为歌单：默认名/描述、按队列顺序创建、队列与播放不变、双端可见",
+      "requirements": [
+        "PC7"
+      ],
+      "status": "passed",
+      "durationMs": 1440,
+      "checks": [
+        {
+          "name": "新建歌单",
+          "value": {
+            "id": "p4",
+            "name": "QA 队列歌单",
+            "version": 1,
+            "toast": "已创建歌单「QA 队列歌单」 查看"
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/pc7-queue-save-flow--playlist-created.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc7-queue-save-dedupe",
+      "title": "PC7 队列存为歌单：连续两次默认名避重（追加 (2)）",
+      "requirements": [
+        "PC7"
+      ],
+      "status": "passed",
+      "durationMs": 2005,
+      "checks": [
+        {
+          "name": "默认名避重",
+          "value": {
+            "firstName": "播放队列 2026-12-24 14:36",
+            "secondName": "播放队列 2026-12-24 14:36（2）"
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc7-queue-save-cancel-confirm",
+      "title": "PC7 队列存为歌单：脏取消需确认；名称空校验不创建；放弃后不变",
+      "requirements": [
+        "PC7"
+      ],
+      "status": "passed",
+      "durationMs": 2700,
+      "checks": [
+        {
+          "name": "取消确认与校验",
+          "value": {
+            "lists": 3
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc8-edit-info",
+      "title": "PC8 歌单：编辑名称与描述，版本 +1，歌单成员/队列不变",
+      "requirements": [
+        "PC8"
+      ],
+      "status": "passed",
+      "durationMs": 584,
+      "checks": [
+        {
+          "name": "编辑结果",
+          "value": {
+            "name": "周日早晨·QA",
+            "version": 2,
+            "toast": "已保存歌单「周日早晨·QA」 查看"
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc8-add-tracks",
+      "title": "PC8 歌单：添加歌曲按勾选顺序追加，已添加不可选，版本 +1",
+      "requirements": [
+        "PC8"
+      ],
+      "status": "passed",
+      "durationMs": 1407,
+      "checks": [
+        {
+          "name": "添加歌曲",
+          "value": {
+            "added": [
+              "a6t2",
+              "a6t1"
+            ],
+            "version": 2
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc8-batch-remove-confirm",
+      "title": "PC8 歌单：选择模式批量移除必须二次确认，取消不生效，确认仅移除成员",
+      "requirements": [
+        "PC8"
+      ],
+      "status": "passed",
+      "durationMs": 1275,
+      "checks": [
+        {
+          "name": "批量移除",
+          "value": {
+            "removed": [
+              "a4t3",
+              "a7t3"
+            ],
+            "version": 2
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc8-delete-confirm",
+      "title": "PC8 歌单：删除需二次确认，只删歌单不改队列/收藏，侧栏移除并离开详情",
+      "requirements": [
+        "PC8"
+      ],
+      "status": "passed",
+      "durationMs": 891,
+      "checks": [
+        {
+          "name": "删除歌单",
+          "value": {
+            "remaining": [
+              "p1",
+              "p2"
+            ],
+            "toast": "已删除歌单「整轨收藏」；只删除歌单，音频文件、收藏、离线下载与播放队列均未改动。"
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc8-remove-single-undo",
+      "title": "PC8 歌单：行内移除立即生效并可撤销，撤销恢复原位置",
+      "requirements": [
+        "PC8"
+      ],
+      "status": "passed",
+      "durationMs": 607,
+      "checks": [
+        {
+          "name": "移除并撤销",
+          "value": {
+            "removedIndex": 1,
+            "version": 3,
+            "removeToast": "已从歌单移除：Window Seat 撤销",
+            "undoToast": "已撤销移除，歌曲已回到原位置"
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc8-conflict-failure",
+      "title": "PC8 歌单：保存失败保留草稿；412 冲突基于最新版重提后仅 +1 版本",
+      "requirements": [
+        "PC8"
+      ],
+      "status": "passed",
+      "durationMs": 2068,
+      "checks": [
+        {
+          "name": "失败与冲突",
+          "value": {
+            "latestVersion": 2,
+            "finalVersion": 3
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc9-upload-dir-open",
+      "title": "PC9 上传目录：设置行与弹层展示默认目录，取消不改设置",
+      "requirements": [
+        "PC9"
+      ],
+      "status": "passed",
+      "durationMs": 476,
+      "checks": [],
+      "screenshots": [
+        "v02/screenshots/pc9-upload-dir-open--upload-dir-dialog.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc9-upload-dir-validation",
+      "title": "PC9 上传目录：非法/盘根/受保护路径拒绝，合法新目录与库内目录通过，演示失败与警告可见",
+      "requirements": [
+        "PC9"
+      ],
+      "status": "passed",
+      "durationMs": 4689,
+      "checks": [
+        {
+          "name": "校验",
+          "value": {
+            "invalid": 6,
+            "fresh": "new",
+            "inside": "inside",
+            "warnings": 2
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/pc9-upload-dir-validation--upload-dir-checked.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc9-upload-dir-confirm",
+      "title": "PC9 上传目录：确认写回设置并加入媒体库根；库内目录复用根；打开文件夹仅演示提示",
+      "requirements": [
+        "PC9"
+      ],
+      "status": "passed",
+      "durationMs": 1897,
+      "checks": [
+        {
+          "name": "确认目录",
+          "value": {
+            "uploadDir": "D:\\Music\\Live",
+            "roots": [
+              "D:\\QA Music\\Uploads"
+            ]
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/pc9-upload-dir-confirm--upload-dir-saved.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "pc9-upload-dir-old-tasks",
+      "title": "PC9 上传目录：在传任务保留旧目标目录，新任务使用新目录",
+      "requirements": [
+        "PC9"
+      ],
+      "status": "passed",
+      "durationMs": 1874,
+      "checks": [
+        {
+          "name": "任务目标目录",
+          "value": [
+            {
+              "track": "l1",
+              "dir": "D:\\Music\\Uploads",
+              "status": "pending"
+            },
+            {
+              "track": "l2",
+              "dir": "E:\\MusicUploads\\QA",
+              "status": "pending"
+            }
+          ]
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/pc9-upload-dir-old-tasks--upload-old-new-targets.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      },
+      "note": "通过 App 本机音乐上传队列创建任务；任务字段为 destinationDir；新目录用 E:\\MusicUploads\\QA。"
+    },
+    {
+      "id": "app1-about-docs",
+      "title": "App1 关于：四条声明全屏子页可打开与返回，关闭后回焦",
+      "requirements": [
+        "App1"
+      ],
+      "status": "passed",
+      "durationMs": 1931,
+      "checks": [
+        {
+          "name": "声明子页",
+          "value": "learning, disclaimer, privacy, licenses"
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app1-about-version",
+      "title": "App1 关于：版本 0.2（构建…·Android）、原型阶段说明、无虚假开源/发布承诺",
+      "requirements": [
+        "App1"
+      ],
+      "status": "passed",
+      "durationMs": 281,
+      "checks": [
+        {
+          "name": "App 关于",
+          "value": "版本/构建/Android/开发构建/原型演示/非正式安装包"
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app1-update-scenarios",
+      "title": "App1 检查更新：7 个演示场景逐一切换并显示对应状态",
+      "requirements": [
+        "App1"
+      ],
+      "status": "passed",
+      "durationMs": 8707,
+      "checks": [
+        {
+          "name": "App 更新状态机",
+          "value": [
+            {
+              "scenario": "found",
+              "expected": "found",
+              "status": "found",
+              "label": "发现新版本 v0.3.0"
+            },
+            {
+              "scenario": "latest",
+              "expected": "up_to_date",
+              "status": "up_to_date",
+              "label": "已是最新版本"
+            },
+            {
+              "scenario": "newer",
+              "expected": "current_newer",
+              "status": "current_newer",
+              "label": "当前版本较新"
+            },
+            {
+              "scenario": "no_release",
+              "expected": "no_release",
+              "status": "no_release",
+              "label": "暂无正式发布"
+            },
+            {
+              "scenario": "no_asset",
+              "expected": "no_asset",
+              "status": "no_asset",
+              "label": "本平台暂无安装包"
+            },
+            {
+              "scenario": "failed",
+              "expected": "failed",
+              "status": "failed",
+              "label": "检查失败"
+            },
+            {
+              "scenario": "rate_limited",
+              "expected": "rate_limited",
+              "status": "rate_limited",
+              "label": "请求受限"
+            }
+          ]
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      },
+      "note": "每个场景重新加载原型，避免手动检查冷却影响下一次检查。"
+    },
+    {
+      "id": "app1-update-auto",
+      "title": "App1 检查更新：自动检查开关 role=switch 可切换",
+      "requirements": [
+        "App1"
+      ],
+      "status": "passed",
+      "durationMs": 376,
+      "checks": [
+        {
+          "name": "自动检查开关",
+          "value": {
+            "initial": true,
+            "afterFirstClick": false,
+            "afterSecondClick": true
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app2-remote-view-and-list",
+      "title": "App2 所有曲目：默认分段为所有曲目、当前行标注正在播放、无新增页签与改序控件",
+      "requirements": [
+        "App2"
+      ],
+      "status": "passed",
+      "durationMs": 723,
+      "checks": [
+        {
+          "name": "默认分段",
+          "value": {
+            "remoteView": "tracks",
+            "current": "a1t3"
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/app2-remote-view-and-list--all-tracks.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app2-locate-current",
+      "title": "App2 所有曲目：播放任意曲目后当前行更新，定位按钮把当前行滚入可视区并保留焦点",
+      "requirements": [
+        "App2"
+      ],
+      "status": "passed",
+      "durationMs": 1039,
+      "checks": [
+        {
+          "name": "定位",
+          "value": {
+            "inView": true,
+            "hasScroller": true,
+            "scrollTop": 1809,
+            "focusAction": "app-locate-current"
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/app2-locate-current--located.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app2-disconnected-empty",
+      "title": "App2 所有曲目：断线立即隐藏远程列表显示未连接空态，重连恢复原分段并重新定位",
+      "requirements": [
+        "App2"
+      ],
+      "status": "passed",
+      "durationMs": 1377,
+      "checks": [
+        {
+          "name": "断线重连",
+          "value": {
+            "connected": true,
+            "remoteView": "tracks"
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app3-tag-save-sync",
+      "title": "App3 标签编辑：保存成功后 PC 与 App 同步、元数据版本恰好 +1、其他字段不变",
+      "requirements": [
+        "App3"
+      ],
+      "status": "passed",
+      "durationMs": 1494,
+      "checks": [
+        {
+          "name": "保存同步",
+          "value": {
+            "beforeVersion": 1,
+            "afterVersion": 2,
+            "toast": "已保存并同步到电脑：归途（QA）"
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app3-tag-save-fail-offline",
+      "title": "App3 标签编辑：保存失败/演示离线不升版、保留草稿并禁用保存",
+      "requirements": [
+        "App3"
+      ],
+      "status": "passed",
+      "durationMs": 2350,
+      "checks": [
+        {
+          "name": "失败/离线",
+          "value": {
+            "error": null,
+            "offline": true
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app3-tag-conflict-reapply",
+      "title": "App3 标签编辑：412 冲突展示对比，基于最新版重试成功后版本 +1",
+      "requirements": [
+        "App3"
+      ],
+      "status": "passed",
+      "durationMs": 1737,
+      "checks": [
+        {
+          "name": "冲突重试",
+          "value": {
+            "beforeVersion": 1,
+            "afterVersion": 3
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/app3-tag-conflict-reapply--conflict.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app3-tag-conflict-reload",
+      "title": "App3 标签编辑：412 冲突选择重新载入电脑版本，不写入我的草稿",
+      "requirements": [
+        "App3"
+      ],
+      "status": "passed",
+      "durationMs": 1968,
+      "checks": [
+        {
+          "name": "冲突重载",
+          "value": {
+            "trackTitle": "归途（另一设备更新）",
+            "version": 2,
+            "toast": "已载入电脑上的最新版本；你的草稿已丢弃"
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app3-tag-readonly-and-entry",
+      "title": "App3 标签编辑：CUE 只读曲目不可编辑并说明原因，本机音乐无编辑入口",
+      "requirements": [
+        "App3"
+      ],
+      "status": "passed",
+      "durationMs": 1148,
+      "checks": [
+        {
+          "name": "只读/本机",
+          "value": "CUE 编辑禁用；本机音乐无更多操作入口"
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app3-tag-unsaved-confirm",
+      "title": "App3 标签编辑：脏关闭触发确认，继续编辑保留草稿，放弃后不写入",
+      "requirements": [
+        "App3"
+      ],
+      "status": "passed",
+      "durationMs": 2145,
+      "checks": [
+        {
+          "name": "未保存确认",
+          "value": {
+            "stayed": true,
+            "discarded": true
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app3-tag-cover-save",
+      "title": "App3 标签编辑：封面本地预览随文本同次保存，元数据版本只 +1",
+      "requirements": [
+        "App3"
+      ],
+      "status": "passed",
+      "durationMs": 1300,
+      "checks": [
+        {
+          "name": "封面同次保存",
+          "value": {
+            "version": 2,
+            "coverType": "data:image/png;base64,iVBORw0K"
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app4-play-mode-menu",
+      "title": "App4 播放模式：全屏播放器打开四项底部弹层，切换不改队列/进度且与 PC 独立",
+      "requirements": [
+        "App4"
+      ],
+      "status": "passed",
+      "durationMs": 465,
+      "checks": [
+        {
+          "name": "模式切换",
+          "value": {
+            "mode": "repeatOne",
+            "pcMode": "sequential"
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/app4-play-mode-menu--app-play-mode.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app5-queue-save-playlist",
+      "title": "App5 队列存为歌单：存为歌单在清空左侧，在线创建后 PC 侧栏同步，队列与播放不变",
+      "requirements": [
+        "App5"
+      ],
+      "status": "passed",
+      "durationMs": 1136,
+      "checks": [
+        {
+          "name": "新建歌单",
+          "value": {
+            "id": "p4",
+            "name": "QA App 队列歌单",
+            "tracks": 5,
+            "toast": "已创建歌单「QA App 队列歌单」 查看"
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/app5-queue-save-playlist--saved.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app5-queue-all-local-disabled",
+      "title": "App5 队列存为歌单：队列全为本机曲目时不可保存并说明先上传",
+      "requirements": [
+        "App5"
+      ],
+      "status": "passed",
+      "durationMs": 1125,
+      "checks": [
+        {
+          "name": "全本机队列",
+          "value": {
+            "buttonDisabled": false,
+            "form": {
+              "mode": "create",
+              "source": "queue",
+              "playlistId": null,
+              "name": "播放队列 2026-12-24 14:37",
+              "description": null,
+              "dirty": false,
+              "error": null,
+              "conflict": null,
+              "failDemo": false,
+              "conflictDemo": false,
+              "skipCount": 3,
+              "keepCount": 0,
+              "baseVersion": null,
+              "queueIds": []
+            }
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app5-mixed-queue-save",
+      "title": "App5 混源队列：搜索播放本机曲后队列含电脑曲+本机曲，存为歌单跳过 1 首本机曲只保存 6 首",
+      "requirements": [
+        "App5"
+      ],
+      "status": "passed",
+      "durationMs": 1839,
+      "checks": [
+        {
+          "name": "混源队列存歌单",
+          "value": {
+            "queue": [
+              "a1t1",
+              "a1t2",
+              "a1t3",
+              "a1t4",
+              "a1t5",
+              "a7t4",
+              "l1"
+            ],
+            "keepCount": 6,
+            "skipCount": 1,
+            "playlist": [
+              "a1t1",
+              "a1t2",
+              "a1t3",
+              "a1t4",
+              "a1t5",
+              "a7t4"
+            ],
+            "toast": "已创建歌单「QA 混源队列歌单」 查看"
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/app5-mixed-queue-save--mixed-queue-saved.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      },
+      "note": "搜索“夜”同时返回电脑曲与本机 l1；验证 keepCount=6 / skipCount=1 与创建结果。"
+    },
+    {
+      "id": "app6-playlist-edit-info",
+      "title": "App6 歌单：更多→编辑歌单信息，保存后版本 +1 且成员/队列不变",
+      "requirements": [
+        "App6"
+      ],
+      "status": "passed",
+      "durationMs": 1306,
+      "checks": [
+        {
+          "name": "编辑歌单",
+          "value": {
+            "name": "周日早晨·App QA",
+            "version": 2
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app6-playlist-add-tracks",
+      "title": "App6 歌单：更多→添加歌曲，多选按勾选顺序追加，已添加不可选",
+      "requirements": [
+        "App6"
+      ],
+      "status": "passed",
+      "durationMs": 2231,
+      "checks": [
+        {
+          "name": "添加歌曲",
+          "value": {
+            "added": [
+              "a6t2",
+              "a6t1"
+            ],
+            "version": 2
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app6-playlist-batch-remove",
+      "title": "App6 歌单：批量移除需取消/确认两步，只移除成员且队列不变",
+      "requirements": [
+        "App6"
+      ],
+      "status": "passed",
+      "durationMs": 2415,
+      "checks": [
+        {
+          "name": "批量移除",
+          "value": {
+            "removed": [
+              "a4t3",
+              "a7t3"
+            ],
+            "version": 2
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app6-playlist-delete-confirm",
+      "title": "App6 歌单：删除需二次确认且初始焦点在取消，只删歌单同步 PC",
+      "requirements": [
+        "App6"
+      ],
+      "status": "passed",
+      "durationMs": 1387,
+      "checks": [
+        {
+          "name": "删除歌单",
+          "value": {
+            "remaining": [
+              "p1",
+              "p2"
+            ],
+            "toast": "已删除歌单「整轨收藏」；只删除歌单，音频文件、收藏、离线下载与播放队列均未改动。"
+          }
+        }
+      ],
+      "screenshots": [],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app6-playlist-offline-readonly",
+      "title": "App6 歌单：离线时详情只读，无编辑/添加/选择/删除入口并有只读说明",
+      "requirements": [
+        "App6"
+      ],
+      "status": "passed",
+      "durationMs": 789,
+      "checks": [
+        {
+          "name": "离线只读",
+          "value": "无编辑/添加/选择/删除入口，只读说明可见"
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/app6-playlist-offline-readonly--offline-readonly.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "app6-playlist-conflict-reapply",
+      "title": "App6 歌单：编辑信息 412 冲突保留草稿，基于最新版重试成功且只 +1 版本",
+      "requirements": [
+        "App6"
+      ],
+      "status": "passed",
+      "durationMs": 1835,
+      "checks": [
+        {
+          "name": "冲突重试",
+          "value": {
+            "version": 3
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/app6-playlist-conflict-reapply--conflict.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "empty-queue-pc",
+      "title": "空队列基线（PC）：无幽灵曲目、界面显示未在播放、存为歌单/清空/播放禁用、模式仍可切换",
+      "requirements": [
+        "PC5",
+        "PC7"
+      ],
+      "status": "passed",
+      "durationMs": 2491,
+      "checks": [
+        {
+          "name": "空队列",
+          "value": {
+            "current": null,
+            "playMode": "repeatAll"
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/empty-queue-pc--empty-queue.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    },
+    {
+      "id": "empty-queue-app",
+      "title": "空队列基线（App）：移除全部队列后当前曲为 null、不崩溃且不出现幽灵曲目",
+      "requirements": [
+        "App2",
+        "App4",
+        "App5"
+      ],
+      "status": "passed",
+      "durationMs": 2209,
+      "checks": [
+        {
+          "name": "App 空队列",
+          "value": {
+            "queueLength": 0,
+            "current": null,
+            "playing": false
+          }
+        }
+      ],
+      "screenshots": [
+        "v02/screenshots/empty-queue-app--empty-queue.png"
+      ],
+      "diagnostics": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    }
+  ]
+}

@@ -30,8 +30,7 @@ Thumbs.db
 *.pfx
 local.properties
 
-# 本地保留、不随仓库发布的 PRD 与内部调研报告
-/PRD/
+# 本地保留、不随仓库发布的内部调研报告
 /docs/技术调研报告.md
 /docs/插件系统可行性调研报告.md
 

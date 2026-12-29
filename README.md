@@ -32,7 +32,7 @@ Windows 桌面端 + Android App 的本地优先音乐库/播放器：PC 管理�
 
 ## 从源码构建 Windows 安装包
 
-仓库包含构建当前 Windows 候选版 **0.5.0+5** 所需的源码、锁文件、预生成合规材料与打包脚本；PRD、内部调研/审查报告等非构建资料不随仓库发布。按下面步骤可在 Windows 11 x64 上构建出同版本、同功能的 Release 应用和未签名安装器。
+仓库包含构建当前 Windows 候选版 **0.5.0+5** 所需的源码、锁文件、预生成合规材料与打包脚本；PRD 交互原型随仓库提供，内部调研/审查报告等非构建资料不随仓库发布。按下面步骤可在 Windows 11 x64 上构建出同版本、同功能的 Release 应用和未签名安装器。
 
 ### 构建输入
 
@@ -77,7 +77,8 @@ Get-Content .\dist\SHA256SUMS.txt
 - [PC 优先开发计划](docs/开发记录/PC优先开发计划.md)：所有者 2026-12-25 决定（App 测试暂缓，先完成 PC）。
 - [S2-05 契约冻结](docs/design/2026-12-28-s2-05-shared-contract-freeze.md)、[S2-05 状态盘点](docs/evidence/2026-12-28-pc-s2-05-status.md)。
 - 证据索引：[S0 索引](docs/evidence/S0.md)（S0 专册）、[S2 证据索引](docs/evidence/S2.md)、[S3 证据索引](docs/evidence/S3.md)（PC 侧先行）、[P3 证据索引](docs/evidence/P3.md)、[S3-02 PC 验证](docs/evidence/2026-12-28-pc-s3-02.md)、[P3 核心独立 QA](docs/evidence/2026-12-28-p3-core-qa.md)、[PC12 综合](docs/evidence/2026-12-28-pc12.md)、[PC12 合规](docs/evidence/2026-12-28-pc12-compliance.md)、[PC12 真实强杀](docs/evidence/2026-12-28-pc12-kill-recovery.md)、[PC12 安装走查](docs/evidence/2026-12-28-pc12-installed-smoke.md)、[PC12 QA](docs/evidence/2026-12-28-pc12-qa.md)；各 S1/S2/P3 细节证据与报告在 `docs/evidence/`。
-- 本地保留、不随仓库发布：PRD 交互原型与内部调研/审查报告（因此公开仓库中部分开发文档若引用这些文件，链接不可用）。
+- [PRD 交互原型 v0.2](PRD/README.md)：静态原型，不是生产实现。
+- 内部调研/审查报告保留在本地，不随仓库发布（部分开发文档中引用它们的链接不可用）。
 - [Windows 打包说明](docs/release/WINDOWS_PACKAGING.md)、[发布清单](docs/release/RELEASE_CHECKLIST.md)、[发布 README](docs/release/README.md)。
 - S3-02 PC 远程访问[设计](docs/design/2026-12-28-s3-02-pc-remote-host.md)与 [S3-02 合规证据](docs/evidence/2026-12-28-s3-02-release-compliance.md)；[PC12 发布合规实现证据](docs/evidence/2026-12-28-pc12-compliance.md)。
 

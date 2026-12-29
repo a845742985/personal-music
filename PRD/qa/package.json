@@ -1,0 +1,21 @@
+{
+  "name": "personal-music-prd-qa",
+  "version": "0.1.0",
+  "private": true,
+  "description": "personal-music PRD 原型的浏览器自动化测试基座（playwright-core + 本机 Edge）",
+  "type": "module",
+  "scripts": {
+    "smoke": "node smoke/v01-smoke.mjs",
+    "smoke:headed": "node smoke/v01-smoke.mjs --headed",
+    "check": "node smoke/v01-smoke.mjs --check-only",
+    "test:v02": "node v02/run.mjs",
+    "test:v02:headed": "node v02/run.mjs --headed",
+    "test:v02:list": "node v02/run.mjs --list"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

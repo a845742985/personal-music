@@ -1,0 +1,313 @@
+{
+  "title": "personal-music PRD v0.1 冒烟测试",
+  "status": "passed",
+  "startedAt": "2026-12-24T03:22:19.047Z",
+  "finishedAt": "2026-12-24T03:22:21.493Z",
+  "durationMs": 2446,
+  "steps": [
+    {
+      "name": "加载 index.html?platform=pc&theme=dark",
+      "status": "passed",
+      "durationMs": 157
+    },
+    {
+      "name": "可访问名称查询与 ARIA 快照",
+      "status": "passed",
+      "durationMs": 58
+    },
+    {
+      "name": "截图：PC 音乐库（深色）",
+      "status": "passed",
+      "durationMs": 546
+    },
+    {
+      "name": "切换到 App 端",
+      "status": "passed",
+      "durationMs": 108
+    },
+    {
+      "name": "截图：App 首页（深色）",
+      "status": "passed",
+      "durationMs": 69
+    },
+    {
+      "name": "App 搜索页输入关键词并回车（fill + Enter）",
+      "status": "passed",
+      "durationMs": 123
+    },
+    {
+      "name": "截图：App 搜索结果（深色）",
+      "status": "passed",
+      "durationMs": 49
+    },
+    {
+      "name": "切回 PC 端",
+      "status": "passed",
+      "durationMs": 78
+    },
+    {
+      "name": "PC 音乐库切换排序（selectOption）",
+      "status": "passed",
+      "durationMs": 94
+    },
+    {
+      "name": "点击专辑卡片打开专辑详情",
+      "status": "passed",
+      "durationMs": 87
+    },
+    {
+      "name": "截图：PC 专辑详情（深色）",
+      "status": "passed",
+      "durationMs": 42
+    },
+    {
+      "name": "点击专辑「播放全部」开始播放",
+      "status": "passed",
+      "durationMs": 71
+    },
+    {
+      "name": "截图：PC 专辑详情播放中（深色）",
+      "status": "passed",
+      "durationMs": 46
+    },
+    {
+      "name": "打开正在播放页（播放器浮层）",
+      "status": "passed",
+      "durationMs": 82
+    },
+    {
+      "name": "截图：PC 正在播放页（深色）",
+      "status": "passed",
+      "durationMs": 110
+    },
+    {
+      "name": "关闭正在播放页",
+      "status": "passed",
+      "durationMs": 70
+    },
+    {
+      "name": "打开侧栏播放列表",
+      "status": "passed",
+      "durationMs": 74
+    },
+    {
+      "name": "截图：PC 播放列表（深色）",
+      "status": "passed",
+      "durationMs": 39
+    },
+    {
+      "name": "在播放列表点击「播放全部」",
+      "status": "passed",
+      "durationMs": 73
+    },
+    {
+      "name": "截图：PC 播放列表播放中（深色）",
+      "status": "passed",
+      "durationMs": 46
+    },
+    {
+      "name": "收尾状态核对",
+      "status": "passed",
+      "durationMs": 3
+    },
+    {
+      "name": "无控制台 error / pageerror / 资源加载失败",
+      "status": "passed",
+      "durationMs": 0
+    }
+  ],
+  "checks": [
+    {
+      "name": "Edge 可执行文件",
+      "value": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
+    },
+    {
+      "name": "Edge 版本",
+      "value": "159.0.4402.55"
+    },
+    {
+      "name": "playwright-core",
+      "value": "1.66.1"
+    },
+    {
+      "name": "Node / headless",
+      "value": "v24.15.0 / true"
+    },
+    {
+      "name": "入口 URL",
+      "value": "file:///E:/AI%E5%86%85%E5%AE%B9/GitHub%E9%A1%B9%E7%9B%AE/personal-music/PRD/index.html?platform=pc&theme=dark"
+    },
+    {
+      "name": "初始状态",
+      "value": {
+        "platform": "pc",
+        "theme": "dark",
+        "view": "library"
+      }
+    },
+    {
+      "name": "首张专辑卡可访问名称",
+      "value": "打开专辑：远山回声"
+    },
+    {
+      "name": "侧栏 ARIA 快照",
+      "value": "smoke/aria-pc-library.yml"
+    },
+    {
+      "name": "截图",
+      "value": "smoke/01-pc-library-dark.png"
+    },
+    {
+      "name": "App 首屏",
+      "value": {
+        "title": "继续聆听",
+        "source": "remote",
+        "connected": true
+      }
+    },
+    {
+      "name": "截图",
+      "value": "smoke/02-app-home-dark.png"
+    },
+    {
+      "name": "App 搜索结果",
+      "value": {
+        "query": "夜间",
+        "trackRows": 5
+      }
+    },
+    {
+      "name": "截图",
+      "value": "smoke/03-app-search-dark.png"
+    },
+    {
+      "name": "PC 恢复视图",
+      "value": {
+        "title": "音乐库",
+        "theme": "dark"
+      }
+    },
+    {
+      "name": "排序方式",
+      "value": "title"
+    },
+    {
+      "name": "专辑卡片可访问名称",
+      "value": "打开专辑：远山回声"
+    },
+    {
+      "name": "专辑视图",
+      "value": {
+        "view": "album",
+        "albumId": "a6"
+      }
+    },
+    {
+      "name": "截图",
+      "value": "smoke/04-pc-album-dark.png"
+    },
+    {
+      "name": "正在播放",
+      "value": {
+        "track": "远山回声",
+        "playing": true,
+        "queueLength": 4
+      }
+    },
+    {
+      "name": "截图",
+      "value": "smoke/05-pc-album-playing-dark.png"
+    },
+    {
+      "name": "正在播放对话框",
+      "value": {
+        "role": "dialog",
+        "label": "正在播放：远山回声"
+      }
+    },
+    {
+      "name": "截图",
+      "value": "smoke/06-pc-now-playing-dark.png"
+    },
+    {
+      "name": "关闭后状态",
+      "value": {
+        "nowPlayingOpen": false
+      }
+    },
+    {
+      "name": "播放列表",
+      "value": {
+        "name": "夜车歌单",
+        "subtitle": "夜车歌单 · 5 首"
+      }
+    },
+    {
+      "name": "截图",
+      "value": "smoke/07-pc-playlist-dark.png"
+    },
+    {
+      "name": "播放列表正在播放",
+      "value": {
+        "track": "夜间飞行指南",
+        "queueLength": 5
+      }
+    },
+    {
+      "name": "截图",
+      "value": "smoke/08-pc-playlist-playing-dark.png"
+    },
+    {
+      "name": "最终状态",
+      "value": {
+        "platform": "pc",
+        "theme": "dark",
+        "view": "playlist",
+        "playing": true
+      }
+    },
+    {
+      "name": "诊断计数",
+      "value": {
+        "consoleMessages": 0,
+        "consoleErrors": 0,
+        "consoleWarnings": 0,
+        "pageErrors": 0,
+        "requestFailures": 0,
+        "dialogs": 0
+      }
+    }
+  ],
+  "prototype": "PRD/index.html（v0.1）",
+  "entryUrl": "file:///E:/AI%E5%86%85%E5%AE%B9/GitHub%E9%A1%B9%E7%9B%AE/personal-music/PRD/index.html?platform=pc&theme=dark",
+  "environment": {
+    "edgeExecutable": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "edgeVersion": "159.0.4402.55",
+    "playwrightCore": "1.66.1",
+    "node": "v24.15.0",
+    "os": "win32",
+    "headless": true,
+    "viewport": "1440x900"
+  },
+  "screenshots": [
+    "smoke/01-pc-library-dark.png",
+    "smoke/02-app-home-dark.png",
+    "smoke/03-app-search-dark.png",
+    "smoke/04-pc-album-dark.png",
+    "smoke/05-pc-album-playing-dark.png",
+    "smoke/06-pc-now-playing-dark.png",
+    "smoke/07-pc-playlist-dark.png",
+    "smoke/08-pc-playlist-playing-dark.png"
+  ],
+  "diagnostics": {
+    "consoleMessages": 0,
+    "consoleErrors": 0,
+    "consoleWarnings": 0,
+    "pageErrors": 0,
+    "requestFailures": 0,
+    "dialogs": 0
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "requestFailures": []
+}
